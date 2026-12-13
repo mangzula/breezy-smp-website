@@ -1,0 +1,31 @@
+[build]
+  publish = "public"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/paypal/config"
+  to = "/.netlify/functions/paypal-config"
+  status = 200
+[[redirects]]
+  from = "/api/paypal/create-order"
+  to = "/.netlify/functions/create-order"
+  status = 200
+[[redirects]]
+  from = "/api/paypal/capture-order"
+  to = "/.netlify/functions/capture-order"
+  status = 200
+[[redirects]]
+  from = "/api/paypal/webhook"
+  to = "/.netlify/functions/paypal-webhook"
+  status = 200
+[[redirects]]
+  from = "/api/server/status"
+  to = "/.netlify/functions/server-status"
+  status = 200
+[[redirects]]
+  from = "/api/server/registered-stats"
+  to = "/.netlify/functions/registered-stats"
+  status = 200

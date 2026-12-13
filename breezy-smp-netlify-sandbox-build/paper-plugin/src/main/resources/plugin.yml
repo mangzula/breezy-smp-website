@@ -1,0 +1,6 @@
+name: BreezyStats
+version: '${version}'
+main: net.breezysmp.stats.BreezyStatsPlugin
+api-version: '1.21'
+author: Breezy SMP
+description: Sends the server's unique registered-player total to the Breezy SMP website.

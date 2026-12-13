@@ -1,0 +1,9 @@
+# Set this URL to your live website endpoint.
+stats-url: "https://breezysmp.net/api/server/registered-stats"
+
+# Must match the BREEZY_STATS_TOKEN environment variable in Netlify.
+# Do not commit a real token to GitHub.
+stats-token: "CHANGE_ME_TO_A_LONG_RANDOM_SECRET"
+
+# How often to refresh the total registered player count.
+refresh-minutes: 10

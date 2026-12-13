@@ -1,0 +1,16 @@
+{
+  "name": "breezy-smp-official-site",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "netlify dev",
+    "build": "node --check public/app.js && node --check netlify/functions/_paypal.mjs && node --check netlify/functions/create-order.mjs && node --check netlify/functions/capture-order.mjs && node --check netlify/functions/paypal-config.mjs && node --check netlify/functions/paypal-webhook.mjs && node --check netlify/functions/server-status.mjs && node --check netlify/functions/registered-stats.mjs"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  },
+  "devDependencies": {
+    "netlify-cli": "^23.0.0"
+  }
+}

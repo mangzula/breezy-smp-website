@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b10">
+  <title>Breezy SMP — Official Minecraft Server</title>
+  <meta name="description" content="Join Breezy SMP — Survival, Economy, Factions and Events. Explore the community and official store.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Oxanium:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="topline"><span class="pulse-dot"></span> BREEZY SMP IS BUILT BY ITS COMMUNITY <span class="topline-sep">/</span> SURVIVAL · ECONOMY · FACTIONS · EVENTS</div>
+  <header class="site-header">
+    <a class="brand" href="#home" data-page-link="home" aria-label="Breezy SMP home">
+      <span class="brand-icon">🥭</span><span class="brand-copy">BREEZY <b>SMP</b><small>OFFICIAL NETWORK</small></span>
+    </a>
+    <button class="mobile-menu" id="mobileMenu" aria-label="Open navigation">☰</button>
+    <nav class="main-nav" id="mainNav" aria-label="Main navigation">
+      <a href="#home" data-page-link="home" class="active">Home</a>
+      <a href="#store" data-page-link="store">Store</a>
+      <a href="#ranks" data-page-link="ranks">Ranks</a>
+      <a href="#crates" data-page-link="crates">Crates</a>
+      <a href="#community" data-page-link="community">Community</a>
+    </nav>
+    <div class="header-right">
+      <div class="mini-status"><span class="status-dot" id="headerStatusDot"></span><span id="headerOnline">Checking server…</span></div>
+      <button class="header-cart" id="cartOpen">Cart <span id="cartCount">0</span></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- HOME PAGE -->
+    <section class="page active" data-page="home">
+      <section class="hero">
+        <div class="hero-bg"></div><div class="hero-shade"></div>
+        <div class="hero-content">
+          <div class="eyebrow"><span class="live-dot"></span> YOUR NEXT ADVENTURE STARTS HERE</div>
+          <p class="hero-kicker">WELCOME TO</p>
+          <h1>BREEZY <span>SMP</span></h1>
+          <p class="hero-lede">Build your world. Make your name. Be part of the community.</p>
+          <div class="hero-tags"><span>✦ Survival</span><span>✦ Economy</span><span>✦ Factions</span><span>✦ Events</span></div>
+          <div class="hero-actions">
+            <button class="btn btn-red" id="copyServerIp">Copy Server IP <span>↗</span></button>
+            <button class="btn btn-glass" data-page-link="store">Explore Store <span>→</span></button>
+          </div>
+          <p class="ip-line">JAVA SERVER <b>breezysmp.net</b> <span id="copyFeedback"></span></p>
+        </div>
+        <div class="hero-side-note"><span>01</span><i></i><span>PLAY YOUR WAY</span></div>
+        <div class="hero-bottom-label">A WORLD THAT'S YOURS TO SHAPE</div>
+      </section>
+
+      <section class="stats-strip" aria-label="Server statistics">
+        <article class="stat-card"><div class="stat-icon green">●</div><div><strong id="onlineCount">—</strong><span>PLAYERS ONLINE</span><small id="onlineSub">Checking live server status</small></div></article>
+        <article class="stat-card"><div class="stat-icon orange">♟</div><div><strong id="registeredCount">—</strong><span>REGISTERED PLAYERS</span><small id="registeredSub">Waiting for server tracker</small></div></article>
+        <article class="stat-card"><div class="stat-icon red">⌁</div><div><strong id="serverState">CHECKING</strong><span>SERVER STATUS</span><small id="serverVersion">breezysmp.net</small></div></article>
+        <article class="stat-card stat-action"><div class="stat-icon blue">➜</div><div><strong>JOIN US</strong><span>YOUR NEXT SMP</span><button class="text-action" data-page-link="community">Server info →</button></div></article>
+      </section>
+
+      <section class="home-intro section-wrap">
+        <div class="section-heading"><div><div class="eyebrow">MORE THAN A SURVIVAL SERVER</div><h2>Make your <span>mark.</span></h2></div><p>Find your people, build something huge, trade with the community and jump into server events.</p></div>
+        <div class="feature-grid">
+          <article class="feature-card feature-scene"><img src="assets/lantern-village.webp" alt="Lantern-lit block world village" loading="lazy"><div class="feature-overlay"><span class="feature-number">01 / WORLD</span><h3>Build something legendary.</h3><p>Start small, team up and turn your corner of the world into something unforgettable.</p></div></article>
+          <article class="feature-card feature-plain"><div class="feature-symbol">◈</div><span class="feature-number">02 / ECONOMY</span><h3>Trade. Earn. Upgrade.</h3><p>Grow your balance, work toward your next upgrade and take part in a player-driven economy.</p><button class="inline-link" data-page-link="store">Browse Mangcoins →</button></article>
+          <article class="feature-card feature-scene"><img src="assets/sky-castle.webp" alt="Floating castle above a glowing voxel landscape" loading="lazy"><div class="feature-overlay"><span class="feature-number">03 / COMMUNITY</span><h3>Find your crew.</h3><p>Join the Discord, meet other players and stay up to date with server news.</p><a class="inline-link" href="https://discord.gg/F6fGuqVnfh" target="_blank" rel="noreferrer">Join Discord ↗</a></div></article>
+        </div>
+      </section>
+
+      <section class="home-cta section-wrap">
+        <div><div class="eyebrow">READY TO JUMP IN?</div><h2>Your adventure is <span>waiting.</span></h2><p>Copy the IP, join the server and make yourself at home.</p></div>
+        <div class="cta-actions"><button class="btn btn-red" id="copyServerIp2">Copy IP</button><a class="btn btn-glass" href="https://discord.gg/F6fGuqVnfh" target="_blank" rel="noreferrer">Discord ↗</a></div>
+      </section>
+    </section>
+
+    <!-- STORE PAGE -->
+    <section class="page" data-page="store">
+      <section class="page-hero page-hero-store"><div class="eyebrow">THE OFFICIAL BREEZY SMP STORE</div><h1>POWER UP YOUR <span>JOURNEY.</span></h1><p>Mangcoins, ranks, crate keys and bundles — all in one place.</p><div class="page-hero-badges"><span>🔒 Secure Sandbox checkout</span><span>☁ Breezy SMP</span></div></section>
+      <section class="section-wrap store-layout">
+        <div class="section-heading store-heading"><div><div class="eyebrow">PICK YOUR UPGRADE</div><h2>Browse the <span>store.</span></h2></div><label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search products…" aria-label="Search store products"></label></div>
+        <div class="category-tabs" id="categoryTabs">
+          <button class="category-tab active" data-category="all">All items</button>
+          <button class="category-tab" data-category="mangcoins">Mangcoins</button>
+          <button class="category-tab" data-category="ranks">Ranks</button>
+          <button class="category-tab" data-category="crates">Crate keys</button>
+          <button class="category-tab" data-category="bundles">Bundles</button>
+        </div>
+        <div class="product-grid" id="productGrid"></div>
+        <p class="store-note">All prices are shown in USD. Monthly ranks are one-time 30-day purchases and renew manually. Crate keys contain the guaranteed rewards shown on the Crates page.</p>
+      </section>
+    </section>
+
+    <!-- RANKS PAGE -->
+    <section class="page" data-page="ranks">
+      <section class="page-hero page-hero-ranks"><div class="eyebrow">FIND YOUR PLACE IN THE SKY</div><h1>CHOOSE YOUR <span>RANK.</span></h1><p>Pick permanent access or a 30-day pass. Monthly passes are one-time purchases, not auto-renewing subscriptions.</p></section>
+      <section class="section-wrap ranks-wrap">
+        <div class="rank-grid">
+          <article class="rank-card rank-breeze"><div class="rank-crown">♛</div><div class="rank-tier">TIER 01</div><h2>Breeze</h2><p>Step into the Breezy rank lineup.</p><div class="rank-prices"><div><small>PERMANENT</small><strong>$4.99</strong><button data-add="rank-breeze-perm">Add permanent</button></div><div><small>30 DAYS</small><strong>$2.99</strong><button data-add="rank-breeze-month">Add 30 days</button></div></div></article>
+          <article class="rank-card rank-gust"><div class="rank-crown">♛</div><div class="rank-tier">TIER 02</div><h2>Gust</h2><p>Move up with the Gust rank.</p><div class="rank-prices"><div><small>PERMANENT</small><strong>$9.99</strong><button data-add="rank-gust-perm">Add permanent</button></div><div><small>30 DAYS</small><strong>$5.99</strong><button data-add="rank-gust-month">Add 30 days</button></div></div></article>
+          <article class="rank-card rank-storm"><div class="rank-crown">♛</div><div class="rank-tier">TIER 03 · TOP RANK</div><h2>Storm</h2><p>Reach the top of the rank lineup.</p><div class="rank-prices"><div><small>PERMANENT</small><strong>$19.99</strong><button data-add="rank-storm-perm">Add permanent</button></div><div><small>30 DAYS</small><strong>$9.99</strong><button data-add="rank-storm-month">Add 30 days</button></div></div></article>
+        </div>
+        <div class="info-banner"><span>ⓘ</span><p>Rank perks are managed in-game. Monthly options last 30 days and do not automatically renew; you can purchase another pass manually.</p></div>
+        <div class="center-action"><button class="btn btn-red" data-page-link="store">Shop all items →</button></div>
+      </section>
+    </section>
+
+    <!-- CRATES PAGE -->
+    <section class="page" data-page="crates">
+      <section class="page-hero page-hero-crates"><div class="eyebrow">CRATE KEYS &amp; BUNDLES</div><h1>KNOW WHAT <span>YOU GET.</span></h1><p>We will show the exact reward list and drop percentages before crate keys are available to purchase.</p></section>
+      <section class="section-wrap crates-wrap">
+        <div class="guarantee-banner crate-disclosure"><div class="guarantee-icon">!</div><div><strong>Crate purchases are temporarily paused</strong><p>The live crate loot tables and exact drop percentages have not been connected to this website yet. We will not make up rewards, odds, or guarantees. Keys become available after the server reward tables are confirmed and displayed here.</p></div></div>
+        <div class="crate-grid">
+          <article class="crate-card crate-combat"><div class="crate-art">▣</div><div class="crate-meta"><span>COMBAT CRATE</span><b>$2.99</b></div><h2>Combat Key</h2><p>Price confirmed. Reward list and drop percentages are awaiting the live server loot table.</p><ul><li>Contents: pending verification</li><li>Drop percentages: pending verification</li></ul><button class="btn btn-red full-btn" type="button" disabled>Coming soon</button></article>
+          <article class="crate-card crate-elite"><div class="crate-art">✧</div><div class="crate-meta"><span>ELITE CRATE</span><b>$5.99</b></div><h2>Elite Key</h2><p>Price confirmed. Reward list and drop percentages are awaiting the live server loot table.</p><ul><li>Contents: pending verification</li><li>Drop percentages: pending verification</li></ul><button class="btn btn-red full-btn" type="button" disabled>Coming soon</button></article>
+          <article class="crate-card crate-breeze"><div class="crate-art">☁</div><div class="crate-meta"><span>BREEZE CRATE</span><b>$7.99</b></div><h2>Breeze Key</h2><p>Price confirmed. Reward list and drop percentages are awaiting the live server loot table.</p><ul><li>Contents: pending verification</li><li>Drop percentages: pending verification</li></ul><button class="btn btn-red full-btn" type="button" disabled>Coming soon</button></article>
+        </div>
+        <div class="section-heading bundle-heading"><div><div class="eyebrow">MORE KEYS, BETTER VALUE</div><h2>Crate <span>bundles.</span></h2></div><p>Bundle prices and key counts are shown below. Sales stay paused until the crate reward tables are verified.</p></div>
+        <div class="bundle-grid">
+          <article class="bundle-card"><span class="bundle-label">STARTER BUNDLE</span><h3>Combat Bundle</h3><p>3 Combat Keys + 1 Elite Key</p><strong>$12.99</strong><button type="button" disabled>Coming soon</button></article>
+          <article class="bundle-card bundle-featured"><span class="bundle-label">POPULAR BUNDLE</span><h3>Elite Bundle</h3><p>3 Elite Keys + 2 Breeze Keys</p><strong>$24.99</strong><button type="button" disabled>Coming soon</button></article>
+          <article class="bundle-card"><span class="bundle-label">LARGEST BUNDLE</span><h3>Ultimate Bundle</h3><p>5 Combat + 3 Elite + 2 Breeze Keys</p><strong>$34.99</strong><button type="button" disabled>Coming soon</button></article>
+        </div>
+        <p class="store-note">Crate keys are real-money store items, not Mangcoin purchases. Exact contents and percentages will be published before sales are enabled.</p>
+      </section>
+    </section>
+
+    <!-- COMMUNITY PAGE -->
+    <section class="page" data-page="community">
+      <section class="page-hero page-hero-community"><div class="eyebrow">THE PEOPLE MAKE THE SERVER</div><h1>MEET THE <span>COMMUNITY.</span></h1><p>Check the live server status, copy the address and join the Discord.</p></section>
+      <section class="section-wrap community-wrap">
+        <div class="community-stats">
+          <article><span class="stat-label">LIVE PLAYERS</span><strong id="communityOnline">—</strong><small id="communityOnlineSub">Checking server…</small></article>
+          <article><span class="stat-label">REGISTERED PLAYERS</span><strong id="communityRegistered">—</strong><small id="communityRegisteredSub">Server tracker not connected</small></article>
+          <article><span class="stat-label">SERVER ADDRESS</span><strong class="address-value">breezysmp.net</strong><button id="copyServerIp3">Copy address</button></article>
+        </div>
+        <div class="community-panels">
+          <article class="community-panel scene-panel"><img src="assets/lantern-village.webp" alt="Lantern-lit voxel village at night" loading="lazy"><div><span class="eyebrow">JOIN THE WORLD</span><h2>See you <span>in-game.</span></h2><p>Open Minecraft Java Edition, add the server address and jump in.</p><button class="btn btn-red" id="copyServerIp4">Copy Server IP</button></div></article>
+          <article class="community-panel discord-panel"><div class="discord-mark">◉</div><span class="eyebrow">STAY CONNECTED</span><h2>Join the <span>Discord.</span></h2><p>Get community updates, server announcements and event news.</p><a class="btn btn-discord" href="https://discord.gg/F6fGuqVnfh" target="_blank" rel="noreferrer">Open Discord ↗</a></article>
+        </div>
+        <p class="stats-footnote">Online player count is fetched from the public Minecraft server status service. Registered-player totals appear after the Breezy stats plugin is installed and connected.</p>
+      </section>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-brand"><span class="brand-icon">🥭</span><span class="brand-copy">BREEZY <b>SMP</b><small>OFFICIAL NETWORK</small></span></div>
+    <p>Survival · Economy · Factions · Events</p>
+    <div class="footer-links"><a href="#home" data-page-link="home">Home</a><a href="#store" data-page-link="store">Store</a><a href="#community" data-page-link="community">Community</a><a href="https://discord.gg/F6fGuqVnfh" target="_blank" rel="noreferrer">Discord ↗</a></div>
+    <small>© 2026 Breezy SMP. Not affiliated with Mojang or Microsoft.</small>
+  </footer>
+
+  <!-- CART DRAWER -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="cart-drawer" id="cartDrawer" aria-label="Shopping cart" aria-hidden="true">
+    <div class="drawer-head"><div><div class="eyebrow">YOUR ITEMS</div><h2>Your cart</h2></div><button class="close-btn" id="cartClose" aria-label="Close cart">×</button></div>
+    <div class="cart-items" id="cartItems"><div class="empty-cart">Your cart is empty.</div></div>
+    <div class="cart-bottom"><div class="subtotal"><span>Subtotal</span><strong id="cartSubtotal">$0.00</strong></div>
+      <label for="minecraftUsername">Minecraft Java username</label><input id="minecraftUsername" maxlength="16" autocomplete="off" placeholder="YourMinecraftName">
+      <p class="checkout-disclaimer">Sandbox testing only — no real money is charged and no Minecraft items are delivered yet.</p>
+      <button class="btn btn-red full-btn" id="checkoutBtn" disabled>Load PayPal Sandbox checkout ↗</button>
+      <div id="paypalButtonContainer" class="paypal-button-container"></div>
+      <p id="checkoutStatus" class="checkout-status" role="status" aria-live="polite"></p>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
