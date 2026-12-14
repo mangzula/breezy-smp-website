@@ -28,7 +28,10 @@ export default async function handler(request) {
     // PayPal's stable request ID makes capture retries idempotent; no stale Blobs lock can block a valid order.
     const result = await paypalRequest(`/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, token, {
       method: "POST",
-      headers: { "PayPal-Request-Id": `breezy-capture-${orderId}` },
+      headers: {
+        "PayPal-Request-Id": `breezy-capture-${orderId}`,
+        "Prefer": "return=representation"
+      },
       body: "{}"
     });
     let order = result.data;
@@ -40,7 +43,16 @@ export default async function handler(request) {
       }
       order = lookup.data;
     }
-    const capture = verifiedCapture(order, record);
+    let capture = verifiedCapture(order, record);
+    // Some PayPal capture responses omit expanded payment details. Fetch the order
+    // directly before rejecting it, then apply the same strict verification.
+    if (order.status !== "COMPLETED" || !capture) {
+      const lookup = await paypalRequest(`/v2/checkout/orders/${encodeURIComponent(orderId)}`, token, { method: "GET" });
+      if (lookup.response.ok) {
+        order = lookup.data;
+        capture = verifiedCapture(order, record);
+      }
+    }
     if (order.status !== "COMPLETED" || !capture) return json({ error: "PayPal did not return a verified completed payment for this exact order." }, 409);
     const updated = {
       ...record, status: "COMPLETED", captureId: capture.id,
