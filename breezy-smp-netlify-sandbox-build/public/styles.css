@@ -9,3 +9,5 @@ button:disabled{cursor:not-allowed!important;opacity:.48!important;filter:graysc
 #checkoutBtn[hidden] {
   display: none !important;
 }
+
+/* Netlify redeploy trigger: PayPal checkout fixes. */
