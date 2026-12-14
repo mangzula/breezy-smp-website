@@ -4,3 +4,8 @@
 @media(max-width:380px){.brand-copy{font-size:10px}.brand-icon{width:31px;height:31px}.header-cart{font-size:9px;padding:8px}.hero h1{font-size:48px}.product-bottom{align-items:flex-start;flex-direction:column}.product-bottom button{width:100%}}
 
 button:disabled{cursor:not-allowed!important;opacity:.48!important;filter:grayscale(.25)}.crate-disclosure{border-color:rgba(255,173,69,.32)!important;background:rgba(255,173,69,.07)!important}.crate-disclosure .guarantee-icon{background:rgba(255,173,69,.14)!important;color:var(--orange)!important}
+
+/* Ensure the old checkout trigger stays hidden after PayPal buttons load. */
+#checkoutBtn[hidden] {
+  display: none !important;
+}
