@@ -1,0 +1,8 @@
+# Website origin; keep the trailing slash off.
+api-url: "https://breezy-smp.pages.dev"
+
+# Set this to the BREEZY_LINK_PLUGIN_TOKEN secret in Cloudflare Pages.
+# Never share or commit a real token.
+plugin-token: "CHANGE_ME"
+
+# Link codes expire after 5 minutes.
