@@ -2,6 +2,10 @@ name: Build BreezyLink
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/breezy-link-plugin/**'
+      - '.github/workflows/build-breezy-link.yml'
 
 permissions:
   contents: read
