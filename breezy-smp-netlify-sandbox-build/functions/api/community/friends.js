@@ -10,7 +10,8 @@ export async function onRequest({request,env}){
   const friends=await db.prepare("SELECT p.uuid,p.username FROM breezy_friends f JOIN breezy_players p ON p.uuid=f.friend_uuid WHERE f.player_uuid=? ORDER BY p.username").bind(me.uuid).all();
   const incoming=await db.prepare("SELECT r.id,p.uuid,p.username,r.created_at FROM breezy_friend_requests r JOIN breezy_players p ON p.uuid=r.sender_uuid WHERE r.receiver_uuid=? AND r.status='pending' ORDER BY r.created_at DESC LIMIT 30").bind(me.uuid).all();
   const outgoing=await db.prepare("SELECT r.id,p.uuid,p.username,r.created_at FROM breezy_friend_requests r JOIN breezy_players p ON p.uuid=r.receiver_uuid WHERE r.sender_uuid=? AND r.status='pending' ORDER BY r.created_at DESC LIMIT 30").bind(me.uuid).all();
-  return json({friends:friends.results||[],incoming:incoming.results||[],outgoing:outgoing.results||[]});
+  const blocked=await db.prepare("SELECT p.uuid,p.username FROM breezy_blocks b JOIN breezy_players p ON p.uuid=b.blocked_uuid WHERE b.player_uuid=? ORDER BY p.username").bind(me.uuid).all();
+  return json({friends:friends.results||[],incoming:incoming.results||[],outgoing:outgoing.results||[],blocked:blocked.results||[]});
  }
  if(request.method!=="POST")return json({error:"Method not allowed."},405);
  let body;try{body=await request.json()}catch{return json({error:"Invalid request."},400)}
