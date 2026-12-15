@@ -2,7 +2,7 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 export async function getPlayer(request,env){
   if(!env.BREEZY_LINK_DB) return null;
   const cookie=request.headers.get("Cookie")||"";
-  const token=cookie.match(/(?:^|;\\s*)breezy_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const token=cookie.match(/(?:^|;\s*)breezy_session=([a-f0-9]{64})(?:;|$)/)?.[1];
   if(!token) return null;
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token));
   const hash=[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,"0")).join("");
