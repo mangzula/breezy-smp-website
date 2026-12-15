@@ -5,9 +5,9 @@ api-version: '1.21'
 author: Breezy SMP
 description: Secure one-time Minecraft account linking for the Breezy SMP website.
 commands:
-  link:
+  breezylink:
     description: Generate a one-time code to sign in to the Breezy SMP website.
-    usage: /link
+    usage: /breezylink
     permission: breezylink.use
 permissions:
   breezylink.use:
