@@ -22,8 +22,9 @@ export async function onRequestPost({ request, env }) {
   try {
     await ensureSchema(env.BREEZY_LINK_DB);
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const random = crypto.getRandomValues(new Uint8Array(8));
     let code = "";
-    for (let i = 0; i < 8; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+    for (let i = 0; i < 8; i++) code += alphabet[random[i] % alphabet.length];
     const expiresAt = Math.floor(Date.now() / 1000) + 300;
     await env.BREEZY_LINK_DB.prepare("INSERT INTO breezy_link_codes (code, minecraft_uuid, minecraft_username, expires_at, used) VALUES (?, ?, ?, ?, 0)")
       .bind(code, uuid, username, expiresAt).run();
