@@ -1,0 +1,15 @@
+name: BreezyLink
+version: '${version}'
+main: net.breezysmp.link.BreezyLinkPlugin
+api-version: '1.21'
+author: Breezy SMP
+description: Secure one-time Minecraft account linking for the Breezy SMP website.
+commands:
+  link:
+    description: Generate a one-time code to sign in to the Breezy SMP website.
+    usage: /link
+    permission: breezylink.use
+permissions:
+  breezylink.use:
+    description: Allows players to generate website login codes.
+    default: true
