@@ -18,5 +18,7 @@ export async function ensureCommunity(db){
   await db.prepare("CREATE TABLE IF NOT EXISTS breezy_blocks (player_uuid TEXT NOT NULL, blocked_uuid TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(player_uuid,blocked_uuid))").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS breezy_chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, player_uuid TEXT NOT NULL, username TEXT NOT NULL, message TEXT NOT NULL, created_at INTEGER NOT NULL)").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS breezy_chat_reports (id INTEGER PRIMARY KEY AUTOINCREMENT, reporter_uuid TEXT NOT NULL, message_id INTEGER NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'open')").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS breezy_direct_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, sender_uuid TEXT NOT NULL, receiver_uuid TEXT NOT NULL, message TEXT NOT NULL, created_at INTEGER NOT NULL, read_at INTEGER)").run();
+  await db.prepare("CREATE INDEX IF NOT EXISTS breezy_dm_pair ON breezy_direct_messages(sender_uuid,receiver_uuid,id)").run();
 }
 export {json};
