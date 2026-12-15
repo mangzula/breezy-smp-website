@@ -28,7 +28,7 @@ public final class BreezyLinkPlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!command.getName().equalsIgnoreCase("link")) return false;
+        if (!command.getName().equalsIgnoreCase("breezylink")) return false;
         if (!(sender instanceof Player player)) {
             sender.sendMessage(ChatColor.RED + "Only players can use this command.");
             return true;
