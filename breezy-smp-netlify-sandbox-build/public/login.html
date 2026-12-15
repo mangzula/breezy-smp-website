@@ -21,10 +21,63 @@ details[open]>.section-summary .summary-hint{color:#ff7581}
 #dmCard{margin-top:12px!important}
 @media(max-width:760px){.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:14px}.overview-card{padding:11px}.dashboard-intro h2{font-size:22px}}
 @media(max-width:760px){.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-intro{align-items:flex-start;flex-direction:column}.dashboard-intro h2{font-size:25px}}@media(max-width:760px){.grid{grid-template-columns:1fr}.chatbox{height:360px}.profile{align-items:flex-start;flex-direction:column}.top{align-items:flex-start}}
+
+/* Social-style player hub */
+body{padding:22px 20px;background:#080a0f}
+.wrap{width:min(1320px,100%)}
+.top{margin-bottom:18px}
+#profile{display:none!important}
+.dashboard-intro{margin:0 0 12px}
+.dashboard-intro h2{font-size:25px}
+.overview-grid{grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-bottom:14px}
+.overview-card{padding:12px}
+.overview-card strong{font-size:18px}
+.app-shell{display:grid;grid-template-columns:218px minmax(0,1fr);gap:20px;align-items:start;min-height:680px}
+.side-rail{position:sticky;top:16px;min-height:620px;background:#10151e;border:1px solid #252e3d;border-radius:16px;padding:16px 12px;display:flex;flex-direction:column;gap:7px}
+.side-label{font-size:9px;letter-spacing:1.8px;color:#718096;font-weight:800;padding:12px 10px 5px}
+.side-link{display:flex;align-items:center;gap:11px;width:100%;border:0;background:transparent;color:#aeb9c9;text-align:left;border-radius:9px;padding:12px 11px;font:600 12px Inter;cursor:pointer}
+.side-link span{font-size:17px;width:19px;text-align:center;color:#8998ac}
+.side-link:hover,.side-link.active{background:#25202a;color:#fff}
+.side-link.active span,.side-link.add-people span{color:#ff6572}
+.side-link.add-people{background:#3b2029;color:#fff}
+.side-link b{margin-left:auto;background:#ed394b;color:white;border-radius:20px;padding:2px 7px;font-size:10px}
+.side-divider{height:1px;background:#252e3d;margin:8px 5px}
+.side-footer{margin-top:auto;padding:15px 9px 5px;color:#78869a;font-size:10px;border-top:1px solid #252e3d}
+.online-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#55d98b;margin-right:7px}
+.tab-stage{min-width:0}
+.top-tabs{display:flex;align-items:center;gap:8px;border-bottom:1px solid #242c39;margin-bottom:20px;padding:0 0 12px}
+.top-tab{border:0;background:transparent;color:#8794a8;padding:10px 14px;border-radius:8px;font:700 12px Inter;cursor:pointer}
+.top-tab:hover,.top-tab.active{background:#25202a;color:#fff}
+.top-tab.active{box-shadow:inset 0 -2px #ff4657}
+.tab-panel{display:none;animation:tabIn .16s ease}
+.tab-panel.active{display:block}
+@keyframes tabIn{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;margin:3px 0 17px}
+.panel-heading h2{font:800 25px Oxanium;margin:5px 0}
+.panel-heading h2 span{color:#ff5969}
+.dashboard-cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.profile-editor{display:flex;align-items:center;gap:13px;margin:3px 0 16px}
+.profile-editor-name b{font-size:15px}
+.welcome-card{display:flex;flex-direction:column;justify-content:center;min-height:240px;background:radial-gradient(ellipse at top right,#30202a 0%,#111722 58%)}
+.welcome-card h2{font-size:23px;margin:9px 0}
+.welcome-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.people-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;align-items:start}
+#friendsListCard{grid-column:1/-1}
+#communityChatCard .chatbox{height:490px}
+.dm-layout{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(0,2fr);gap:14px}
+.dm-people{border-right:1px solid #293244;padding-right:13px;min-width:0}
+.dm-people h3{font:700 13px Oxanium;margin:4px 0 12px}
+.dm-conversation{min-width:0}
+.dm-heading{font-size:12px;color:#aab6c7;margin:4px 0 12px}
+#dmMessages{height:410px}
+#publicProfileCard{margin-top:14px}
+.card{scroll-margin-top:15px}
+@media(max-width:900px){.app-shell{grid-template-columns:175px minmax(0,1fr);gap:12px}.dashboard-cards{grid-template-columns:1fr}.overview-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:680px){body{padding:14px 10px}.app-shell{grid-template-columns:1fr;gap:10px}.side-rail{position:static;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:10px}.side-label,.side-divider,.side-footer{display:none}.side-link{padding:10px 8px}.top-tabs{overflow-x:auto}.top-tab{white-space:nowrap;padding:9px 11px}.overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.people-grid{grid-template-columns:1fr}#friendsListCard{grid-column:auto}.dm-layout{grid-template-columns:1fr}.dm-people{border-right:0;border-bottom:1px solid #293244;padding:0 0 12px}.chatbox,#communityChatCard .chatbox{height:360px}.panel-heading h2{font-size:22px}.welcome-card{min-height:180px}}
 </style></head><body><main class="wrap">
 <header class="top"><div><div class="brand">🥭 BREEZY <span>SMP</span></div><div class="sub">PLAYER COMMUNITY HUB</div></div><a class="back" href="/">← Back to website</a></header>
 <section class="card profile hidden" id="profile"><div><div class="eyebrow">YOUR PLAYER ACCOUNT</div><h1 id="welcome">Loading account…</h1><div class="muted">Minecraft-verified account · Your website session is private to this browser.</div></div><button class="btn secondary" id="logout">Log out</button></section>
-<section class="dashboard-intro hidden" id="dashboardIntro"><div><div class="eyebrow">BREEZY SMP / PLAYER CENTER</div><h2>Account <span>dashboard</span></h2><p class="muted">Your server identity, friends and community — all in one place.</p></div><div class="dash-online"><i></i> ACCOUNT CONNECTED</div></section>
+<section class="dashboard-intro hidden" id="dashboardIntro"><div><div class="eyebrow">BREEZY SMP / PLAYER CENTER</div><h2 id="tabHeading">Your <span>dashboard</span></h2><p class="muted" id="tabSubheading">Your server identity, friends and community — all in one place.</p></div><div class="dash-online"><i></i> ACCOUNT CONNECTED</div></section>
 <section class="overview-grid hidden" id="overviewGrid">
   <article class="overview-card"><span>ACCOUNT</span><strong id="overviewUsername">—</strong><small>Minecraft verified</small></article>
   <article class="overview-card"><span>FRIENDS</span><strong id="overviewFriends">0</strong><small>Your Breezy network</small></article>
@@ -34,20 +87,49 @@ details[open]>.section-summary .summary-hint{color:#ff7581}
   <article class="overview-card overview-extra"><span>SERVER</span><strong id="overviewServer">—</strong><small id="overviewServerDetail">Checking Breezy SMP</small></article>
   <article class="overview-card overview-extra"><span>REGISTERED PLAYERS</span><strong id="overviewRegistered">—</strong><small>Linked Minecraft accounts</small></article>
 </section>
-<nav class="dashboard-nav hidden" id="dashboardNav" aria-label="Account dashboard navigation">
-  <a href="#dashboardIntro">Overview</a><a href="#profileCard">My profile</a><a href="#friendsCard">Find players</a><a href="#requestsCard">Requests</a><a href="#friendsListCard">Friends</a><a href="#communityChatCard">Community chat</a><a href="#dmCard">Private messages</a>
-</nav>
-<div class="grid hidden" id="hub">
-<aside class="stack">
-<details class="card" id="profileCard" open><summary class="section-summary"><span class="summary-hint">Open section</span></summary><h2>Your profile</h2><div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><img id="profileAvatar" width="64" height="64" alt="Minecraft avatar" style="border-radius:10px;background:#090e16" src=""><div><b id="profileName"></b><div class="muted">Minecraft account</div></div></div><textarea class="input" id="myBio" maxlength="160" rows="3" placeholder="Write a short player bio…"></textarea><div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="notice">160 characters max</span><button class="btn small" id="saveBio">Save bio</button></div><div class="status" id="profileStatus"></div></details>
-<details class="card" id="friendsCard"><summary class="section-summary"><span class="summary-hint">Open section</span></summary><h2>Find players</h2><div class="row"><input class="input" id="search" maxlength="16" placeholder="Minecraft username"><button class="btn" id="searchBtn">Find</button></div><div class="list" id="searchResults"><div class="empty">Search for a player to send a friend request.</div></div><div class="status" id="friendStatus"></div></details>
-<details class="card" id="requestsCard"><summary class="section-summary"><span class="summary-hint">Open section</span></summary><h2>Friend requests</h2><div class="eyebrow">INCOMING</div><div class="list" id="incoming"><div class="empty">No incoming requests.</div></div><div class="eyebrow" style="margin-top:16px">SENT</div><div class="list" id="outgoing"><div class="empty">No pending requests.</div></div><div class="eyebrow" style="margin-top:16px">BLOCKED</div><div class="list" id="blockedPlayers"><div class="empty">You have not blocked anyone.</div></div></details>
-<details class="card" id="friendsListCard"><summary class="section-summary"><span class="summary-hint">Open section</span></summary><h2>Your friends <span id="friendCount" class="muted"></span></h2><div class="list" id="friends"><div class="empty">No friends yet. Search for players above.</div></div></details>
-</aside>
-<details class="card" id="communityChatCard"><summary class="section-summary"><h2>Community chat</h2><span class="summary-hint">Open section</span></summary><div class="eyebrow">BREEZY SMP NETWORK</div><div class="muted" style="margin-bottom:12px">A public chat for signed-in players. Be respectful. Messages can be reported to moderators.</div><div class="chatbox" id="messages"><div class="empty">Loading community chat…</div></div><div class="chat-send"><input class="input" id="chatInput" maxlength="300" placeholder="Say something to the community…"><button class="btn" id="sendBtn">Send</button></div><div class="notice">300-character limit · 5 messages per minute · Never share personal information.</div><div class="status" id="chatStatus"></div>
-</details>
+<div class="app-shell hidden" id="hub">
+  <aside class="side-rail">
+    <div class="side-label">YOUR SPACE</div>
+    <button class="side-link active" data-tab="dashboard"><span>⌂</span> Dashboard</button>
+    <button class="side-link" data-tab="community"><span>◉</span> Community chat</button>
+    <button class="side-link" data-tab="messages"><span>✉</span> Friends chat <b id="sideUnread">0</b></button>
+    <div class="side-divider"></div>
+    <div class="side-label">PEOPLE</div>
+    <button class="side-link add-people" data-tab="people"><span>＋</span> Add people</button>
+    <button class="side-link" data-tab="people" data-people-section="friendsListCard"><span>♧</span> Your friends</button>
+    <div class="side-footer"><span class="online-dot"></span> Breezy SMP account</div>
+  </aside>
+  <main class="tab-stage">
+    <nav class="top-tabs" aria-label="Breezy sections">
+      <button class="top-tab active" data-tab="dashboard">Dashboard</button>
+      <button class="top-tab" data-tab="community">Community</button>
+      <button class="top-tab" data-tab="messages">Friends chat</button>
+    </nav>
+    <section class="tab-panel active" id="tab-dashboard">
+      <div class="panel-heading"><div><div class="eyebrow">YOUR ACCOUNT</div><h2>Welcome back, <span id="dashboardName">player</span></h2><p class="muted">Here’s what’s happening in your Breezy world.</p></div></div>
+      <div class="dashboard-cards">
+        <details class="card" id="profileCard" open><summary class="section-summary"><h2>Your profile</h2><span class="summary-hint">Edit profile</span></summary><div class="profile-editor"><img id="profileAvatar" width="68" height="68" alt="Minecraft avatar" style="border-radius:14px;background:#090e16"><div class="profile-editor-name"><b id="profileName"></b><div class="muted">Minecraft account</div></div></div><textarea class="input" id="myBio" maxlength="160" rows="3" placeholder="Write a short player bio…"></textarea><div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="notice">160 characters max</span><button class="btn small" id="saveBio">Save bio</button></div><div class="status" id="profileStatus"></div></details>
+        <div class="card welcome-card"><div class="eyebrow">BREEZY SMP COMMUNITY</div><h2>Your place to hang out.</h2><p class="muted">Chat with everyone, keep up with your friends, and meet more players — all from one account.</p><div class="welcome-actions"><button class="btn" data-tab="community">Open community chat</button><button class="btn secondary" data-tab="people">Find players</button></div></div>
+      </div>
+    </section>
+    <section class="tab-panel" id="tab-community">
+      <div class="panel-heading"><div><div class="eyebrow">PUBLIC CHAT</div><h2>Community <span>chat</span></h2><p class="muted">Talk with everyone in the Breezy SMP community.</p></div></div>
+      <section class="card" id="communityChatCard"><div class="chatbox" id="messages"><div class="empty">Loading community chat…</div></div><div class="chat-send"><input class="input" id="chatInput" maxlength="300" placeholder="Message the community…"><button class="btn" id="sendBtn">Send</button></div><div class="notice">300-character limit · 5 messages per minute · Never share personal information.</div><div class="status" id="chatStatus"></div></section>
+    </section>
+    <section class="tab-panel" id="tab-messages">
+      <div class="panel-heading"><div><div class="eyebrow">PRIVATE / FRIENDS ONLY</div><h2>Friends <span>chat</span></h2><p class="muted">Private conversations with people you’ve added.</p></div></div>
+      <section class="card" id="dmCard"><div class="dm-layout"><div class="dm-people"><h3>Your conversations <span id="dmUnread" class="muted"></span></h3><div class="list" id="dmList"><div class="empty">Your accepted friends will appear here.</div></div></div><div class="dm-conversation"><div class="dm-heading" id="dmHeading">Choose a friend to open a private conversation.</div><div class="chatbox" id="dmMessages"><div class="empty">Private messages are only visible to you and the friend you choose.</div></div><div class="chat-send"><input class="input" id="dmInput" maxlength="300" placeholder="Message your friend…" disabled><button class="btn" id="dmSend" disabled>Send</button></div><div class="status" id="dmStatus"></div></div></div><div class="notice">Friends only · 300-character limit · 10 messages per minute · Blocked players cannot message you.</div></section>
+    </section>
+    <section class="tab-panel" id="tab-people">
+      <div class="panel-heading"><div><div class="eyebrow">BREEZY NETWORK</div><h2>Find your <span>people</span></h2><p class="muted">Add players, manage requests, and see your friends.</p></div></div>
+      <div class="people-grid">
+        <section class="card" id="friendsCard"><h2>Add people</h2><div class="row"><input class="input" id="search" maxlength="16" placeholder="Minecraft username"><button class="btn" id="searchBtn">Search</button></div><div class="list" id="searchResults"><div class="empty">Search for a player to send a friend request.</div></div><div class="status" id="friendStatus"></div></section>
+        <section class="card" id="requestsCard"><h2>Friend requests</h2><div class="eyebrow">INCOMING</div><div class="list" id="incoming"><div class="empty">No incoming requests.</div></div><div class="eyebrow" style="margin-top:16px">SENT</div><div class="list" id="outgoing"><div class="empty">No pending requests.</div></div><div class="eyebrow" style="margin-top:16px">BLOCKED</div><div class="list" id="blockedPlayers"><div class="empty">You have not blocked anyone.</div></div></section>
+        <section class="card" id="friendsListCard"><h2>Your friends <span id="friendCount" class="muted"></span></h2><div class="list" id="friends"><div class="empty">No friends yet. Search for players above.</div></div></section>
+      </div>
+    </section>
+  </main>
 </div>
-<details class="card" id="dmCard"><summary class="section-summary"><span class="summary-hint">Open section</span></summary><div class="eyebrow">PRIVATE / FRIENDS ONLY</div><h2 style="margin-top:7px">Messages <span id="dmUnread" class="muted"></span></h2><div class="grid" style="grid-template-columns:minmax(180px,0.8fr) minmax(0,2fr);gap:12px"><div><div class="list" id="dmList"><div class="empty">Your accepted friends will appear here.</div></div></div><div><div class="muted" id="dmHeading" style="margin-bottom:10px">Choose a friend to open a private conversation.</div><div class="chatbox" id="dmMessages" style="height:300px"><div class="empty">Private messages are only visible to you and the friend you choose.</div></div><div class="chat-send"><input class="input" id="dmInput" maxlength="300" placeholder="Message your friend…" disabled><button class="btn" id="dmSend" disabled>Send</button></div><div class="status" id="dmStatus"></div></div></div><div class="notice">Friends only · 300-character limit · 10 messages per minute · Blocked players cannot message you.</div></details>
 <section class="card hidden" id="publicProfileCard" style="margin-top:18px"><div class="row" style="justify-content:space-between;align-items:center"><h2>Player profile</h2><button class="btn secondary small" id="closePublicProfile">Close</button></div><div style="display:flex;align-items:center;gap:12px"><img id="publicAvatar" width="64" height="64" alt="Minecraft avatar" style="border-radius:10px;background:#090e16"><div><b id="publicName"></b><div class="muted">Breezy SMP player</div></div></div><p id="publicBio" class="muted">No bio added yet.</p></section>
 <section class="card hidden" id="signedOut"><h2>Sign in with Minecraft</h2><p class="muted">Join <b>breezysmp.net</b> and run <b>/breezylink</b> in chat. Enter your 8-character code below. It expires in 5 minutes.</p><div class="row"><input class="input" id="loginCode" maxlength="8" placeholder="ABCD2345" autocomplete="one-time-code"><button class="btn" id="loginBtn">Sign in</button></div><div class="status" id="loginStatus"></div></section>
 </main><script>
@@ -60,7 +142,7 @@ async function loadFriends(){const d=await req("/api/community/friends");$("#fri
 async function searchPlayers(){const q=$("#search").value.trim();if(q.length<3){$("#searchResults").innerHTML='<div class="empty">Enter at least 3 characters.</div>';return}const d=await req("/api/community/friends?q="+encodeURIComponent(q));$("#searchResults").innerHTML=d.players.length?d.players.map(p=>person(p,'<button class="btn small" data-action="send" data-uuid="'+esc(p.uuid)+'">Add friend</button>')).join(""):'<div class="empty">No players found. They need to sign in once first.</div>'}
 async function loadChat(){const d=await req("/api/community/chat");const box=$("#messages");const wasBottom=box.scrollHeight-box.scrollTop-box.clientHeight<60;box.innerHTML=d.messages.length?d.messages.map(m=>'<article class="message" id="m'+m.id+'"><div class="message-head"><b>'+esc(m.username)+'</b><time>'+new Date(m.created_at*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+'</time></div><p>'+esc(m.message)+'</p>'+(m.uuid!==me.uuid?'<button data-report="'+m.id+'">Report message</button>':'')+'</article>').join(""):'<div class="empty">No messages yet. Start the conversation respectfully.</div>';if(wasBottom)box.scrollTop=box.scrollHeight}
 async function refresh(){await Promise.all([loadFriends(),loadChat(),loadDmList()])}
-async function loadDmList(){const d=await req("/api/community/messages");const unread=d.conversations.reduce((n,p)=>n+Number(p.unread||0),0);$("#dmUnread").textContent=unread?"· "+unread+" unread":"";$("#overviewUnread").textContent=unread;$("#dmList").innerHTML=d.conversations.length?d.conversations.map(p=>'<div class="person" style="align-items:flex-start"><div style="min-width:0"><b>'+esc(p.username)+'</b><div class="muted" style="font-size:11px;overflow-wrap:anywhere">'+(p.last_message?esc(p.last_message):"No messages yet")+'</div></div><div class="person-actions"><button class="btn small" data-open-dm="'+esc(p.uuid)+'">'+(p.unread?Number(p.unread)+" new":"Open")+'</button></div></div>').join(""):'<div class="empty">Add a friend first to start a private chat.</div>'}
+async function loadDmList(){const d=await req("/api/community/messages");const unread=d.conversations.reduce((n,p)=>n+Number(p.unread||0),0);$("#dmUnread").textContent=unread?"· "+unread+" unread":"";$("#overviewUnread").textContent=unread;$("#sideUnread").textContent=unread||"";$("#dmList").innerHTML=d.conversations.length?d.conversations.map(p=>'<div class="person" style="align-items:flex-start"><div style="min-width:0"><b>'+esc(p.username)+'</b><div class="muted" style="font-size:11px;overflow-wrap:anywhere">'+(p.last_message?esc(p.last_message):"No messages yet")+'</div></div><div class="person-actions"><button class="btn small" data-open-dm="'+esc(p.uuid)+'">'+(p.unread?Number(p.unread)+" new":"Open")+'</button></div></div>').join(""):'<div class="empty">Add a friend first to start a private chat.</div>'}
 let activeDm=null;
 async function openDm(uuid){activeDm=uuid;const d=await req("/api/community/messages?with="+encodeURIComponent(uuid));const friend=(await req("/api/community/friends")).friends.find(p=>p.uuid===uuid);$("#dmHeading").textContent="Private chat with "+(friend?.username||"friend");$("#dmInput").disabled=false;$("#dmSend").disabled=false;$("#dmMessages").innerHTML=d.messages.length?d.messages.map(m=>'<article class="message"><div class="message-head"><b>'+(m.sender_uuid===me.uuid?'You':'Friend')+'</b><time>'+new Date(m.created_at*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+'</time></div><p>'+esc(m.message)+'</p></article>').join(""):'<div class="empty">No messages yet. Say hello.</div>';$("#dmMessages").scrollTop=$("#dmMessages").scrollHeight;await loadDmList()}
 async function refreshActiveDm(){if(!activeDm)return;const box=$("#dmMessages");const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<60;const d=await req("/api/community/messages?with="+encodeURIComponent(activeDm));box.innerHTML=d.messages.length?d.messages.map(m=>'<article class="message"><div class="message-head"><b>'+(m.sender_uuid===me.uuid?'You':'Friend')+'</b><time>'+new Date(m.created_at*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})+'</time></div><p>'+esc(m.message)+'</p></article>').join(""):'<div class="empty">No messages yet. Say hello.</div>';if(atBottom)box.scrollTop=box.scrollHeight}
@@ -71,12 +153,15 @@ $("#dmSend").onclick=sendDm;$("#dmInput").addEventListener("keydown",e=>{if(e.ke
 async function loadServerOverview(){try{const [s,r]=await Promise.all([req("/api/server/status"),req("/api/server/registered-stats")]);$("#overviewServer").textContent=s.online===true?"ONLINE":s.online===false?"OFFLINE":"UNKNOWN";$("#overviewServerDetail").textContent=s.online===true?(s.playersOnline+" / "+(s.maxPlayers??"?")+" players · "+(s.version||"Minecraft")):s.online===false?"Server is currently offline":"Status temporarily unavailable";$("#overviewRegistered").textContent=Number.isSafeInteger(r.registeredPlayers)?r.registeredPlayers.toLocaleString():"—"}catch{$("#overviewServer").textContent="UNKNOWN";$("#overviewServerDetail").textContent="Could not load server status"}}
 async function loadProfile(){const p=await req("/api/community/profile");$("#profileName").textContent=p.username;$("#myBio").value=p.bio||"";$("#profileAvatar").src="https://mc-heads.net/avatar/"+encodeURIComponent(p.uuid)+"/64";}
 $("#saveBio").onclick=async()=>{try{const d=await post("/api/community/profile",{bio:$("#myBio").value});$("#profileStatus").textContent="Profile saved.";$("#myBio").value=d.bio;$("#overviewProfile").textContent=d.bio.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=d.bio.trim()?"Bio added":"Add a player bio"}catch(e){$("#profileStatus").textContent=e.message}};
-async function init(){try{const d=await req("/api/auth/me");if(!d.loggedIn)throw new Error("signed out");me=d;$("#profile").classList.remove("hidden");$("#welcome").textContent=d.username;$("#hub").classList.remove("hidden");$("#dashboardIntro").classList.remove("hidden");$("#overviewGrid").classList.remove("hidden");$("#dashboardNav").classList.remove("hidden");$("#dmCard").classList.remove("hidden");$("#overviewUsername").textContent=d.username;await loadProfile();$("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";await refresh();await loadServerOverview();setInterval(()=>loadChat().catch(()=>{}),10000);setInterval(()=>loadServerOverview().catch(()=>{}),30000);setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000)}catch{$("#signedOut").classList.remove("hidden")}}
+async function init(){try{const d=await req("/api/auth/me");if(!d.loggedIn)throw new Error("signed out");me=d;$("#profile").classList.remove("hidden");$("#welcome").textContent=d.username;$("#dashboardName").textContent=d.username;$("#hub").classList.remove("hidden");$("#dashboardIntro").classList.remove("hidden");$("#overviewGrid").classList.remove("hidden");$("#overviewUsername").textContent=d.username;await loadProfile();$("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";await refresh();await loadServerOverview();setInterval(()=>loadChat().catch(()=>{}),10000);setInterval(()=>loadServerOverview().catch(()=>{}),30000);setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000)}catch{$("#signedOut").classList.remove("hidden")}}
 $("#loginCode").addEventListener("input",e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,"").slice(0,8)});
 $("#loginBtn").onclick=async()=>{const code=$("#loginCode").value.trim();if(code.length!==8){$("#loginStatus").textContent="Enter the 8-character code.";return}$("#loginBtn").disabled=true;$("#loginStatus").textContent="Verifying Minecraft account…";try{await post("/api/auth/login",{code});location.reload()}catch(e){$("#loginStatus").textContent=e.message}finally{$("#loginBtn").disabled=false}};
 $("#loginCode").addEventListener("keydown",e=>{if(e.key==="Enter")$("#loginBtn").click()});
 $("#searchBtn").onclick=()=>searchPlayers().catch(e=>$("#friendStatus").textContent=e.message);$("#search").addEventListener("keydown",e=>{if(e.key==="Enter")searchPlayers().catch(x=>$("#friendStatus").textContent=x.message)});
 document.addEventListener("click",async e=>{const pv=e.target.closest("[data-view-profile]");if(pv){try{await viewProfile(pv.dataset.viewProfile)}catch(x){$("#friendStatus").textContent=x.message}return}const dm=e.target.closest("[data-open-dm]");if(dm){try{await openDm(dm.dataset.openDm)}catch(x){$("#dmStatus").textContent=x.message}return}const b=e.target.closest("[data-action]");if(b){try{await post("/api/community/friends",{action:b.dataset.action,uuid:b.dataset.uuid});$("#friendStatus").textContent="Updated.";await refresh();if(b.dataset.action==="send")await searchPlayers()}catch(x){$("#friendStatus").textContent=x.message}return}const report=e.target.closest("[data-report]");if(report){const reason=prompt("Why should a moderator review this message?");if(!reason)return;try{await post("/api/community/report",{messageId:Number(report.dataset.report),reason});$("#chatStatus").textContent="Report sent for moderator review."}catch(x){$("#chatStatus").textContent=x.message}}});
 async function send(){const message=$("#chatInput").value.trim();if(!message)return;$("#sendBtn").disabled=true;try{await post("/api/community/chat",{message});$("#chatInput").value="";$("#chatStatus").textContent="Message sent.";await loadChat()}catch(e){$("#chatStatus").textContent=e.message}finally{$("#sendBtn").disabled=false}}
-$("#sendBtn").onclick=send;$("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")send()});$("#logout").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()};init();
+$("#sendBtn").onclick=send;$("#chatInput").addEventListener("keydown",e=>{if(e.key==="Enter")send()});$("#logout").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST",credentials:"same-origin"});location.reload()};
+function switchTab(name){document.querySelectorAll(".tab-panel").forEach(p=>p.classList.toggle("active",p.id==="tab-"+name));document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));const labels={dashboard:["Your dashboard","Your server identity, friends and community — all in one place."],community:["Community chat","Talk with everyone in the Breezy SMP community."],messages:["Friends chat","Private conversations with people you’ve added."],people:["Find your people","Add players, manage requests, and see your friends."]};$("#tabHeading").innerHTML=labels[name][0].replace("dashboard","<span>dashboard</span>");$("#tabSubheading").textContent=labels[name][1];if(name==="people")$("#search").focus({preventScroll:true});}
+document.addEventListener("click",e=>{const t=e.target.closest("[data-tab]");if(t){switchTab(t.dataset.tab);const section=t.dataset.peopleSection;if(section)setTimeout(()=>$("#"+section).scrollIntoView({behavior:"smooth",block:"center"}),50)}});
+init();
 </script></body></html>
