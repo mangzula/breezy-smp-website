@@ -1,4 +1,5 @@
 import { json, paypalRequest, paypalStore, paypalToken, sandboxOnly } from "../../_shared/paypal.js";
+import { getPlayer } from "../../_lib/community.js";
 
 function verifiedCapture(order, record, env) {
   const unit = order?.purchase_units?.[0];
@@ -12,6 +13,9 @@ function verifiedCapture(order, record, env) {
 export async function onRequestPost({ request, env }) {
   if (!sandboxOnly(env)) return json({ error: "This store build only supports Sandbox checkout." }, 403);
 
+  const player = await getPlayer(request, env);
+  if (!player) return json({ error: "Sign in with your linked Minecraft account before confirming checkout." }, 401);
+
   const body = await request.json().catch(() => null);
   const orderId = typeof body?.orderID === "string" ? body.orderID : "";
   if (!/^[A-Z0-9-]{8,64}$/i.test(orderId)) return json({ error: "Invalid PayPal order ID." }, 400);
@@ -21,6 +25,9 @@ export async function onRequestPost({ request, env }) {
     const key = `orders/${orderId}`;
     const record = await store.get(key, "json");
     if (!record) return json({ error: "This order was not created by the Breezy SMP store." }, 404);
+    if (!record.minecraftUuid || record.minecraftUuid.toLowerCase() !== player.uuid.toLowerCase()) {
+      return json({ error: "This order belongs to a different linked Minecraft account." }, 403);
+    }
     if (record.status === "COMPLETED") {
       return json({ ok: true, status: "COMPLETED", message: "This Sandbox order was already recorded." });
     }
