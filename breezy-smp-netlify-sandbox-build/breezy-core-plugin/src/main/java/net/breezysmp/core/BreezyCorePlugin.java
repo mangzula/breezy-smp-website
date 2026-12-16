@@ -136,6 +136,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
+        Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
                 Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
         Bukkit.getPluginManager().registerEvents(this, this);
@@ -1116,6 +1117,55 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+
+
+    private void queuePlayerDataSync() {
+        String token = getConfig().getString("website.store-token", "").trim();
+        if (token.isBlank()) return;
+        Map<UUID, String> names = new LinkedHashMap<>();
+        for (Player player : Bukkit.getOnlinePlayers()) names.put(player.getUniqueId(), player.getName());
+        Set<UUID> known = new HashSet<>(balances.keySet());
+        known.addAll(mangcoins.keySet());
+        for (UUID uuid : known) {
+            if (names.containsKey(uuid)) continue;
+            String name = Bukkit.getOfflinePlayer(uuid).getName();
+            if (name != null && !name.isBlank()) names.put(uuid, name);
+        }
+        List<Map.Entry<UUID, String>> entries = new ArrayList<>(names.entrySet());
+        for (int start = 0; start < entries.size(); start += 200) {
+            JsonArray batch = new JsonArray();
+            for (int i = start; i < Math.min(start + 200, entries.size()); i++) {
+                Map.Entry<UUID, String> entry = entries.get(i);
+                JsonObject record = new JsonObject();
+                record.addProperty("uuid", entry.getKey().toString().replace("-", ""));
+                record.addProperty("username", entry.getValue());
+                record.addProperty("money", balances.getOrDefault(entry.getKey(), startingBalance).toPlainString());
+                record.addProperty("mangcoins", mangcoins.getOrDefault(entry.getKey(), 0));
+                batch.add(record);
+            }
+            JsonObject payload = new JsonObject();
+            payload.add("players", batch);
+            CompletableFuture.runAsync(() -> sendPlayerDataBatch(token, payload));
+        }
+    }
+
+    private void sendPlayerDataBatch(String token, JsonObject payload) {
+        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
+        if (base.isBlank()) return;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/player-data"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                    .build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) getLogger().warning("Website player-data sync returned HTTP " + response.statusCode() + ".");
+        } catch (Exception exception) {
+            getLogger().warning("Could not sync player balances to the website: " + exception.getClass().getSimpleName());
+        }
+    }
 
     private void pollStoreOrders() {
         String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
