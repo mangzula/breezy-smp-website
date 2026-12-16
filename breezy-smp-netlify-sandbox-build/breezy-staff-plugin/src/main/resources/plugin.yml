@@ -36,3 +36,9 @@ commands:
   freeze:
     description: Freeze or unfreeze a player.
     usage: /freeze <player>
+  invsee:
+    description: Inspect an online player's inventory.
+    usage: /invsee <player>
+  stafftp:
+    description: Teleport to an online player.
+    usage: /stafftp <player>
