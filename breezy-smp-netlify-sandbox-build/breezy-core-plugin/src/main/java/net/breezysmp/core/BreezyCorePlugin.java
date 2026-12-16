@@ -123,7 +123,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return switch (command.getName().toLowerCase()) {
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
-            case "baltop" -> baltopCommand(sender);\n            case "sell" -> sellCommand(sender, args);\n            case "transactions" -> transactionsCommand(sender);
+            case "baltop" -> baltopCommand(sender);
+            case "sell" -> sellCommand(sender, args);
+            case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
             default -> false;
         };
