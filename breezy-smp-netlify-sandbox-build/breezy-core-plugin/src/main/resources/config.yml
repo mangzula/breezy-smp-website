@@ -14,3 +14,9 @@ sell-prices: {}
 
 # Main world used for the 200-block spawn safe zone.
 spawn-world: world
+
+# Optional Cloudflare Pages store queue. Keep the token secret and out of Git.
+website:
+  api-base-url: "https://breezysmp.net"
+  store-token: ""
+  store-poll-seconds: 60
