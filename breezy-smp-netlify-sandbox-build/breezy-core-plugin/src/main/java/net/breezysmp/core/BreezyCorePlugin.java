@@ -28,6 +28,10 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.block.data.Ageable;
 import org.bukkit.block.Block;
 import org.bukkit.util.Vector;
 import org.bukkit.block.TileState;
@@ -52,6 +56,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.HashMap;
 import java.util.stream.Collectors;
@@ -326,6 +331,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_pickaxe");
+        } else if (toolName.equals("mangohoe")) {
+            tool = new ItemStack(Material.NETHERITE_HOE);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Hoe");
+            meta.setLore(List.of("§7Efficiency V", "§7Unbreaking III", "§7Fortune III", "§eRight-click: 3x3 Advanced Farming", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_hoe");
         } else if (toolName.equals("mangoaxe")) {
             tool = new ItemStack(Material.NETHERITE_AXE);
             meta = tool.getItemMeta();
@@ -336,7 +350,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
         } else {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe");
+            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe");
             return true;
         }
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
@@ -389,6 +403,77 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
 
+
+
+    @EventHandler
+    public void onMangoHoeUse(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || event.getClickedBlock() == null) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_HOE || !tool.hasItemMeta()
+                || !"mango_hoe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        event.setCancelled(true);
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Hoe has expired.");
+            return;
+        }
+        Block center = event.getClickedBlock();
+        int changed = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Block target = center.getRelative(dx, 0, dz);
+                if (isFarmCrop(target.getType()) && target.getBlockData() instanceof Ageable ageable
+                        && ageable.getAge() >= ageable.getMaximumAge()) {
+                    Collection<ItemStack> drops = target.getDrops(tool, player);
+                    for (ItemStack drop : drops) {
+                        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(drop);
+                        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+                    }
+                    Material seed = farmSeed(target.getType());
+                    if (seed != null && player.getInventory().contains(seed)) {
+                        player.getInventory().removeItem(new ItemStack(seed, 1));
+                        ageable.setAge(0);
+                        target.setBlockData(ageable);
+                    } else {
+                        target.setType(Material.AIR);
+                    }
+                    changed++;
+                } else if (isTillable(target.getType()) && target.getRelative(0, 1, 0).getType().isAir()) {
+                    target.setType(Material.FARMLAND);
+                    changed++;
+                }
+                if (changed > 0) {
+                    if (!damageExtraToolUse(player, tool)) return;
+                    tool = player.getInventory().getItemInMainHand();
+                    if (tool == null || tool.getType().isAir()) return;
+                }
+            }
+        }
+        if (changed > 0) player.sendMessage("§6Mango Hoe §7processed " + changed + " farm blocks.");
+    }
+
+    private boolean isFarmCrop(Material material) {
+        return material == Material.WHEAT || material == Material.CARROTS
+                || material == Material.POTATOES || material == Material.BEETROOTS
+                || material == Material.NETHER_WART;
+    }
+
+    private Material farmSeed(Material crop) {
+        return switch (crop) {
+            case WHEAT -> Material.WHEAT_SEEDS;
+            case CARROTS -> Material.CARROT;
+            case POTATOES -> Material.POTATO;
+            case BEETROOTS -> Material.BEETROOT_SEEDS;
+            case NETHER_WART -> Material.NETHER_WART;
+            default -> null;
+        };
+    }
+
+    private boolean isTillable(Material material) {
+        return material == Material.DIRT || material == Material.GRASS_BLOCK || material == Material.COARSE_DIRT;
+    }
 
     @EventHandler
     public void onMangoAxeMine(BlockBreakEvent event) {
