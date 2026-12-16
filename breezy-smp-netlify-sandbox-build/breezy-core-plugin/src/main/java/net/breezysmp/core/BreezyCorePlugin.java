@@ -26,6 +26,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -66,6 +67,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File socialFile;
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
+    private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
     private YamlConfiguration homes;
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
@@ -152,6 +154,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         tpaRequests.remove(quittingId);
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingAuctionConfirmations.remove(quittingId);
+        lastChatMessage.remove(quittingId);
         lastMessaged.remove(quittingId);
         lastMessaged.values().removeIf(quittingId::equals);
         notifyFriends(event.getPlayer(), false);
@@ -309,6 +312,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
         scoreboardLines.put(uuid, lines);
+    }
+
+
+    @EventHandler
+    public void onGlobalChat(AsyncPlayerChatEvent event) {
+        long now = System.currentTimeMillis();
+        UUID uuid = event.getPlayer().getUniqueId();
+        Long previous = lastChatMessage.putIfAbsent(uuid, now);
+        if (previous != null && now - previous < 5_000L) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cPlease wait before sending another chat message.");
+            return;
+        }
+        lastChatMessage.put(uuid, now);
     }
 
     @EventHandler
