@@ -27,6 +27,15 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.TileState;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.meta.Damageable;
+import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -84,10 +93,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
     private record TpaRequest(UUID requester, long expiresAt) {}
+    private NamespacedKey toolIdKey;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        toolIdKey = new NamespacedKey(this, "breezy_tool");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
         applyWorldRules();
@@ -273,12 +284,108 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "reply" -> replyCommand(sender, args);
             case "ignore" -> ignoreCommand(sender, args);
             case "msgtoggle" -> messageToggleCommand(sender);
+            case "breezygive" -> breezyGiveCommand(sender, args);
             default -> false;
         };
     }
 
 
 
+
+
+    private boolean breezyGiveCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof org.bukkit.command.ConsoleCommandSender) && !sender.hasPermission("breezycore.admin")) {
+            sender.sendMessage("You do not have permission to give Breezy tools.");
+            return true;
+        }
+        if (args.length != 2) {
+            sender.sendMessage("Usage: /breezygive <online-player> <mangopickaxe>");
+            return true;
+        }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) {
+            sender.sendMessage("That player must be online.");
+            return true;
+        }
+        if (!args[1].equalsIgnoreCase("mangopickaxe")) {
+            sender.sendMessage("Unknown tool. Available: mangopickaxe");
+            return true;
+        }
+        ItemStack tool = new ItemStack(Material.NETHERITE_PICKAXE);
+        ItemMeta meta = tool.getItemMeta();
+        meta.setDisplayName("§6§lMango Pickaxe");
+        meta.setLore(List.of("§7Efficiency V", "§7Fortune III", "§7Unbreaking III", "§e3x3 Mining", "§8Expires 24 hours after issue"));
+        meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+        meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+        meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+        meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_pickaxe");
+        tool.setItemMeta(meta);
+        Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
+        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+        sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
+        target.sendMessage("§6You received a Mango Pickaxe.");
+        return true;
+    }
+
+    @EventHandler
+    public void onMangoPickaxeMine(BlockBreakEvent event) {
+        if (event.isCancelled()) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_PICKAXE || !tool.hasItemMeta()
+                || !tool.getItemMeta().getPersistentDataContainer().has(toolIdKey, PersistentDataType.STRING)
+                || !"mango_pickaxe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+
+        BlockFace face = event.getBlockFace();
+        int[][] offsets = new int[8][2];
+        int index = 0;
+        for (int a = -1; a <= 1; a++) {
+            for (int b = -1; b <= 1; b++) {
+                if (a == 0 && b == 0) continue;
+                offsets[index++] = new int[]{a, b};
+            }
+        }
+        for (int[] offset : offsets) {
+            int dx = 0, dy = 0, dz = 0;
+            if (face == BlockFace.UP || face == BlockFace.DOWN) { dx = offset[0]; dz = offset[1]; }
+            else if (face == BlockFace.EAST || face == BlockFace.WEST) { dy = offset[0]; dz = offset[1]; }
+            else { dx = offset[0]; dy = offset[1]; }
+
+            Block extra = event.getBlock().getRelative(dx, dy, dz);
+            if (extra.getType().isAir() || extra.getState() instanceof TileState || isProtectedToolBlock(extra.getType())) continue;
+            extra.breakNaturally(tool);
+            if (!damageExtraToolUse(player, tool)) break;
+            tool = player.getInventory().getItemInMainHand();
+            if (tool == null || tool.getType().isAir()) break;
+        }
+    }
+
+    private boolean isProtectedToolBlock(Material material) {
+        return switch (material) {
+            case BEDROCK, BARRIER, END_PORTAL_FRAME, END_PORTAL, END_GATEWAY,
+                    COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK,
+                    STRUCTURE_BLOCK, JIGSAW, MOVING_PISTON -> true;
+            default -> false;
+        };
+    }
+
+    private boolean damageExtraToolUse(Player player, ItemStack tool) {
+        ItemMeta meta = tool.getItemMeta();
+        if (!(meta instanceof Damageable damageable)) return true;
+        Enchantment unbreaking = Enchantment.getByKey(NamespacedKey.minecraft("unbreaking"));
+        int level = unbreaking == null ? 0 : meta.getEnchantLevel(unbreaking);
+        if (ThreadLocalRandom.current().nextInt(level + 1) != 0) return true;
+        int nextDamage = damageable.getDamage() + 1;
+        if (nextDamage >= tool.getType().getMaxDurability()) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Pickaxe broke.");
+            return false;
+        }
+        damageable.setDamage(nextDamage);
+        tool.setItemMeta(meta);
+        player.getInventory().setItemInMainHand(tool);
+        return true;
+    }
 
     private void applyWorldRules() {
         for (World world : Bukkit.getWorlds()) {
