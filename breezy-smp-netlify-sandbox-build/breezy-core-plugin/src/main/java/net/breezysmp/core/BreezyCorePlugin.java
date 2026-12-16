@@ -37,6 +37,9 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.meta.Damageable;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -311,19 +314,32 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("That player must be online.");
             return true;
         }
-        if (!args[1].equalsIgnoreCase("mangopickaxe")) {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe");
+        String toolName = args[1].toLowerCase();
+        ItemStack tool;
+        ItemMeta meta;
+        if (toolName.equals("mangopickaxe")) {
+            tool = new ItemStack(Material.NETHERITE_PICKAXE);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Pickaxe");
+            meta.setLore(List.of("§7Efficiency V", "§7Fortune III", "§7Unbreaking III", "§e3x3 Mining", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_pickaxe");
+        } else if (toolName.equals("mangoaxe")) {
+            tool = new ItemStack(Material.NETHERITE_AXE);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Axe");
+            meta.setLore(List.of("§7Efficiency V", "§7Unbreaking III", "§7Silk Touch", "§eVein Mine: connected tree logs", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
+        } else {
+            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe");
             return true;
         }
-        ItemStack tool = new ItemStack(Material.NETHERITE_PICKAXE);
-        ItemMeta meta = tool.getItemMeta();
-        meta.setDisplayName("§6§lMango Pickaxe");
-        meta.setLore(List.of("§7Efficiency V", "§7Fortune III", "§7Unbreaking III", "§e3x3 Mining", "§8Expires 24 hours after issue"));
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
-        meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
-        meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
-        meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
-        meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_pickaxe");
         tool.setItemMeta(meta);
         Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
         for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
@@ -371,6 +387,57 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+
+
+    @EventHandler
+    public void onMangoAxeMine(BlockBreakEvent event) {
+        if (event.isCancelled()) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_AXE || !tool.hasItemMeta()
+                || !"mango_axe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Axe has expired.");
+            event.setCancelled(true);
+            return;
+        }
+        Block start = event.getBlock();
+        if (!isTreeLog(start.getType())) return;
+
+        ArrayDeque<Block> queue = new ArrayDeque<>();
+        Set<String> visited = new HashSet<>();
+        List<Block> connectedLogs = new ArrayList<>();
+        queue.add(start);
+        while (!queue.isEmpty() && connectedLogs.size() < 256) {
+            Block current = queue.removeFirst();
+            String key = current.getX() + ":" + current.getY() + ":" + current.getZ();
+            if (!visited.add(key) || !isTreeLog(current.getType())) continue;
+            if (Math.abs(current.getX() - start.getX()) > 16
+                    || Math.abs(current.getY() - start.getY()) > 16
+                    || Math.abs(current.getZ() - start.getZ()) > 16) continue;
+            connectedLogs.add(current);
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dy == 0 && dz == 0) continue;
+                Block neighbor = current.getRelative(dx, dy, dz);
+                if (!visited.contains(neighbor.getX() + ":" + neighbor.getY() + ":" + neighbor.getZ())
+                        && isTreeLog(neighbor.getType())) queue.addLast(neighbor);
+            }
+        }
+        for (Block log : connectedLogs) {
+            if (log.equals(start) || log.getType().isAir()) continue;
+            log.breakNaturally(tool);
+            if (!damageExtraToolUse(player, tool)) break;
+            tool = player.getInventory().getItemInMainHand();
+            if (tool == null || tool.getType().isAir()) break;
+        }
+    }
+
+    private boolean isTreeLog(Material material) {
+        String name = material.name();
+        return name.endsWith("_LOG") || name.endsWith("_WOOD")
+                || name.endsWith("_STEM") || name.endsWith("_HYPHAE");
+    }
 
     private boolean isToolExpired(ItemStack stack) {
         if (stack == null || !stack.hasItemMeta()) return false;
