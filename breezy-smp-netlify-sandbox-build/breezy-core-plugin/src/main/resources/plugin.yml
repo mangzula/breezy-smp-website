@@ -23,6 +23,10 @@ commands:
     usage: /transactions
     aliases: [history]
     permission: breezycore.transactions
+  orders:
+    description: Create and fulfill player buy orders.
+    usage: /orders [browse|create|fulfill|cancel]
+    permission: breezycore.orders
   mangcoins:
     description: View your Mangcoin balance.
     usage: /mangcoins
@@ -51,4 +55,6 @@ permissions:
   breezycore.ah:
     default: true
   breezycore.mangcoins:
+    default: true
+  breezycore.orders:
     default: true
