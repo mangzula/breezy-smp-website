@@ -12,6 +12,8 @@ import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -30,6 +32,11 @@ import java.util.stream.Collectors;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
+    private final Map<UUID, Long> lastMovement = new HashMap<>();
+    private final Map<UUID, Integer> activeMinutes = new HashMap<>();
+    private final Map<UUID, Integer> mangcoins = new HashMap<>();
+    private File mangcoinsFile;
+    private YamlConfiguration mangcoinsConfig;
     private File balancesFile;
     private YamlConfiguration balancesConfig;
     private BigDecimal startingBalance;
@@ -48,6 +55,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         transactions = YamlConfiguration.loadConfiguration(transactionsFile);
         auctionFile = new File(getDataFolder(), "auctions.yml");
         auctions = YamlConfiguration.loadConfiguration(auctionFile);
+        mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
+        mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
+        ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
+        if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
+        Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
@@ -57,6 +69,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveBalances();
         saveTransactions();
         saveAuctions();
+        saveMangcoins();
     }
 
     @EventHandler
@@ -68,6 +81,46 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         claimPendingReturns(event.getPlayer());
         expireAuctions();
+        lastMovement.put(uuid, System.currentTimeMillis());
+    }
+
+    @EventHandler
+    public void onPlayerMove(PlayerMoveEvent event) {
+        if (event.getTo() == null) return;
+        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
+                || event.getFrom().getBlockY() != event.getTo().getBlockY()
+                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()) {
+            lastMovement.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
+        }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        lastMovement.remove(event.getPlayer().getUniqueId());
+    }
+
+    private void processActiveMinutes() {
+        long now = System.currentTimeMillis();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID uuid = player.getUniqueId();
+            long last = lastMovement.getOrDefault(uuid, now);
+            if (now - last >= 600_000L) continue;
+            int minutes = activeMinutes.getOrDefault(uuid, 0) + 1;
+            if (minutes >= 10) {
+                activeMinutes.put(uuid, 0);
+                mangcoins.put(uuid, mangcoins.getOrDefault(uuid, 0) + 1);
+                player.sendMessage("§6+1 Mangcoin §7(10 active minutes)");
+                saveMangcoins();
+            } else activeMinutes.put(uuid, minutes);
+        }
+    }
+
+    private void saveMangcoins() {
+        if (mangcoinsConfig == null || mangcoinsFile == null) return;
+        mangcoinsConfig.set("balances", null);
+        for (Map.Entry<UUID, Integer> entry : mangcoins.entrySet()) mangcoinsConfig.set("balances." + entry.getKey(), entry.getValue());
+        try { mangcoinsConfig.save(mangcoinsFile); }
+        catch (IOException exception) { getLogger().severe("Could not save Mangcoin balances: " + exception.getMessage()); }
     }
 
     private BigDecimal money(String input) {
@@ -127,8 +180,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
+            case "mangcoins" -> mangcoinsCommand(sender);
             default -> false;
         };
+    }
+
+
+    private boolean mangcoinsCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        int balance = mangcoins.getOrDefault(player.getUniqueId(), 0);
+        sender.sendMessage("§6Your Mangcoins: §e" + balance);
+        return true;
     }
 
     private boolean moneyCommand(CommandSender sender) {
