@@ -13,6 +13,33 @@ Repository: `mangzula/breezy-smp-website`.
 
 BreezyCore and BreezyStaff must not share a permission database. Website/server communication should use authenticated, least-privilege requests; secrets belong in environment/config files and never in Git.
 
+## Implementation status (development branch)
+
+Builds are automated with GitHub Actions and target Java 21 / Paper 1.21.11. The current BreezyCore and BreezyStaff development artifacts have compiled successfully; they are not a production-ready release.
+
+### Implemented foundations
+
+- BreezyCore native Money balances, /money, /pay, /baltop, configurable /sell all, and player transaction history.
+- Persistent /ah listings with 24-hour expiry, item search, purchase confirmation, cancellation, offline seller credit, and expired-item return.
+- Persistent /orders with 24-hour expiry, unreserved buyer funds, fulfillment-time balance checks, and offline item delivery.
+- Persistent Mangcoin balances and active-minute earning with 10-minute movement-based AFK detection.
+- Three-home limit, home setting/deletion/teleport, spawn teleport, TPA requests/acceptance/denial, 3-second teleport delays, and combat-tag checks.
+- 20-second PvP combat tagging, spawn-radius PvP protection, combat-logout death handling, and confirmed world gamerules/borders.
+- Scoreboard with Money, Mangcoins, online count, and ping.
+- Friends, friend join/leave alerts, private messages, ignore lists, PM toggle, and a settings GUI.
+- BreezyStaff independent role/user storage, staff chat, vanish, role assignment, bans/unbans, kicks, warnings, mutes/unmutes, freeze, inventory inspection, staff teleport, reports, report inbox/closure, audit logs, and hiding plugin/version commands from regular players.
+
+### Still to build or finish
+
+- Full custom Mango/Breeze tool implementations and Mangcoin shop catalog/prices.
+- Three fixed crate loot tables, physical key handling, odds display, and crate opening.
+- Fixed custom crafting recipes and in-game recipe viewer.
+- Daily rewards and streak reward tables.
+- TAB role display integration.
+- Website API integration for verified account balances, stats/playtime, store delivery, notifications, staff applications, and punishment appeals.
+- Additional runtime testing and review of edge cases before any live installation.
+- Server-side Paper configuration for settings that cannot be safely controlled by a plugin alone (including TNT duplication policy and Nether roof behavior).
+
 ## Confirmed economy
 
 - New server starts players at $0.
