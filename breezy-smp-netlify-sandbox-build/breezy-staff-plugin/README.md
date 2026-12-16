@@ -4,7 +4,7 @@ Independent Paper 1.21.11 staff and moderation plugin targeting Java 21. Role da
 
 ## Roles
 
-OWNER, CO_OWNER, ADMIN, MODERATOR, HELPER, MEMBER. Configure verified owner/co-owner UUIDs in `config.yml`; ordinary players default to MEMBER. Permissions are granted from the role permission lists in this plugin's own config.
+OWNER, CO_OWNER, ADMIN, MODERATOR, HELPER, MEMBER. Configure verified owner/co-owner UUIDs in `config.yml`; ordinary players default to MEMBER. The server console can bootstrap roles with `/staffrole <player> <role>`. Permissions are granted from the role permission lists in this plugin's own config.
 
 ## Current commands
 
