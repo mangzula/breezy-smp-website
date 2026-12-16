@@ -297,6 +297,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
+            expireAuctions();
             String search = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).toLowerCase() : "";
             sender.sendMessage("§6§lBreezy Auction House");
             ConfigurationSection listings = auctionListings();
@@ -393,7 +394,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     player.sendMessage("You do not have enough Money.");
                     return true;
                 }
-                if (!player.getInventory().addItem(item).isEmpty()) {
+                if (!giveItemSafely(player, item)) {
                     player.sendMessage("Make room in your inventory before buying.");
                     return true;
                 }
@@ -420,7 +421,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     return true;
                 }
                 ItemStack item = auctions.getItemStack(root + ".item");
-                if (item != null && !player.getInventory().addItem(item).isEmpty()) {
+                if (item != null && !giveItemSafely(player, item)) {
                     player.sendMessage("Make room in your inventory before cancelling.");
                     return true;
                 }
@@ -434,6 +435,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
         }
+    }
+
+    private boolean giveItemSafely(Player player, ItemStack item) {
+        org.bukkit.inventory.Inventory simulated = Bukkit.createInventory(null, 36);
+        simulated.setStorageContents(player.getInventory().getStorageContents());
+        if (!simulated.addItem(item.clone()).isEmpty()) return false;
+        player.getInventory().setStorageContents(simulated.getStorageContents());
+        return true;
     }
 
     private void expireAuctions() {
@@ -461,7 +470,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (pending.isEmpty()) return;
         List<ItemStack> stillPending = new ArrayList<>();
         for (Object value : pending) {
-            if (!(value instanceof ItemStack item) || !player.getInventory().addItem(item).isEmpty()) {
+            if (!(value instanceof ItemStack item) || !giveItemSafely(player, item)) {
                 if (value instanceof ItemStack item) stillPending.add(item);
             }
         }
