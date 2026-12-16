@@ -8,7 +8,7 @@ export async function onRequestGet({ env }) {
     let cursor;
     let pages = 0;
     do {
-      const options = { prefix: "player-data/", limit: 1000 };
+      const options = { prefix: "player-data/", limit: 100 };
       if (cursor) options.cursor = cursor;
       const page = await kv.list(options);
       const pageRecords = await Promise.all((page.keys || []).map(async key => {
