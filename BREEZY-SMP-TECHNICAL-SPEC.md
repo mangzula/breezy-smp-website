@@ -36,7 +36,7 @@ Builds are automated with GitHub Actions and target Java 21 / Paper 1.21.11. The
 - Fixed custom crafting recipes and in-game recipe viewer.
 - Daily rewards and streak reward tables.
 - TAB role display integration.
-- Website API integration for verified account balances, stats/playtime, store delivery, notifications, staff applications, and punishment appeals.
+- Website API integration for verified account balances, stats/playtime, notifications, staff applications, and punishment appeals. Sandbox store queue and idempotent Mangcoin-pack delivery are now implemented in code; the Cloudflare token/binding still needs configuration and end-to-end testing. Unmapped rank products are sent to manual review rather than receiving invented perks.
 - Additional runtime testing and review of edge cases before any live installation.
 - Server-side Paper configuration for settings that cannot be safely controlled by a plugin alone (including TNT duplication policy and Nether roof behavior).
 
