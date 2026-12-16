@@ -8,3 +8,6 @@ economy:
   baltop-size: 10
 storage:
   balances-file: balances.yml
+
+# Set per-item prices using Bukkit Material names. No prices are enabled by default.
+sell-prices: {}
