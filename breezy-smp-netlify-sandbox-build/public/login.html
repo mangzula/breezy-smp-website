@@ -84,6 +84,8 @@ body{padding:22px 20px;background:#080a0f}
   <article class="overview-card"><span>REQUESTS</span><strong id="overviewRequests">0</strong><small>Waiting for you</small></article>
   <article class="overview-card"><span>PROFILE</span><strong id="overviewProfile">NEW</strong><small id="overviewBioStatus">Add a player bio</small></article>
   <article class="overview-card"><span>UNREAD DMS</span><strong id="overviewUnread">0</strong><small>Private friend messages</small></article>
+  <article class="overview-card overview-extra"><span>MONEY</span><strong id="overviewMoney">—</strong><small>Your server balance</small></article>
+  <article class="overview-card overview-extra"><span>MANGCOINS</span><strong id="overviewMangcoins">—</strong><small>Your premium currency</small></article>
   <article class="overview-card overview-extra"><span>SERVER</span><strong id="overviewServer">—</strong><small id="overviewServerDetail">Checking Breezy SMP</small></article>
   <article class="overview-card overview-extra"><span>REGISTERED PLAYERS</span><strong id="overviewRegistered">—</strong><small>Linked Minecraft accounts</small></article>
 </section>
@@ -150,7 +152,27 @@ async function sendDm(){if(!activeDm)return;const message=$("#dmInput").value.tr
 async function viewProfile(username){const p=await req("/api/community/profile?username="+encodeURIComponent(username));$("#publicName").textContent=p.username;$("#publicAvatar").src="https://mc-heads.net/avatar/"+encodeURIComponent(p.uuid)+"/64";$("#publicBio").textContent=p.bio||"No bio added yet.";$("#publicProfileCard").classList.remove("hidden");$("#publicProfileCard").scrollIntoView({behavior:"smooth",block:"center"})}
 $("#dmSend").onclick=sendDm;$("#dmInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendDm()});$("#closePublicProfile").onclick=()=>$("#publicProfileCard").classList.add("hidden");
 
-async function loadServerOverview(){try{const [s,r]=await Promise.all([req("/api/server/status"),req("/api/server/registered-stats")]);$("#overviewServer").textContent=s.online===true?"ONLINE":s.online===false?"OFFLINE":"UNKNOWN";$("#overviewServerDetail").textContent=s.online===true?(s.playersOnline+" / "+(s.maxPlayers??"?")+" players · "+(s.version||"Minecraft")):s.online===false?"Server is currently offline":"Status temporarily unavailable";$("#overviewRegistered").textContent=Number.isSafeInteger(r.registeredPlayers)?r.registeredPlayers.toLocaleString():"—"}catch{$("#overviewServer").textContent="UNKNOWN";$("#overviewServerDetail").textContent="Could not load server status"}}
+async function loadServerOverview(){
+  try {
+    const [s,r]=await Promise.all([req("/api/server/status"),req("/api/server/registered-stats")]);
+    $("#overviewServer").textContent=s.online===true?"ONLINE":s.online===false?"OFFLINE":"UNKNOWN";
+    $("#overviewServerDetail").textContent=s.online===true?(s.playersOnline+" / "+(s.maxPlayers??"?")+" players · "+(s.version||"Minecraft")):s.online===false?"Server is currently offline":"Status temporarily unavailable";
+    $("#overviewRegistered").textContent=Number.isSafeInteger(r.registeredPlayers)?r.registeredPlayers.toLocaleString():"—";
+  } catch {
+    $("#overviewServer").textContent="UNKNOWN";
+    $("#overviewServerDetail").textContent="Could not load server status";
+  }
+  try {
+    const p=await req("/api/community/player-data");
+    const money=Number(p.money);
+    const coins=Number(p.mangcoins);
+    $("#overviewMoney").textContent=Number.isFinite(money)?"$"+money.toFixed(2):"—";
+    $("#overviewMangcoins").textContent=Number.isSafeInteger(coins)?coins.toLocaleString():"—";
+  } catch {
+    $("#overviewMoney").textContent="—";
+    $("#overviewMangcoins").textContent="—";
+  }
+}
 async function loadProfile(){const p=await req("/api/community/profile");$("#profileName").textContent=p.username;$("#myBio").value=p.bio||"";$("#profileAvatar").src="https://mc-heads.net/avatar/"+encodeURIComponent(p.uuid)+"/64";}
 $("#saveBio").onclick=async()=>{try{const d=await post("/api/community/profile",{bio:$("#myBio").value});$("#profileStatus").textContent="Profile saved.";$("#myBio").value=d.bio;$("#overviewProfile").textContent=d.bio.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=d.bio.trim()?"Bio added":"Add a player bio"}catch(e){$("#profileStatus").textContent=e.message}};
 async function init(){try{const d=await req("/api/auth/me");if(!d.loggedIn)throw new Error("signed out");me=d;$("#profile").classList.remove("hidden");$("#welcome").textContent=d.username;$("#dashboardName").textContent=d.username;$("#hub").classList.remove("hidden");$("#dashboardIntro").classList.remove("hidden");$("#overviewGrid").classList.remove("hidden");$("#overviewUsername").textContent=d.username;await loadProfile();$("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";await refresh();await loadServerOverview();setInterval(()=>loadChat().catch(()=>{}),10000);setInterval(()=>loadServerOverview().catch(()=>{}),30000);setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000)}catch{$("#signedOut").classList.remove("hidden")}}
