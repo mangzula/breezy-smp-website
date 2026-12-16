@@ -479,7 +479,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String commandLine = event.getMessage().trim().toLowerCase();
         String first = commandLine.split("\\s+", 2)[0];
         Set<String> hidden = Set.of("/plugins", "/pl", "/bukkit:plugins", "/version", "/ver",
-                "/about", "/bukkit:version", "/bukkit:ver", "/icanhasbukkit", "/paper");
+                "/about", "/bukkit:version", "/bukkit:ver", "/minecraft:plugins", "/icanhasbukkit", "/paper");
         if (hidden.contains(first)) {
             event.setCancelled(true);
             player.sendMessage("§cThat command is unavailable.");
@@ -493,7 +493,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             String normalized = command.toLowerCase();
             return normalized.equals("plugins") || normalized.equals("pl") || normalized.equals("bukkit:plugins")
                     || normalized.equals("version") || normalized.equals("ver") || normalized.equals("about")
-                    || normalized.equals("bukkit:version") || normalized.equals("icanhasbukkit") || normalized.equals("paper");
+                    || normalized.equals("bukkit:version") || normalized.equals("minecraft:plugins") || normalized.equals("icanhasbukkit") || normalized.equals("paper");
         });
     }
 
