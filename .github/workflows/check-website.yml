@@ -1,0 +1,33 @@
+name: Check Breezy Website
+
+on:
+  pull_request:
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/functions/**'
+      - 'breezy-smp-netlify-sandbox-build/public/**'
+      - 'breezy-smp-netlify-sandbox-build/package.json'
+      - '.github/workflows/check-website.yml'
+  push:
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/functions/**'
+      - 'breezy-smp-netlify-sandbox-build/public/**'
+      - 'breezy-smp-netlify-sandbox-build/package.json'
+      - '.github/workflows/check-website.yml'
+
+concurrency:
+  group: breezy-website-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check website JavaScript
+        run: npm --prefix breezy-smp-netlify-sandbox-build run build

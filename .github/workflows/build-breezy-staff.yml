@@ -1,0 +1,39 @@
+name: Build BreezyStaff
+
+concurrency:
+  group: breezy-staff-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/breezy-staff-plugin/**'
+      - '.github/workflows/build-breezy-staff.yml'
+  push:
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/breezy-staff-plugin/**'
+      - '.github/workflows/build-breezy-staff.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - name: Build BreezyStaff
+        run: gradle -p breezy-smp-netlify-sandbox-build/breezy-staff-plugin build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BreezyStaff
+          path: breezy-smp-netlify-sandbox-build/breezy-staff-plugin/build/libs/*.jar
+          if-no-files-found: error

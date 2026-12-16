@@ -1,0 +1,133 @@
+name: BreezyCore
+version: '${version}'
+main: net.breezysmp.core.BreezyCorePlugin
+api-version: '1.21'
+author: Breezy SMP
+description: Core gameplay and native economy systems for Breezy SMP.
+commands:
+  breezygive:
+    description: Give a development Breezy tool.
+    usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
+    permission: breezycore.admin
+  money:
+    description: View your Money balance.
+    usage: /money
+    aliases: [bal, balance]
+    permission: breezycore.money
+  pay:
+    description: Pay an online player.
+    usage: /pay <player> <amount>
+    permission: breezycore.pay
+  sell:
+    description: Sell all eligible inventory items.
+    usage: /sell all
+    permission: breezycore.sell
+  transactions:
+    description: View your recent transactions.
+    usage: /transactions
+    aliases: [history]
+    permission: breezycore.transactions
+  friend:
+    description: Manage your Breezy SMP friends.
+    usage: /friend <add|accept|remove|list> [player]
+    permission: breezycore.friends
+  settings:
+    description: Open player settings.
+    usage: /settings
+    permission: breezycore.settings
+  msg:
+    description: Send a private message.
+    usage: /msg <player> <message>
+    aliases: [tell, w]
+    permission: breezycore.msg
+  reply:
+    description: Reply to your latest private message.
+    usage: /reply <message>
+    permission: breezycore.msg
+  ignore:
+    description: Toggle ignoring a player.
+    usage: /ignore <player>
+    permission: breezycore.ignore
+  msgtoggle:
+    description: Toggle private message receiving.
+    usage: /msgtoggle
+    permission: breezycore.msg
+  sethome:
+    description: Save a home.
+    usage: /sethome [name]
+    permission: breezycore.homes
+  home:
+    description: Teleport to a saved home.
+    usage: /home [name]
+    permission: breezycore.homes
+  delhome:
+    description: Delete a saved home.
+    usage: /delhome <name>
+    permission: breezycore.homes
+  spawn:
+    description: Teleport to spawn.
+    usage: /spawn
+    permission: breezycore.spawn
+  tpa:
+    description: Request to teleport to a player.
+    usage: /tpa <player>
+    permission: breezycore.tpa
+  tpaccept:
+    description: Accept a teleport request.
+    usage: /tpaccept
+    permission: breezycore.tpa
+  tpdeny:
+    description: Deny a teleport request.
+    usage: /tpdeny
+    permission: breezycore.tpa
+  orders:
+    description: Create and fulfill player buy orders.
+    usage: /orders [browse|create|fulfill|cancel]
+    permission: breezycore.orders
+  mangcoins:
+    description: View your Mangcoin balance.
+    usage: /mangcoins
+    permission: breezycore.mangcoins
+  ah:
+    description: Browse and manage auction house listings.
+    usage: /ah [browse|list|buy|confirm|cancel]
+    aliases: [auctionhouse, auction]
+    permission: breezycore.ah
+  baltop:
+    description: View the richest players.
+    usage: /baltop
+    permission: breezycore.baltop
+permissions:
+  breezycore.admin:
+    default: op
+  breezycore.money:
+    default: true
+  breezycore.pay:
+    default: true
+  breezycore.baltop:
+    default: true
+
+  breezycore.sell:
+    default: true
+  breezycore.transactions:
+    default: true
+  breezycore.ah:
+    default: true
+  breezycore.mangcoins:
+    default: true
+  breezycore.orders:
+    default: true
+  breezycore.friends:
+    default: true
+  breezycore.settings:
+    default: true
+  breezycore.msg:
+    default: true
+  breezycore.ignore:
+    default: true
+  breezycore.homes:
+    default: true
+  breezycore.spawn:
+    default: true
+  breezycore.tpa:
+    default: true

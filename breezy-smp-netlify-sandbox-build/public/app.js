@@ -261,6 +261,47 @@ async function refreshRegisteredStats() {
   }
 }
 
+
+async function refreshMoneyLeaderboard() {
+  const list = $("#moneyLeaderboard");
+  if (!list) return;
+  try {
+    const response = await fetch("/api/community/leaderboard", { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("Leaderboard unavailable");
+    const data = await response.json();
+    list.replaceChildren();
+    if (!Array.isArray(data.entries) || data.entries.length === 0) {
+      const empty = document.createElement("li");
+      empty.className = "leaderboard-empty";
+      empty.textContent = "No Money balances have been recorded yet.";
+      list.append(empty);
+      return;
+    }
+    for (const entry of data.entries) {
+      const row = document.createElement("li");
+      row.className = "leaderboard-row";
+      const rank = document.createElement("span");
+      rank.className = "leaderboard-rank";
+      rank.textContent = "#" + entry.rank;
+      const name = document.createElement("a");
+      name.className = "leaderboard-name";
+      name.href = "/login.html?player=" + encodeURIComponent(entry.username);
+      name.textContent = entry.username;
+      const balance = document.createElement("strong");
+      balance.className = "leaderboard-balance";
+      balance.textContent = "$" + Number(entry.money).toFixed(2);
+      row.append(rank, name, balance);
+      list.append(row);
+    }
+  } catch {
+    list.replaceChildren();
+    const error = document.createElement("li");
+    error.className = "leaderboard-empty";
+    error.textContent = "Leaderboard is temporarily unavailable.";
+    list.append(error);
+  }
+}
+
 async function copyServerIp() {
   try {
     await navigator.clipboard.writeText("breezysmp.net");
@@ -302,5 +343,7 @@ renderCart();
 showPage(location.hash.slice(1) || "home", false);
 refreshServerStats();
 refreshRegisteredStats();
+refreshMoneyLeaderboard();
 window.setInterval(refreshServerStats, 60000);
 window.setInterval(refreshRegisteredStats, 60000);
+window.setInterval(refreshMoneyLeaderboard, 60000);

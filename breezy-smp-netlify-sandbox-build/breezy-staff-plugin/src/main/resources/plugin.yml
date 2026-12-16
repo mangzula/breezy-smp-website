@@ -1,0 +1,53 @@
+name: BreezyStaff
+version: '${version}'
+main: net.breezysmp.staff.BreezyStaffPlugin
+api-version: '1.21'
+author: Breezy SMP
+description: Independent staff roles, permissions, moderation and audit logging.
+commands:
+  staffrole:
+    description: Assign an independent BreezyStaff role.
+    usage: /staffrole <player> <role>
+  staffchat:
+    description: Send a message to staff chat.
+    usage: /staffchat <message>
+    aliases: [sc]
+  vanish:
+    description: Toggle staff vanish.
+    usage: /vanish
+  ban:
+    description: Temporarily or permanently ban a player.
+    usage: /ban <player> <duration|perm> <reason>
+  unban:
+    description: Remove a player ban.
+    usage: /unban <player>
+  kick:
+    description: Kick a player.
+    usage: /kick <player> <reason>
+  warn:
+    description: Issue a permanent warning.
+    usage: /warn <player> <reason>
+  mute:
+    description: Temporarily mute a player.
+    usage: /mute <player> <duration> <reason>
+  unmute:
+    description: Remove a player mute.
+    usage: /unmute <player>
+  freeze:
+    description: Freeze or unfreeze a player.
+    usage: /freeze <player>
+  invsee:
+    description: Inspect an online player's inventory.
+    usage: /invsee <player>
+  stafftp:
+    description: Teleport to an online player.
+    usage: /stafftp <player>
+  report:
+    description: Submit a report to Breezy SMP staff.
+    usage: /report <player> <reason>
+  reports:
+    description: View open player reports.
+    usage: /reports
+  reportclose:
+    description: Close a reviewed player report.
+    usage: /reportclose <id> [resolution]

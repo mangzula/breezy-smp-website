@@ -139,7 +139,11 @@
           <article class="community-panel scene-panel"><img src="assets/lantern-village.webp" alt="Lantern-lit voxel village at night" loading="lazy"><div><span class="eyebrow">JOIN THE WORLD</span><h2>See you <span>in-game.</span></h2><p>Open Minecraft Java Edition, add the server address and jump in.</p><button class="btn btn-red" id="copyServerIp4">Copy Server IP</button></div></article>
           <article class="community-panel discord-panel"><div class="discord-mark">◉</div><span class="eyebrow">STAY CONNECTED</span><h2>Join the <span>Discord.</span></h2><p>Get community updates, server announcements and event news.</p><a class="btn btn-discord" href="https://discord.gg/F6fGuqVnfh" target="_blank" rel="noreferrer">Open Discord ↗</a></article>
         </div>
-        <p class="stats-footnote">Online player count is fetched from the public Minecraft server status service. Registered-player totals appear after the Breezy stats plugin is installed and connected.</p>
+        <section class="leaderboard-card">
+          <div class="leaderboard-heading"><div><span class="eyebrow">BREEZY SMP / TOP PLAYERS</span><h2>Money <span>leaderboard.</span></h2></div><small>Top 10 balances</small></div>
+          <ol id="moneyLeaderboard" class="leaderboard-list"><li class="leaderboard-empty">Loading leaderboard…</li></ol>
+        </section>
+        <p class="stats-footnote">Online player count is fetched from the public Minecraft server status service. Registered-player totals and the Money leaderboard update after the server plugins are connected.</p>
       </section>
     </section>
   </main>

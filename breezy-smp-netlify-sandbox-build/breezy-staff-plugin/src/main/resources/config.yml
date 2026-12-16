@@ -1,0 +1,42 @@
+# BreezyStaff owns this role and permission configuration independently of BreezyCore.
+# Add verified Minecraft UUIDs to owners/co-owners after the project owner confirms them.
+owners: []
+co-owners: []
+roles:
+  OWNER:
+    permissions: ["*"]
+  CO_OWNER:
+    permissions: ["*"]
+  ADMIN:
+    permissions:
+      - "staff.chat"
+      - "staff.vanish"
+      - "moderation.ban"
+      - "moderation.unban"
+      - "moderation.freeze"
+      - "moderation.inventory"
+      - "moderation.teleport"
+      - "reports.review"
+  MODERATOR:
+    permissions:
+      - "staff.chat"
+      - "staff.vanish"
+      - "moderation.mute"
+      - "moderation.kick"
+      - "moderation.freeze"
+      - "moderation.inventory"
+      - "moderation.teleport"
+      - "moderation.warn"
+      - "reports.review"
+  HELPER:
+    permissions:
+      - "staff.chat"
+      - "moderation.warn"
+      - "reports.review"
+  MEMBER:
+    permissions: []
+storage:
+  users-file: users.yml
+  audit-file: audit.yml
+
+# Owners and co-owners can inspect server plugin/version commands.
