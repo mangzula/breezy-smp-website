@@ -48,3 +48,6 @@ commands:
   reports:
     description: View open player reports.
     usage: /reports
+  reportclose:
+    description: Close a reviewed player report.
+    usage: /reportclose <id> [resolution]
