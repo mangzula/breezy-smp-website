@@ -76,7 +76,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void loadBalances() {
         balancesFile = new File(getDataFolder(), getConfig().getString("storage.balances-file", "balances.yml"));
         if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
-            getLogger().severe("Could not create plugin data directory; economy storage is unavailable.");
+            getLogger().severe("Could not create plugin data directory; disabling BreezyCore to protect economy data.");
+            Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
         balancesConfig = YamlConfiguration.loadConfiguration(balancesFile);
@@ -172,6 +173,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         balances.put(payer.getUniqueId(), payerBalance.subtract(amount));
         balances.put(recipient.getUniqueId(), balance(recipient.getUniqueId()).add(amount));
         saveBalances();
+        recordTransaction("PAY", payer.getUniqueId(), recipient.getUniqueId(), amount, "Player payment");
         payer.sendMessage("You paid " + recipient.getName() + " " + format(amount) + ".");
         recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
         return true;
