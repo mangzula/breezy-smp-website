@@ -155,6 +155,8 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             case "mute" -> muteCommand(sender, args);
             case "unmute" -> unmuteCommand(sender, args);
             case "freeze" -> freezeCommand(sender, args);
+            case "invsee" -> inventoryCommand(sender, args);
+            case "stafftp" -> teleportCommand(sender, args);
             default -> false;
         };
     }
@@ -327,6 +329,32 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             sender.sendMessage("Froze " + target.getName() + ".");
             log(actor.getName(), "FREEZE", target.getName(), "");
         }
+        return true;
+    }
+
+
+    private boolean inventoryCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.inventory")) {
+            sender.sendMessage("You do not have permission to inspect inventories."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("Usage: /invsee <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        actor.openInventory(target.getInventory());
+        log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened player inventory");
+        return true;
+    }
+
+    private boolean teleportCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.teleport")) {
+            sender.sendMessage("You do not have permission to teleport to players."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("Usage: /stafftp <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        actor.teleport(target.getLocation());
+        log(actor.getName(), "STAFF_TELEPORT", target.getName(), "Teleported to player");
+        sender.sendMessage("Teleported to " + target.getName() + ".");
         return true;
     }
 
