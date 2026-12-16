@@ -142,7 +142,8 @@ public final class BreezyStaffPlugin extends JavaPlugin {
     }
 
     private void log(String actor, String action, String target, String details) {
-        int next = audit.getMapList("entries").size();
+        var existing = audit.getConfigurationSection("entries");
+        int next = existing == null ? 0 : existing.getKeys(false).size();
         audit.set("entries." + next + ".time", Instant.now().toString());
         audit.set("entries." + next + ".actor", actor);
         audit.set("entries." + next + ".action", action);
