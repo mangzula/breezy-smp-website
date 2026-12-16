@@ -1,6 +1,8 @@
 package net.breezysmp.core;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -273,6 +275,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (event.getDamager() instanceof Player direct) attacker = direct;
         else if (event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) attacker = shooter;
         if (attacker == null || attacker.equals(victim)) return;
+        if (isSpawnSafe(victim.getLocation()) || isSpawnSafe(attacker.getLocation())) { event.setCancelled(true); return; }
         long until = System.currentTimeMillis() + 20_000L;
         combatUntil.put(attacker.getUniqueId(), until);
         combatUntil.put(victim.getUniqueId(), until);
