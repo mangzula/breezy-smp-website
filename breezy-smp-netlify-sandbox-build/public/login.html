@@ -86,6 +86,9 @@ body{padding:22px 20px;background:#080a0f}
   <article class="overview-card"><span>UNREAD DMS</span><strong id="overviewUnread">0</strong><small>Private friend messages</small></article>
   <article class="overview-card overview-extra"><span>MONEY</span><strong id="overviewMoney">—</strong><small>Your server balance</small></article>
   <article class="overview-card overview-extra"><span>MANGCOINS</span><strong id="overviewMangcoins">—</strong><small>Your premium currency</small></article>
+  <article class="overview-card overview-extra"><span>PLAYTIME</span><strong id="overviewPlaytime">—</strong><small>Total time played</small></article>
+  <article class="overview-card overview-extra"><span>KILLS</span><strong id="overviewKills">—</strong><small>Player kills</small></article>
+  <article class="overview-card overview-extra"><span>DEATHS</span><strong id="overviewDeaths">—</strong><small>Total deaths</small></article>
   <article class="overview-card overview-extra"><span>SERVER</span><strong id="overviewServer">—</strong><small id="overviewServerDetail">Checking Breezy SMP</small></article>
   <article class="overview-card overview-extra"><span>REGISTERED PLAYERS</span><strong id="overviewRegistered">—</strong><small>Linked Minecraft accounts</small></article>
 </section>
@@ -171,6 +174,17 @@ async function loadServerOverview(){
   } catch {
     $("#overviewMoney").textContent="—";
     $("#overviewMangcoins").textContent="—";
+  }
+  try {
+    const stats=await req("/api/community/player-stats");
+    const minutes=Number(stats.playtimeMinutes);
+    $("#overviewPlaytime").textContent=Number.isSafeInteger(minutes)?Math.floor(minutes/60)+"h "+(minutes%60)+"m":"—";
+    $("#overviewKills").textContent=Number.isSafeInteger(stats.kills)?stats.kills.toLocaleString():"—";
+    $("#overviewDeaths").textContent=Number.isSafeInteger(stats.deaths)?stats.deaths.toLocaleString():"—";
+  } catch {
+    $("#overviewPlaytime").textContent="—";
+    $("#overviewKills").textContent="—";
+    $("#overviewDeaths").textContent="—";
   }
 }
 async function loadProfile(){const p=await req("/api/community/profile");$("#profileName").textContent=p.username;$("#myBio").value=p.bio||"";$("#profileAvatar").src="https://mc-heads.net/avatar/"+encodeURIComponent(p.uuid)+"/64";}
