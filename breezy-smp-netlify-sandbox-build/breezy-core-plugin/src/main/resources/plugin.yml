@@ -7,7 +7,7 @@ description: Core gameplay and native economy systems for Breezy SMP.
 commands:
   breezygive:
     description: Give a development Breezy tool.
-    usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear>
+    usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
     permission: breezycore.admin
   money:
     description: View your Money balance.
