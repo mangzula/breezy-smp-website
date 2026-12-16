@@ -31,6 +31,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.TileState;
+import org.bukkit.entity.Item;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.enchantments.Enchantment;
@@ -94,11 +95,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
     private record TpaRequest(UUID requester, long expiresAt) {}
     private NamespacedKey toolIdKey;
+    private NamespacedKey toolExpiryKey;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
+        toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
         applyWorldRules();
@@ -118,6 +121,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
+        Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
                 Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
         Bukkit.getPluginManager().registerEvents(this, this);
@@ -315,6 +319,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemMeta meta = tool.getItemMeta();
         meta.setDisplayName("§6§lMango Pickaxe");
         meta.setLore(List.of("§7Efficiency V", "§7Fortune III", "§7Unbreaking III", "§e3x3 Mining", "§8Expires 24 hours after issue"));
+        meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
         meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
         meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
         meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
@@ -335,6 +340,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (tool.getType() != Material.NETHERITE_PICKAXE || !tool.hasItemMeta()
                 || !tool.getItemMeta().getPersistentDataContainer().has(toolIdKey, PersistentDataType.STRING)
                 || !"mango_pickaxe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Pickaxe has expired.");
+            event.setCancelled(true);
+            return;
+        }
 
         BlockFace face = event.getBlockFace();
         int[][] offsets = new int[8][2];
@@ -357,6 +368,39 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (!damageExtraToolUse(player, tool)) break;
             tool = player.getInventory().getItemInMainHand();
             if (tool == null || tool.getType().isAir()) break;
+        }
+    }
+
+
+    private boolean isToolExpired(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) return false;
+        Long expiry = stack.getItemMeta().getPersistentDataContainer().get(toolExpiryKey, PersistentDataType.LONG);
+        return expiry != null && expiry <= System.currentTimeMillis();
+    }
+
+    private void expireTools() {
+        long now = System.currentTimeMillis();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            ItemStack[] contents = player.getInventory().getContents();
+            boolean changed = false;
+            for (int i = 0; i < contents.length; i++) {
+                ItemStack stack = contents[i];
+                if (stack == null || !stack.hasItemMeta()) continue;
+                Long expiry = stack.getItemMeta().getPersistentDataContainer().get(toolExpiryKey, PersistentDataType.LONG);
+                if (expiry != null && expiry <= now) {
+                    contents[i] = null;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                player.getInventory().setContents(contents);
+                player.sendMessage("§cAn expired Breezy tool was removed from your inventory.");
+            }
+        }
+        for (World world : Bukkit.getWorlds()) {
+            for (Item dropped : world.getEntitiesByClass(Item.class)) {
+                if (isToolExpired(dropped.getItemStack())) dropped.remove();
+            }
         }
     }
 
