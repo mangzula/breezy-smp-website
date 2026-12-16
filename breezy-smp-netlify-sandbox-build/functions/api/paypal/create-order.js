@@ -1,12 +1,19 @@
 import {
   cents, json, normalizeCart, paypalRequest, paypalStore, paypalToken, sandboxOnly
 } from "../../_shared/paypal.js";
+import { getPlayer } from "../../_lib/community.js";
 
 export async function onRequestPost({ request, env }) {
   if (!sandboxOnly(env)) return json({ error: "This store build only supports Sandbox checkout." }, 403);
 
   const body = await request.json().catch(() => null);
-  const username = typeof body?.minecraftUsername === "string" ? body.minecraftUsername.trim() : "";
+  const linkedPlayer = await getPlayer(request, env);
+  if (!linkedPlayer) return json({ error: "Sign in with your linked Minecraft account before checkout." }, 401);
+  const suppliedUsername = typeof body?.minecraftUsername === "string" ? body.minecraftUsername.trim() : "";
+  const username = linkedPlayer.username;
+  if (suppliedUsername && suppliedUsername.toLowerCase() !== username.toLowerCase()) {
+    return json({ error: "The checkout username must match your verified linked Minecraft account." }, 403);
+  }
   if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) {
     return json({ error: "Enter a valid Minecraft Java username (3–16 letters, numbers or underscores)." }, 400);
   }
@@ -66,6 +73,7 @@ export async function onRequestPost({ request, env }) {
       orderId: data.id,
       reference,
       username,
+      minecraftUuid: linkedPlayer.uuid,
       items: cart.map(({ id, quantity, product }) => ({
         id, name: product.name, sku: product.sku, unitPrice: product.price, quantity
       })),
