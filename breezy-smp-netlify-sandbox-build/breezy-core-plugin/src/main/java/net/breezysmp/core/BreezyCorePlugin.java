@@ -2,6 +2,8 @@ package net.breezysmp.core;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Difficulty;
+import org.bukkit.GameRule;
 import org.bukkit.World;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -68,6 +70,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveDefaultConfig();
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
+        applyWorldRules();
         transactionsFile = new File(getDataFolder(), "transactions.yml");
         transactions = YamlConfiguration.loadConfiguration(transactionsFile);
         auctionFile = new File(getDataFolder(), "auctions.yml");
@@ -230,6 +233,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
 
+
+
+    private void applyWorldRules() {
+        for (World world : Bukkit.getWorlds()) {
+            world.setDifficulty(Difficulty.HARD);
+            world.getWorldBorder().setSize(50_000.0);
+            world.setGameRule(GameRule.KEEP_INVENTORY, false);
+            world.setGameRule(GameRule.DO_INSOMNIA, true);
+            world.setGameRule(GameRule.NATURAL_REGENERATION, true);
+            world.setGameRule(GameRule.PLAYERS_SLEEPING_PERCENTAGE, 101);
+        }
+    }
 
     private void createScoreboard(Player player) {
         var manager = Bukkit.getScoreboardManager();
@@ -588,8 +603,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("This command can only be used in-game.");
             return true;
         }
+        expireAuctions();
         if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
-            expireAuctions();
             String search = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).toLowerCase() : "";
             sender.sendMessage("§6§lBreezy Auction House");
             ConfigurationSection listings = auctionListings();
