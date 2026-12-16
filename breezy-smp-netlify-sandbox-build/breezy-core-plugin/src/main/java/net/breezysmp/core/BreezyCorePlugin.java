@@ -14,6 +14,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
@@ -60,6 +63,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File ordersFile;
     private YamlConfiguration orders;
     private File homesFile;
+    private File socialFile;
+    private YamlConfiguration social;
+    private final Map<UUID, UUID> lastMessaged = new HashMap<>();
     private YamlConfiguration homes;
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
@@ -79,6 +85,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         orders = YamlConfiguration.loadConfiguration(ordersFile);
         homesFile = new File(getDataFolder(), "homes.yml");
         homes = YamlConfiguration.loadConfiguration(homesFile);
+        socialFile = new File(getDataFolder(), "social.yml");
+        social = YamlConfiguration.loadConfiguration(socialFile);
         mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
         mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
@@ -96,6 +104,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveAuctions();
         saveOrders();
         saveHomes();
+        saveSocial();
         saveMangcoins();
     }
 
@@ -118,6 +127,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
         createScoreboard(event.getPlayer());
+        notifyFriends(event.getPlayer(), true);
     }
 
     @EventHandler
@@ -133,6 +143,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         lastMovement.remove(event.getPlayer().getUniqueId());
+        notifyFriends(event.getPlayer(), false);
         playerBoards.remove(event.getPlayer().getUniqueId());
         playerObjectives.remove(event.getPlayer().getUniqueId());
         scoreboardLines.remove(event.getPlayer().getUniqueId());
@@ -228,6 +239,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpa" -> tpaCommand(sender, args);
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
+            case "friend" -> friendCommand(sender, args);
+            case "settings" -> settingsCommand(sender);
+            case "msg" -> messageCommand(sender, args);
+            case "reply" -> replyCommand(sender, args);
+            case "ignore" -> ignoreCommand(sender, args);
+            case "msgtoggle" -> messageToggleCommand(sender);
             default -> false;
         };
     }
@@ -423,6 +440,183 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Player requester = Bukkit.getPlayer(request.requester());
         if (requester != null) requester.sendMessage(target.getName() + " denied your teleport request.");
         target.sendMessage("Teleport request denied.");
+        return true;
+    }
+
+
+    private void saveSocial() {
+        if (social == null || socialFile == null) return;
+        try { social.save(socialFile); }
+        catch (IOException exception) { getLogger().severe("Could not save social settings: " + exception.getMessage()); }
+    }
+
+    private List<String> stringList(String path) {
+        return new ArrayList<>(social.getStringList(path));
+    }
+
+    private void notifyFriends(Player player, boolean joined) {
+        List<String> friends = social.getStringList("friends." + player.getUniqueId());
+        for (String id : friends) {
+            try {
+                Player friend = Bukkit.getPlayer(UUID.fromString(id));
+                if (friend != null && social.getBoolean("settings." + friend.getUniqueId() + ".friend-alerts", true)) {
+                    friend.sendMessage("§7[Friends] §f" + player.getName() + (joined ? " joined." : " left."));
+                }
+            } catch (IllegalArgumentException ignored) {}
+        }
+    }
+
+    private boolean friendCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
+            List<String> ids = social.getStringList("friends." + player.getUniqueId());
+            player.sendMessage("§6§lYour Friends");
+            if (ids.isEmpty()) player.sendMessage("§7You have no friends added.");
+            for (String id : ids) {
+                try {
+                    OfflinePlayer friend = Bukkit.getOfflinePlayer(UUID.fromString(id));
+                    String name = friend.getName() == null ? id : friend.getName();
+                    player.sendMessage((friend.isOnline() ? "§a● " : "§7○ ") + name);
+                } catch (IllegalArgumentException ignored) {}
+            }
+            return true;
+        }
+        if (args.length != 2) { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        switch (args[0].toLowerCase()) {
+            case "add" -> {
+                if (target == null || target.equals(player)) { player.sendMessage("That player must be online and cannot be yourself."); return true; }
+                if (social.getStringList("friends." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
+                    player.sendMessage("You are already friends."); return true;
+                }
+                List<String> pending = stringList("requests." + target.getUniqueId());
+                if (!pending.contains(player.getUniqueId().toString())) pending.add(player.getUniqueId().toString());
+                social.set("requests." + target.getUniqueId(), pending);
+                saveSocial();
+                player.sendMessage("Friend request sent to " + target.getName() + ".");
+                target.sendMessage("§a" + player.getName() + " sent you a friend request. Use /friend accept " + player.getName() + ".");
+                return true;
+            }
+            case "accept" -> {
+                if (target == null) { player.sendMessage("That player must be online to accept by name."); return true; }
+                List<String> pending = stringList("requests." + player.getUniqueId());
+                if (!pending.remove(target.getUniqueId().toString())) { player.sendMessage("You have no request from that player."); return true; }
+                List<String> mine = stringList("friends." + player.getUniqueId());
+                List<String> theirs = stringList("friends." + target.getUniqueId());
+                if (!mine.contains(target.getUniqueId().toString())) mine.add(target.getUniqueId().toString());
+                if (!theirs.contains(player.getUniqueId().toString())) theirs.add(player.getUniqueId().toString());
+                social.set("requests." + player.getUniqueId(), pending);
+                social.set("friends." + player.getUniqueId(), mine);
+                social.set("friends." + target.getUniqueId(), theirs);
+                saveSocial();
+                player.sendMessage("You are now friends with " + target.getName() + ".");
+                target.sendMessage("You are now friends with " + player.getName() + ".");
+                return true;
+            }
+            case "remove" -> {
+                if (target == null) { player.sendMessage("That player must be online to remove by name."); return true; }
+                List<String> mine = stringList("friends." + player.getUniqueId());
+                List<String> theirs = stringList("friends." + target.getUniqueId());
+                mine.remove(target.getUniqueId().toString());
+                theirs.remove(player.getUniqueId().toString());
+                social.set("friends." + player.getUniqueId(), mine);
+                social.set("friends." + target.getUniqueId(), theirs);
+                saveSocial();
+                player.sendMessage("Removed " + target.getName() + " from your friends.");
+                return true;
+            }
+            default -> { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
+        }
+    }
+
+    private ItemStack settingItem(Material material, String name, String state) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) { meta.setDisplayName("§e" + name); meta.setLore(List.of("§7Status: " + state, "§8Click to toggle")); item.setItemMeta(meta); }
+        return item;
+    }
+
+    private boolean settingsCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        Inventory inventory = Bukkit.createInventory(null, 27, "§8Breezy Settings");
+        inventory.setItem(11, settingItem(social.getBoolean("settings." + player.getUniqueId() + ".friend-alerts", true)
+                ? Material.LIME_DYE : Material.GRAY_DYE, "Friend Join Alerts",
+                social.getBoolean("settings." + player.getUniqueId() + ".friend-alerts", true) ? "ON" : "OFF"));
+        inventory.setItem(15, settingItem(social.getBoolean("settings." + player.getUniqueId() + ".pm-enabled", true)
+                ? Material.LIME_DYE : Material.GRAY_DYE, "Private Messages",
+                social.getBoolean("settings." + player.getUniqueId() + ".pm-enabled", true) ? "ON" : "OFF"));
+        player.openInventory(inventory);
+        return true;
+    }
+
+    @EventHandler
+    public void onSettingsClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !"§8Breezy Settings".equals(event.getView().getTitle())) return;
+        event.setCancelled(true);
+        if (event.getRawSlot() == 11) {
+            String path = "settings." + player.getUniqueId() + ".friend-alerts";
+            social.set(path, !social.getBoolean(path, true));
+            saveSocial();
+            settingsCommand(player);
+        } else if (event.getRawSlot() == 15) {
+            String path = "settings." + player.getUniqueId() + ".pm-enabled";
+            social.set(path, !social.getBoolean(path, true));
+            saveSocial();
+            settingsCommand(player);
+        }
+    }
+
+    private boolean messageCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length < 2) { player.sendMessage("Usage: /msg <player> <message>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null || target.equals(player)) { player.sendMessage("That player is unavailable."); return true; }
+        if (!social.getBoolean("settings." + target.getUniqueId() + ".pm-enabled", true)) {
+            player.sendMessage("That player is not accepting private messages."); return true;
+        }
+        if (social.getStringList("ignored." + target.getUniqueId()).contains(player.getUniqueId().toString())
+                || social.getStringList("ignored." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
+            player.sendMessage("A private message could not be delivered."); return true;
+        }
+        String message = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        player.sendMessage("§d[To " + target.getName() + "] §f" + message);
+        target.sendMessage("§d[From " + player.getName() + "] §f" + message);
+        lastMessaged.put(player.getUniqueId(), target.getUniqueId());
+        lastMessaged.put(target.getUniqueId(), player.getUniqueId());
+        return true;
+    }
+
+    private boolean replyCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        UUID targetId = lastMessaged.get(player.getUniqueId());
+        Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+        if (target == null) { player.sendMessage("No recent player to reply to."); return true; }
+        String[] forwarded = new String[args.length + 1];
+        forwarded[0] = target.getName();
+        System.arraycopy(args, 0, forwarded, 1, args.length);
+        return messageCommand(sender, forwarded);
+    }
+
+    private boolean ignoreCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length != 1) { player.sendMessage("Usage: /ignore <player>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (target.getUniqueId().equals(player.getUniqueId())) { player.sendMessage("You cannot ignore yourself."); return true; }
+        List<String> ignored = stringList("ignored." + player.getUniqueId());
+        if (ignored.remove(target.getUniqueId().toString())) player.sendMessage("You are no longer ignoring " + args[0] + ".");
+        else { ignored.add(target.getUniqueId().toString()); player.sendMessage("You are now ignoring " + args[0] + "."); }
+        social.set("ignored." + player.getUniqueId(), ignored);
+        saveSocial();
+        return true;
+    }
+
+    private boolean messageToggleCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        String path = "settings." + player.getUniqueId() + ".pm-enabled";
+        boolean enabled = !social.getBoolean(path, true);
+        social.set(path, enabled);
+        saveSocial();
+        player.sendMessage("Private messages are now " + (enabled ? "enabled." : "disabled."));
         return true;
     }
 
