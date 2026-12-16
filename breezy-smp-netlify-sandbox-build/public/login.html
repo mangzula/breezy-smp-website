@@ -189,7 +189,42 @@ async function loadServerOverview(){
 }
 async function loadProfile(){const p=await req("/api/community/profile");$("#profileName").textContent=p.username;$("#myBio").value=p.bio||"";$("#profileAvatar").src="https://mc-heads.net/avatar/"+encodeURIComponent(p.uuid)+"/64";}
 $("#saveBio").onclick=async()=>{try{const d=await post("/api/community/profile",{bio:$("#myBio").value});$("#profileStatus").textContent="Profile saved.";$("#myBio").value=d.bio;$("#overviewProfile").textContent=d.bio.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=d.bio.trim()?"Bio added":"Add a player bio"}catch(e){$("#profileStatus").textContent=e.message}};
-async function init(){try{const d=await req("/api/auth/me");if(!d.loggedIn)throw new Error("signed out");me=d;$("#profile").classList.remove("hidden");$("#welcome").textContent=d.username;$("#dashboardName").textContent=d.username;$("#hub").classList.remove("hidden");$("#dashboardIntro").classList.remove("hidden");$("#overviewGrid").classList.remove("hidden");$("#overviewUsername").textContent=d.username;await loadProfile();$("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";await refresh();await loadServerOverview();setInterval(()=>loadChat().catch(()=>{}),10000);setInterval(()=>loadServerOverview().catch(()=>{}),30000);setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000)}catch{$("#signedOut").classList.remove("hidden")}}
+async function init(){
+  const requestedProfile=new URLSearchParams(location.search).get("player");
+  try {
+    const d=await req("/api/auth/me");
+    if(!d.loggedIn)throw new Error("signed out");
+    me=d;
+    $("#profile").classList.remove("hidden");
+    $("#welcome").textContent=d.username;
+    $("#dashboardName").textContent=d.username;
+    $("#hub").classList.remove("hidden");
+    $("#dashboardIntro").classList.remove("hidden");
+    $("#overviewGrid").classList.remove("hidden");
+    $("#overviewUsername").textContent=d.username;
+    await loadProfile();
+    $("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";
+    $("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";
+    await refresh();
+    await loadServerOverview();
+    if(requestedProfile) await viewProfile(requestedProfile);
+    setInterval(()=>loadChat().catch(()=>{}),10000);
+    setInterval(()=>loadServerOverview().catch(()=>{}),30000);
+    setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);
+    setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000);
+  } catch {
+    $("#signedOut").classList.remove("hidden");
+    if(requestedProfile) {
+      try { await viewProfile(requestedProfile); }
+      catch {
+        $("#publicProfileCard").classList.remove("hidden");
+        $("#publicName").textContent=requestedProfile;
+        $("#publicBio").textContent="This player profile could not be loaded.";
+        $("#publicStats").textContent="Stats unavailable.";
+      }
+    }
+  }
+}
 $("#loginCode").addEventListener("input",e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,"").slice(0,8)});
 $("#loginBtn").onclick=async()=>{const code=$("#loginCode").value.trim();if(code.length!==8){$("#loginStatus").textContent="Enter the 8-character code.";return}$("#loginBtn").disabled=true;$("#loginStatus").textContent="Verifying Minecraft account…";try{await post("/api/auth/login",{code});location.reload()}catch(e){$("#loginStatus").textContent=e.message}finally{$("#loginBtn").disabled=false}};
 $("#loginCode").addEventListener("keydown",e=>{if(e.key==="Enter")$("#loginBtn").click()});
