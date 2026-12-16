@@ -17,6 +17,6 @@ spawn-world: world
 
 # Optional Cloudflare Pages store queue. Keep the token secret and out of Git.
 website:
-  api-base-url: "https://breezysmp.net"
+  api-base-url: "https://breezy-smp.pages.dev"
   store-token: ""
   store-poll-seconds: 60
