@@ -23,6 +23,31 @@ commands:
     usage: /transactions
     aliases: [history]
     permission: breezycore.transactions
+  friend:
+    description: Manage your Breezy SMP friends.
+    usage: /friend <add|accept|remove|list> [player]
+    permission: breezycore.friends
+  settings:
+    description: Open player settings.
+    usage: /settings
+    permission: breezycore.settings
+  msg:
+    description: Send a private message.
+    usage: /msg <player> <message>
+    aliases: [tell, w]
+    permission: breezycore.msg
+  reply:
+    description: Reply to your latest private message.
+    usage: /reply <message>
+    permission: breezycore.msg
+  ignore:
+    description: Toggle ignoring a player.
+    usage: /ignore <player>
+    permission: breezycore.ignore
+  msgtoggle:
+    description: Toggle private message receiving.
+    usage: /msgtoggle
+    permission: breezycore.msg
   sethome:
     description: Save a home.
     usage: /sethome [name]
@@ -85,6 +110,14 @@ permissions:
   breezycore.mangcoins:
     default: true
   breezycore.orders:
+    default: true
+  breezycore.friends:
+    default: true
+  breezycore.settings:
+    default: true
+  breezycore.msg:
+    default: true
+  breezycore.ignore:
     default: true
   breezycore.homes:
     default: true
