@@ -7,6 +7,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
@@ -53,6 +55,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
+    private File homesFile;
+    private YamlConfiguration homes;
+    private final Map<UUID, Long> combatUntil = new HashMap<>();
+    private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
+    private record TpaRequest(UUID requester, long expiresAt) {}
 
     @Override
     public void onEnable() {
@@ -65,6 +72,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         auctions = YamlConfiguration.loadConfiguration(auctionFile);
         ordersFile = new File(getDataFolder(), "orders.yml");
         orders = YamlConfiguration.loadConfiguration(ordersFile);
+        homesFile = new File(getDataFolder(), "homes.yml");
+        homes = YamlConfiguration.loadConfiguration(homesFile);
         mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
         mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
@@ -81,6 +90,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveTransactions();
         saveAuctions();
         saveOrders();
+        saveHomes();
         saveMangcoins();
     }
 
@@ -206,6 +216,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "ah" -> auctionCommand(sender, args);
             case "mangcoins" -> mangcoinsCommand(sender);
             case "orders" -> ordersCommand(sender, args);
+            case "sethome" -> setHomeCommand(sender, args);
+            case "home" -> homeCommand(sender, args);
+            case "delhome" -> deleteHomeCommand(sender, args);
+            case "spawn" -> spawnCommand(sender);
+            case "tpa" -> tpaCommand(sender, args);
+            case "tpaccept" -> tpAcceptCommand(sender);
+            case "tpdeny" -> tpDenyCommand(sender);
             default -> false;
         };
     }
@@ -247,6 +264,148 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
         scoreboardLines.put(uuid, lines);
+    }
+
+    @EventHandler
+    public void onCombatDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim)) return;
+        Player attacker = null;
+        if (event.getDamager() instanceof Player direct) attacker = direct;
+        else if (event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) attacker = shooter;
+        if (attacker == null || attacker.equals(victim)) return;
+        long until = System.currentTimeMillis() + 20_000L;
+        combatUntil.put(attacker.getUniqueId(), until);
+        combatUntil.put(victim.getUniqueId(), until);
+    }
+
+    private boolean inCombat(Player player) {
+        return combatUntil.getOrDefault(player.getUniqueId(), 0L) > System.currentTimeMillis();
+    }
+
+    private void saveHomes() {
+        if (homes == null || homesFile == null) return;
+        try { homes.save(homesFile); }
+        catch (IOException exception) { getLogger().severe("Could not save homes: " + exception.getMessage()); }
+    }
+
+    private boolean isSpawnSafe(Location location) {
+        if (location.getWorld() == null) return false;
+        Location spawn = location.getWorld().getSpawnLocation();
+        double dx = location.getX() - spawn.getX();
+        double dz = location.getZ() - spawn.getZ();
+        return dx * dx + dz * dz <= 200.0 * 200.0;
+    }
+
+    private boolean setHomeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length > 1) { player.sendMessage("Usage: /sethome [name]"); return true; }
+        if (isSpawnSafe(player.getLocation())) { player.sendMessage("You cannot set a home inside the spawn safe zone."); return true; }
+        String name = args.length == 0 ? "home" : args[0].toLowerCase();
+        if (!name.matches("[a-z0-9_-]{1,16}")) { player.sendMessage("Home names can use letters, numbers, _ and - (max 16)."); return true; }
+        String root = player.getUniqueId() + ".homes";
+        ConfigurationSection section = homes.getConfigurationSection(root);
+        if (section == null || !section.contains(name)) {
+            int count = section == null ? 0 : section.getKeys(false).size();
+            if (count >= 3) { player.sendMessage("You have reached the default limit of 3 homes."); return true; }
+        }
+        Location loc = player.getLocation();
+        String home = root + "." + name;
+        homes.set(home + ".world", loc.getWorld().getName());
+        homes.set(home + ".x", loc.getX());
+        homes.set(home + ".y", loc.getY());
+        homes.set(home + ".z", loc.getZ());
+        homes.set(home + ".yaw", loc.getYaw());
+        homes.set(home + ".pitch", loc.getPitch());
+        saveHomes();
+        player.sendMessage("Saved home '" + name + "'.");
+        return true;
+    }
+
+    private boolean homeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
+        if (args.length > 1) { player.sendMessage("Usage: /home [name]"); return true; }
+        String name = args.length == 0 ? "home" : args[0].toLowerCase();
+        String root = player.getUniqueId() + ".homes." + name;
+        if (!homes.contains(root + ".world")) { player.sendMessage("That home does not exist."); return true; }
+        World world = Bukkit.getWorld(homes.getString(root + ".world", ""));
+        if (world == null) { player.sendMessage("That home's world is unavailable."); return true; }
+        Location destination = new Location(world, homes.getDouble(root + ".x"), homes.getDouble(root + ".y"),
+                homes.getDouble(root + ".z"), (float) homes.getDouble(root + ".yaw"), (float) homes.getDouble(root + ".pitch"));
+        player.sendMessage("Teleporting in 3 seconds. Don't enter combat.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!player.isOnline()) return;
+            if (inCombat(player)) { player.sendMessage("Teleport cancelled: you are combat-tagged."); return; }
+            player.teleport(destination);
+            player.sendMessage("Teleported to home '" + name + "'.");
+        }, 60L);
+        return true;
+    }
+
+    private boolean deleteHomeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length != 1) { player.sendMessage("Usage: /delhome <name>"); return true; }
+        String root = player.getUniqueId() + ".homes." + args[0].toLowerCase();
+        if (!homes.contains(root)) { player.sendMessage("That home does not exist."); return true; }
+        homes.set(root, null);
+        saveHomes();
+        player.sendMessage("Deleted home '" + args[0] + "'.");
+        return true;
+    }
+
+    private boolean spawnCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
+        player.sendMessage("Teleporting to spawn in 3 seconds. Don't enter combat.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!player.isOnline()) return;
+            if (inCombat(player)) { player.sendMessage("Teleport cancelled: you are combat-tagged."); return; }
+            player.teleport(player.getWorld().getSpawnLocation());
+            player.sendMessage("Teleported to spawn.");
+        }, 60L);
+        return true;
+    }
+
+    private boolean tpaCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
+        if (args.length != 1) { requester.sendMessage("Usage: /tpa <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
+        tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
+        requester.sendMessage("Teleport request sent to " + target.getName() + ".");
+        target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        return true;
+    }
+
+    private boolean tpAcceptCommand(CommandSender sender) {
+        if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(target)) { target.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
+        TpaRequest request = tpaRequests.remove(target.getUniqueId());
+        if (request == null || request.expiresAt() < System.currentTimeMillis()) { target.sendMessage("You have no active teleport requests."); return true; }
+        Player requester = Bukkit.getPlayer(request.requester());
+        if (requester == null || inCombat(requester)) { target.sendMessage("The requester is unavailable or combat-tagged."); return true; }
+        target.sendMessage("Teleporting " + requester.getName() + " in 3 seconds.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!target.isOnline() || !requester.isOnline() || inCombat(target) || inCombat(requester)) {
+                if (target.isOnline()) target.sendMessage("Teleport cancelled.");
+                return;
+            }
+            requester.teleport(target.getLocation());
+            requester.sendMessage("Teleport request accepted.");
+        }, 60L);
+        return true;
+    }
+
+    private boolean tpDenyCommand(CommandSender sender) {
+        if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
+        TpaRequest request = tpaRequests.remove(target.getUniqueId());
+        if (request == null) { target.sendMessage("You have no active teleport requests."); return true; }
+        Player requester = Bukkit.getPlayer(request.requester());
+        if (requester != null) requester.sendMessage(target.getName() + " denied your teleport request.");
+        target.sendMessage("Teleport request denied.");
+        return true;
     }
 
     private boolean mangcoinsCommand(CommandSender sender) {
