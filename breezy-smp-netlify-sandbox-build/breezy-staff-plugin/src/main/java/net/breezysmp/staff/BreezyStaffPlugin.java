@@ -19,7 +19,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
-public final class BreezyStaffPlugin extends JavaPlugin {
+public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.event.Listener {
     private YamlConfiguration users;
     private YamlConfiguration audit;
     private File usersFile;
