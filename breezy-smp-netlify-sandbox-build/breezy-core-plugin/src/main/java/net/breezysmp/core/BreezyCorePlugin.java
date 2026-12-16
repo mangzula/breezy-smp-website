@@ -9,6 +9,9 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.Material;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -37,6 +40,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Integer> mangcoins = new HashMap<>();
     private File mangcoinsFile;
     private YamlConfiguration mangcoinsConfig;
+    private final Map<UUID, Scoreboard> playerBoards = new HashMap<>();
+    private final Map<UUID, Objective> playerObjectives = new HashMap<>();
+    private final Map<UUID, List<String>> scoreboardLines = new HashMap<>();
     private File balancesFile;
     private YamlConfiguration balancesConfig;
     private BigDecimal startingBalance;
@@ -64,6 +70,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
+        Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
@@ -95,6 +102,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireAuctions();
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
+        createScoreboard(event.getPlayer());
     }
 
     @EventHandler
@@ -110,6 +118,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         lastMovement.remove(event.getPlayer().getUniqueId());
+        playerBoards.remove(event.getPlayer().getUniqueId());
+        playerObjectives.remove(event.getPlayer().getUniqueId());
+        scoreboardLines.remove(event.getPlayer().getUniqueId());
     }
 
     private void processActiveMinutes() {
@@ -199,6 +210,44 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         };
     }
 
+
+
+    private void createScoreboard(Player player) {
+        var manager = Bukkit.getScoreboardManager();
+        if (manager == null) return;
+        Scoreboard board = manager.getNewScoreboard();
+        Objective objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
+        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+        playerBoards.put(player.getUniqueId(), board);
+        playerObjectives.put(player.getUniqueId(), objective);
+        scoreboardLines.put(player.getUniqueId(), new ArrayList<>());
+        player.setScoreboard(board);
+        updateScoreboard(player);
+    }
+
+    private void refreshScoreboards() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!playerObjectives.containsKey(player.getUniqueId())) createScoreboard(player);
+            else updateScoreboard(player);
+        }
+    }
+
+    private void updateScoreboard(Player player) {
+        UUID uuid = player.getUniqueId();
+        Objective objective = playerObjectives.get(uuid);
+        Scoreboard board = playerBoards.get(uuid);
+        if (objective == null || board == null) return;
+        for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
+        List<String> lines = List.of(
+                "§7Money: §a" + format(balance(uuid)),
+                "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
+                "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
+                "§7Ping: §f" + Math.max(0, player.getPing()) + "ms"
+        );
+        int score = lines.size();
+        for (String line : lines) objective.getScore(line).setScore(score--);
+        scoreboardLines.put(uuid, lines);
+    }
 
     private boolean mangcoinsCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) {
