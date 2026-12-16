@@ -441,7 +441,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onBreezeTotemPop(EntityResurrectEvent event) {
-        if (!(event.getEntity() instanceof Player player) || event.isCancelled()) return;
+        if (!(event.getEntity() instanceof Player player) || event.isCancelled() || event.getHand() == null) return;
         ItemStack used = player.getInventory().getItem(event.getHand());
         if (used == null || !used.hasItemMeta()
                 || !"breeze_totem".equals(used.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
