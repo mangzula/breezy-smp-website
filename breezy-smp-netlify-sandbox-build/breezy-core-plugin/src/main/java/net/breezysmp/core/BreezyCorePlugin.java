@@ -799,7 +799,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSpawnEntityExplosion(EntityExplodeEvent event) {
-        if (isSpawnSafe(event.getLocation())) event.setCancelled(true);
+        if (isSpawnSafe(event.getEntity().getLocation())) event.setCancelled(true);
     }
 
     @EventHandler
