@@ -478,7 +478,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (hasStaffPermission(player.getUniqueId(), "server.commands.inspect")) return;
         String commandLine = event.getMessage().trim().toLowerCase();
         String first = commandLine.split("\\s+", 2)[0];
-        Set<String> hidden = Set.of("/plugins", "/pl", "/bukkit:plugins", "/version", "/ver",
+        Set<String> hidden = Set.of("/plugins", "/pl", "/bukkit:plugins", "/bukkit:pl", "/version", "/ver",
                 "/about", "/bukkit:version", "/bukkit:ver", "/minecraft:plugins", "/icanhasbukkit", "/paper");
         if (hidden.contains(first)) {
             event.setCancelled(true);
@@ -491,7 +491,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (hasStaffPermission(event.getPlayer().getUniqueId(), "server.commands.inspect")) return;
         event.getCommands().removeIf(command -> {
             String normalized = command.toLowerCase();
-            return normalized.equals("plugins") || normalized.equals("pl") || normalized.equals("bukkit:plugins")
+            return normalized.equals("plugins") || normalized.equals("pl") || normalized.equals("bukkit:plugins") || normalized.equals("bukkit:pl")
                     || normalized.equals("version") || normalized.equals("ver") || normalized.equals("about")
                     || normalized.equals("bukkit:version") || normalized.equals("minecraft:plugins") || normalized.equals("icanhasbukkit") || normalized.equals("paper");
         });
