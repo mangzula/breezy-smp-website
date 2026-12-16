@@ -24,7 +24,7 @@ Builds are automated with GitHub Actions and target Java 21 / Paper 1.21.11. The
 - Persistent /orders with 24-hour expiry, unreserved buyer funds, fulfillment-time balance checks, and offline item delivery.
 - Persistent Mangcoin balances and active-minute earning with 10-minute movement-based AFK detection.
 - Three-home limit, home setting/deletion/teleport, spawn teleport, TPA requests/acceptance/denial, 3-second teleport delays, and combat-tag checks.
-- 20-second PvP combat tagging, spawn-radius PvP protection, combat-logout death handling, and confirmed world gamerules/borders.
+- 20-second PvP combat tagging, spawn-radius PvP and explosion protection, combat-logout death handling, and confirmed world gamerules/borders.
 - Scoreboard with Money, Mangcoins, online count, and ping.
 - Friends, friend join/leave alerts, private messages, ignore lists, PM toggle, and a settings GUI.
 - BreezyStaff independent role/user storage, staff chat, vanish, role assignment, bans/unbans, kicks, warnings, mutes/unmutes, freeze, inventory inspection, staff teleport, reports, report inbox/closure, audit logs, and hiding plugin/version commands from regular players.
