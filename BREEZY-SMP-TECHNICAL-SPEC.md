@@ -31,7 +31,7 @@ Builds are automated with GitHub Actions and target Java 21 / Paper 1.21.11. The
 
 ### Still to build or finish
 
-- Mango Pickaxe 3x3 mining, Mango Axe connected-log vein mining, and Mango Hoe right-click 3x3 crop harvesting/auto-tilling are implemented with item IDs and 24-hour expiry. Remaining Mango/Breeze tools and Mangcoin shop catalog/prices are still to build.
+- Mango Pickaxe 3x3 mining, Mango Axe connected-log vein mining, Mango Hoe right-click 3x3 crop harvesting/auto-tilling, Breeze Sword Frost Trap, and Breeze Spear Wind Surge foundations are implemented with item IDs and 24-hour expiry. Breeze ability ranges/knockback are configurable. Remaining Mango/Breeze tools and Mangcoin shop catalog/prices are still to build.
 - Three fixed crate loot tables, physical key handling, odds display, and crate opening.
 - Fixed custom crafting recipes and in-game recipe viewer.
 - Daily rewards and streak reward tables.
