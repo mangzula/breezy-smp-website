@@ -169,6 +169,7 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             case "stafftp" -> teleportCommand(sender, args);
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender);
+            case "reportclose" -> reportCloseCommand(sender, args);
             default -> false;
         };
     }
@@ -414,6 +415,27 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             shown++;
         }
         if (shown == 0) sender.sendMessage("§7No open reports.");
+        return true;
+    }
+
+
+    private boolean reportCloseCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player staff) || !hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+            sender.sendMessage("You do not have permission to close reports."); return true;
+        }
+        if (args.length < 1) { sender.sendMessage("Usage: /reportclose <id> [resolution]"); return true; }
+        String root = "entries." + args[0];
+        if (!reports.contains(root + ".status") || !"OPEN".equalsIgnoreCase(reports.getString(root + ".status"))) {
+            sender.sendMessage("That report is not open."); return true;
+        }
+        String resolution = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "Reviewed by staff";
+        reports.set(root + ".status", "CLOSED");
+        reports.set(root + ".closed-by", staff.getUniqueId().toString());
+        reports.set(root + ".closed-at", Instant.now().toString());
+        reports.set(root + ".resolution", resolution);
+        save(reports, reportsFile);
+        log(staff.getName(), "REPORT_CLOSED", args[0], resolution);
+        sender.sendMessage("Closed report #" + args[0] + ".");
         return true;
     }
 
