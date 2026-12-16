@@ -11,7 +11,7 @@ Paper 1.21.11 plugin targeting Java 21. BreezyCore owns gameplay systems and its
 - `/mangcoins`
 - `/sethome`, `/home`, `/delhome`, `/spawn`, `/tpa`, `/tpaccept`, `/tpdeny`
 - `/friend`, `/settings`, `/msg`, `/reply`, `/ignore`, `/msgtoggle`
-- Development/admin grant command: `/breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe>` (console or `breezycore.admin`)
+- Development/admin grant command: `/breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>` (console or `breezycore.admin`)
 
 ## Implemented custom tool foundations
 
