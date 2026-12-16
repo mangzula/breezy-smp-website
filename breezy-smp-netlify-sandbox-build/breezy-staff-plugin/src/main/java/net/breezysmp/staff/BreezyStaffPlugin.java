@@ -205,11 +205,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean roleCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor)) {
-            sender.sendMessage("This command can only be used in-game.");
-            return true;
-        }
-        if (!hasStaffPermission(actor.getUniqueId(), "staff.roles.manage")) {
+        Player actor = sender instanceof Player player ? player : null;
+        if (actor != null && !hasStaffPermission(actor.getUniqueId(), "staff.roles.manage")) {
             sender.sendMessage("You do not have permission to manage staff roles.");
             return true;
         }
@@ -227,7 +224,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         save(users, usersFile);
         Player onlineTarget = Bukkit.getPlayer(target.getUniqueId());
         if (onlineTarget != null) updateTabName(onlineTarget);
-        log(actor.getName(), "ROLE_CHANGE", target.getName() == null ? args[0] : target.getName(), requested);
+        log(sender.getName(), "ROLE_CHANGE", target.getName() == null ? args[0] : target.getName(), requested);
         sender.sendMessage("Assigned " + requested + " to " + (target.getName() == null ? args[0] : target.getName()) + ".");
         return true;
     }
