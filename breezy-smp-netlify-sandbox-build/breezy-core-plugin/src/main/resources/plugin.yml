@@ -23,6 +23,11 @@ commands:
     usage: /transactions
     aliases: [history]
     permission: breezycore.transactions
+  ah:
+    description: Browse and manage auction house listings.
+    usage: /ah [browse|list|buy|confirm|cancel]
+    aliases: [auctionhouse, auction]
+    permission: breezycore.ah
   baltop:
     description: View the richest players.
     usage: /baltop
@@ -38,4 +43,6 @@ permissions:
   breezycore.sell:
     default: true
   breezycore.transactions:
+    default: true
+  breezycore.ah:
     default: true
