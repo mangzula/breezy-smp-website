@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  breezygive:
+    description: Give a development Breezy tool.
+    usage: /breezygive <online-player> <mangopickaxe>
+    permission: breezycore.admin
   money:
     description: View your Money balance.
     usage: /money
@@ -94,6 +98,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.admin:
+    default: op
   breezycore.money:
     default: true
   breezycore.pay:
