@@ -197,6 +197,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingAuctionConfirmations.remove(quittingId);
         lastChatMessage.remove(quittingId);
+        abilityCooldowns.remove(quittingId);
         lastMessaged.remove(quittingId);
         lastMessaged.values().removeIf(quittingId::equals);
         notifyFriends(event.getPlayer(), false);
