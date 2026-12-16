@@ -453,7 +453,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         if ("breeze_sword".equals(id)) {
-            Player target = getAimedPlayer(player, 10.0);
+            Player target = getAimedPlayer(player, getConfig().getDouble("abilities.frost-trap-range", 10.0));
             if (target == null || isSpawnSafe(target.getLocation())) {
                 player.sendMessage("§7Aim at a player outside spawn to use Frost Trap.");
                 return;
