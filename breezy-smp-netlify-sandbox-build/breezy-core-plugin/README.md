@@ -29,6 +29,7 @@ Paper 1.21.11 plugin targeting Java 21. BreezyCore owns gameplay systems and its
 
 - Set item sale prices under `sell-prices` using Bukkit Material names.
 - Configure the store API base URL and secret token under `website`; never commit a real token.
+- The same server token authenticates player balance sync and store queue polling. The account dashboard reads only the signed-in player’s own Money and Mangcoin snapshot.
 - Store polling only accepts verified orders from the authenticated website queue. The website checkout remains Sandbox-only.
 
 ## Build
