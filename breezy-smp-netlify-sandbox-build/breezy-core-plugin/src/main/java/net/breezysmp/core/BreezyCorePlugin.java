@@ -45,6 +45,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File auctionFile;
     private YamlConfiguration auctions;
     private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
+    private File ordersFile;
+    private YamlConfiguration orders;
 
     @Override
     public void onEnable() {
@@ -55,6 +57,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         transactions = YamlConfiguration.loadConfiguration(transactionsFile);
         auctionFile = new File(getDataFolder(), "auctions.yml");
         auctions = YamlConfiguration.loadConfiguration(auctionFile);
+        ordersFile = new File(getDataFolder(), "orders.yml");
+        orders = YamlConfiguration.loadConfiguration(ordersFile);
         mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
         mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
@@ -69,6 +73,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveBalances();
         saveTransactions();
         saveAuctions();
+        saveOrders();
         saveMangcoins();
     }
 
@@ -80,7 +85,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             saveBalances();
         }
         claimPendingReturns(event.getPlayer());
+        List<?> pendingOrderItems = orders.getList("pending-items." + uuid, List.of());
+        if (!pendingOrderItems.isEmpty()) {
+            List<ItemStack> remaining = new ArrayList<>();
+            for (Object value : pendingOrderItems) if (!(value instanceof ItemStack item) || !giveItemSafely(event.getPlayer(), item)) { if (value instanceof ItemStack item) remaining.add(item); }
+            orders.set("pending-items." + uuid, remaining.isEmpty() ? null : remaining);
+            saveOrders();
+        }
         expireAuctions();
+        expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
     }
 
@@ -181,6 +194,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
             case "mangcoins" -> mangcoinsCommand(sender);
+            case "orders" -> ordersCommand(sender, args);
             default -> false;
         };
     }
@@ -544,6 +558,155 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         auctions.set("pending-returns." + player.getUniqueId(), stillPending.isEmpty() ? null : stillPending);
         saveAuctions();
         player.sendMessage("§aYour expired auction items have been returned where inventory space allowed.");
+    }
+
+
+    private void saveOrders() {
+        if (orders == null || ordersFile == null) return;
+        try { orders.save(ordersFile); }
+        catch (IOException exception) { getLogger().severe("Could not save buy orders: " + exception.getMessage()); }
+    }
+
+    private void expireOrders() {
+        if (orders == null) return;
+        ConfigurationSection entries = orders.getConfigurationSection("entries");
+        if (entries == null) return;
+        long now = Instant.now().toEpochMilli();
+        for (String id : new ArrayList<>(entries.getKeys(false))) {
+            if (orders.getLong("entries." + id + ".expires", Long.MAX_VALUE) <= now) {
+                orders.set("entries." + id, null);
+            }
+        }
+        saveOrders();
+    }
+
+    private boolean ordersCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game."); return true;
+        }
+        if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
+            expireOrders();
+            String filter = args.length > 1 ? args[1].toUpperCase() : "";
+            ConfigurationSection entries = orders.getConfigurationSection("entries");
+            sender.sendMessage("§6§lBreezy Player Buy Orders");
+            int shown = 0;
+            if (entries != null) for (String id : entries.getKeys(false)) {
+                String root = "entries." + id;
+                String material = orders.getString(root + ".material", "");
+                if (!filter.isEmpty() && !material.contains(filter)) continue;
+                sender.sendMessage("§e#" + id + " §f" + orders.getInt(root + ".amount") + "x " + material
+                        + " §7for §a" + format(money(orders.getString(root + ".price", "0")))
+                        + " §8by " + orders.getString(root + ".buyer-name", "Unknown"));
+                shown++;
+            }
+            if (shown == 0) sender.sendMessage("§7No matching open buy orders.");
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "create" -> {
+                if (args.length != 4) {
+                    player.sendMessage("Usage: /orders create <material> <quantity> <total-price>");
+                    return true;
+                }
+                Material material = Material.matchMaterial(args[1]);
+                if (material == null || !material.isItem() || material.isAir()) {
+                    player.sendMessage("Enter a valid item material.");
+                    return true;
+                }
+                int quantity;
+                BigDecimal price;
+                try {
+                    quantity = Integer.parseInt(args[2]);
+                    price = new BigDecimal(args[3]).setScale(2, RoundingMode.UNNECESSARY);
+                } catch (NumberFormatException | ArithmeticException exception) {
+                    player.sendMessage("Enter a whole-number quantity and a price with up to two decimals.");
+                    return true;
+                }
+                if (quantity < 1 || quantity > 2304 || price.signum() <= 0) {
+                    player.sendMessage("Quantity must be 1–2304 and total price must be positive.");
+                    return true;
+                }
+                int id = orders.getInt("next-id", 1);
+                String root = "entries." + id;
+                orders.set(root + ".buyer", player.getUniqueId().toString());
+                orders.set(root + ".buyer-name", player.getName());
+                orders.set(root + ".material", material.name());
+                orders.set(root + ".amount", quantity);
+                orders.set(root + ".price", price.toPlainString());
+                orders.set(root + ".created", Instant.now().toEpochMilli());
+                orders.set(root + ".expires", Instant.now().plusSeconds(86400).toEpochMilli());
+                orders.set("next-id", id + 1);
+                saveOrders();
+                player.sendMessage("Created buy order #" + id + " for " + quantity + "x " + material.name()
+                        + " at a total price of " + format(price) + ". Funds are only checked when fulfilled.");
+                return true;
+            }
+            case "fulfill" -> {
+                if (args.length != 2) { player.sendMessage("Usage: /orders fulfill <id>"); return true; }
+                expireOrders();
+                String id = args[1];
+                String root = "entries." + id;
+                if (!orders.contains(root + ".buyer")) { player.sendMessage("That order is no longer available."); return true; }
+                UUID buyer;
+                try { buyer = UUID.fromString(orders.getString(root + ".buyer", "")); }
+                catch (IllegalArgumentException exception) { player.sendMessage("This order has invalid buyer data."); return true; }
+                if (buyer.equals(player.getUniqueId())) { player.sendMessage("You cannot fulfill your own order."); return true; }
+                Material material = Material.matchMaterial(orders.getString(root + ".material", ""));
+                int quantity = orders.getInt(root + ".amount", 0);
+                BigDecimal price = money(orders.getString(root + ".price", "0"));
+                if (material == null || quantity < 1 || price.signum() <= 0) {
+                    player.sendMessage("This order has invalid data. Contact staff."); return true;
+                }
+                if (balance(buyer).compareTo(price) < 0) {
+                    player.sendMessage("The buyer does not currently have enough Money. The order remains open."); return true;
+                }
+                ItemStack paymentItem = new ItemStack(material, quantity);
+                org.bukkit.inventory.Inventory simulated = Bukkit.createInventory(null, 36);
+                simulated.setStorageContents(player.getInventory().getStorageContents());
+                if (!simulated.removeItem(paymentItem.clone()).isEmpty()) {
+                    player.sendMessage("You do not have the required " + quantity + "x " + material.name() + "."); return true;
+                }
+                org.bukkit.inventory.Inventory buyerInventory = Bukkit.createInventory(null, 36);
+                Player onlineBuyer = Bukkit.getPlayer(buyer);
+                if (onlineBuyer != null) buyerInventory.setStorageContents(onlineBuyer.getInventory().getStorageContents());
+                else buyerInventory.setStorageContents(new ItemStack[36]);
+                if (!buyerInventory.addItem(paymentItem.clone()).isEmpty()) {
+                    player.sendMessage("The buyer needs inventory space. The order remains open."); return true;
+                }
+                player.getInventory().setStorageContents(simulated.getStorageContents());
+                if (onlineBuyer != null) onlineBuyer.getInventory().setStorageContents(buyerInventory.getStorageContents());
+                else {
+                    List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + buyer, List.of()).stream()
+                            .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+                    pending.add(paymentItem);
+                    orders.set("pending-items." + buyer, pending);
+                }
+                balances.put(buyer, balance(buyer).subtract(price));
+                balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(price));
+                orders.set(root, null);
+                saveBalances();
+                saveOrders();
+                recordTransaction("ORDER_FULFILL", buyer, player.getUniqueId(), price, "Buy order #" + id);
+                player.sendMessage("Fulfilled order #" + id + " and received " + format(price) + ".");
+                if (onlineBuyer != null) onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
+                return true;
+            }
+            case "cancel" -> {
+                if (args.length != 2) { player.sendMessage("Usage: /orders cancel <id>"); return true; }
+                String root = "entries." + args[1];
+                if (!player.getUniqueId().toString().equals(orders.getString(root + ".buyer"))) {
+                    player.sendMessage("You do not own that open order."); return true;
+                }
+                orders.set(root, null);
+                saveOrders();
+                player.sendMessage("Cancelled buy order #" + args[1] + ".");
+                return true;
+            }
+            default -> {
+                player.sendMessage("Usage: /orders [browse [material]|create <material> <quantity> <total-price>|fulfill <id>|cancel <id>]");
+                return true;
+            }
+        }
     }
 
     private boolean baltopCommand(CommandSender sender) {
