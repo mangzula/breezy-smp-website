@@ -29,11 +29,15 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.block.Action;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.Block;
 import org.bukkit.util.Vector;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.Particle;
 import org.bukkit.block.TileState;
 import org.bukkit.entity.Item;
 import org.bukkit.NamespacedKey;
@@ -104,6 +108,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private record TpaRequest(UUID requester, long expiresAt) {}
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
+    private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -331,6 +336,23 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_pickaxe");
+        } else if (toolName.equals("breezesword")) {
+            tool = new ItemStack(Material.NETHERITE_SWORD);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§b§lBreeze Sword");
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Frost Trap", "§7Freeze 3s + Slowness 5s", "§8Cooldown: 5 minutes", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_sword");
+        } else if (toolName.equals("breezespear")) {
+            Material spearType = Material.matchMaterial("NETHERITE_SPEAR");
+            tool = new ItemStack(spearType == null ? Material.TRIDENT : spearType);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§b§lBreeze Spear");
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Wind Surge", "§7Knock back nearby players", "§7Gain Speed II for 5s", "§8Cooldown: 3 minutes", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_spear");
         } else if (toolName.equals("mangohoe")) {
             tool = new ItemStack(Material.NETHERITE_HOE);
             meta = tool.getItemMeta();
@@ -350,7 +372,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
         } else {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe");
+            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe, breezesword, breezespear");
             return true;
         }
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
@@ -404,6 +426,88 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+
+    @EventHandler
+    public void onBreezeAbility(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (held == null || !held.hasItemMeta()) return;
+        String id = held.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING);
+        if (!"breeze_sword".equals(id) && !"breeze_spear".equals(id)) return;
+        event.setCancelled(true);
+        if (isToolExpired(held)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cThat Breeze tool has expired.");
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        long readyAt = abilityCooldowns.getOrDefault(uuid, 0L);
+        if (readyAt > now) {
+            player.sendMessage("§cAbility cooldown: " + Math.max(1, (readyAt - now + 999) / 1000) + "s.");
+            return;
+        }
+        if (isSpawnSafe(player.getLocation())) {
+            player.sendMessage("§cBreeze abilities cannot be used inside the spawn safe zone.");
+            return;
+        }
+        if ("breeze_sword".equals(id)) {
+            Player target = getAimedPlayer(player, 10.0);
+            if (target == null || isSpawnSafe(target.getLocation())) {
+                player.sendMessage("§7Aim at a player outside spawn to use Frost Trap.");
+                return;
+            }
+            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 255, false, true, true));
+            target.getWorld().spawnParticle(Particle.BLOCK, target.getLocation().add(0, 1, 0),
+                    45, 0.45, 0.75, 0.45, Material.ICE.createBlockData());
+            target.sendMessage("§bFrost Trap: you are frozen!");
+            player.sendMessage("§bFrost Trap activated on " + target.getName() + ".");
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (target.isOnline()) {
+                    target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 1, false, true, true));
+                    target.sendMessage("§bFrost Trap released. Slowness remains briefly.");
+                }
+            }, 60L);
+            abilityCooldowns.put(uuid, now + 300_000L);
+        } else {
+            double range = getConfig().getDouble("abilities.wind-surge-range", 8.0);
+            int hit = 0;
+            for (Player target : Bukkit.getOnlinePlayers()) {
+                if (target.equals(player) || isSpawnSafe(target.getLocation())) continue;
+                if (target.getWorld().equals(player.getWorld()) && target.getLocation().distanceSquared(player.getLocation()) <= range * range) {
+                    Vector push = target.getLocation().toVector().subtract(player.getLocation().toVector());
+                    if (push.lengthSquared() < 0.001) push = player.getLocation().getDirection();
+                    push.normalize().multiply(getConfig().getDouble("abilities.wind-surge-strength", 2.0));
+                    push.setY(getConfig().getDouble("abilities.wind-surge-lift", 0.7));
+                    target.setVelocity(push);
+                    hit++;
+                }
+            }
+            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, false, true, true));
+            player.sendMessage("§bWind Surge hit " + hit + " nearby player(s). Speed II granted for 5 seconds.");
+            abilityCooldowns.put(uuid, now + 180_000L);
+        }
+    }
+
+    private Player getAimedPlayer(Player player, double range) {
+        Vector direction = player.getEyeLocation().getDirection().normalize();
+        Player closest = null;
+        double closestDistance = range + 1.0;
+        for (Player candidate : Bukkit.getOnlinePlayers()) {
+            if (candidate.equals(player) || !candidate.getWorld().equals(player.getWorld())) continue;
+            Vector to = candidate.getEyeLocation().toVector().subtract(player.getEyeLocation().toVector());
+            double distance = to.length();
+            if (distance > range || distance < 0.01) continue;
+            double alignment = direction.dot(to.normalize());
+            if (alignment < 0.94) continue;
+            if (distance < closestDistance) {
+                closest = candidate;
+                closestDistance = distance;
+            }
+        }
+        return closest;
+    }
 
     @EventHandler
     public void onMangoHoeUse(PlayerInteractEvent event) {
