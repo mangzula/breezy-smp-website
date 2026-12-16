@@ -7,6 +7,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 
 import java.io.File;
 import java.io.IOException;
@@ -20,6 +24,9 @@ public final class BreezyStaffPlugin extends JavaPlugin {
     private YamlConfiguration audit;
     private File usersFile;
     private File auditFile;
+    private File punishmentsFile;
+    private YamlConfiguration punishments;
+    private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
 
     @Override
@@ -34,6 +41,8 @@ public final class BreezyStaffPlugin extends JavaPlugin {
         auditFile = new File(getDataFolder(), getConfig().getString("storage.audit-file", "audit.yml"));
         users = YamlConfiguration.loadConfiguration(usersFile);
         audit = YamlConfiguration.loadConfiguration(auditFile);
+        punishmentsFile = new File(getDataFolder(), "punishments.yml");
+        punishments = YamlConfiguration.loadConfiguration(punishmentsFile);
         getLogger().info("BreezyStaff enabled with independent role and audit storage.");
     }
 
@@ -41,12 +50,64 @@ public final class BreezyStaffPlugin extends JavaPlugin {
     public void onDisable() {
         save(users, usersFile);
         save(audit, auditFile);
+        save(punishments, punishmentsFile);
         for (UUID uuid : vanished) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 for (Player viewer : Bukkit.getOnlinePlayers()) viewer.showPlayer(this, player);
             }
         }
+    }
+
+    @EventHandler
+    public void onPlayerLogin(PlayerLoginEvent event) {
+        String root = "bans." + event.getPlayer().getUniqueId();
+        if (!punishments.contains(root)) return;
+        long expires = punishments.getLong(root + ".expires", 0L);
+        if (expires > 0 && expires <= System.currentTimeMillis()) {
+            punishments.set(root, null);
+            save(punishments, punishmentsFile);
+            return;
+        }
+        String reason = punishments.getString(root + ".reason", "Banned from Breezy SMP");
+        event.disallow(PlayerLoginEvent.Result.KICK_BANNED, "§cYou are banned from Breezy SMP.\n§7Reason: " + reason);
+    }
+
+    @EventHandler
+    public void onChat(AsyncPlayerChatEvent event) {
+        String root = "mutes." + event.getPlayer().getUniqueId();
+        if (!punishments.contains(root)) return;
+        long expires = punishments.getLong(root + ".expires", 0L);
+        if (expires > 0 && expires <= System.currentTimeMillis()) {
+            synchronized (punishments) { punishments.set(root, null); save(punishments, punishmentsFile); }
+            return;
+        }
+        event.setCancelled(true);
+        event.getPlayer().sendMessage("§cYou are muted on Breezy SMP.");
+    }
+
+    @EventHandler
+    public void onFrozenMove(PlayerMoveEvent event) {
+        if (!frozen.contains(event.getPlayer().getUniqueId()) || event.getTo() == null) return;
+        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
+                || event.getFrom().getBlockY() != event.getTo().getBlockY()
+                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()) {
+            event.setTo(event.getFrom());
+        }
+    }
+
+    private long parseDuration(String input) {
+        if (input.equalsIgnoreCase("perm") || input.equalsIgnoreCase("permanent")) return 0L;
+        if (input.length() < 2) throw new IllegalArgumentException("Invalid duration");
+        long amount = Long.parseLong(input.substring(0, input.length() - 1));
+        if (amount <= 0) throw new IllegalArgumentException("Invalid duration");
+        long multiplier = switch (Character.toLowerCase(input.charAt(input.length() - 1))) {
+            case 'm' -> 60_000L;
+            case 'h' -> 3_600_000L;
+            case 'd' -> 86_400_000L;
+            default -> throw new IllegalArgumentException("Use m, h, d, or perm");
+        };
+        return System.currentTimeMillis() + Math.multiplyExact(amount, multiplier);
     }
 
     private void save(YamlConfiguration yaml, File file) {
@@ -87,6 +148,13 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             case "staffrole" -> roleCommand(sender, args);
             case "staffchat" -> staffChat(sender, args);
             case "vanish" -> vanish(sender);
+            case "ban" -> banCommand(sender, args);
+            case "unban" -> unbanCommand(sender, args);
+            case "kick" -> kickCommand(sender, args);
+            case "warn" -> warnCommand(sender, args);
+            case "mute" -> muteCommand(sender, args);
+            case "unmute" -> unmuteCommand(sender, args);
+            case "freeze" -> freezeCommand(sender, args);
             default -> false;
         };
     }
@@ -136,6 +204,129 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             if (hasStaffPermission(online.getUniqueId(), "staff.chat")) online.sendMessage(formatted);
         }
         log(actor.getName(), "STAFF_CHAT", "STAFF", message);
+        return true;
+    }
+
+
+    private boolean banCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.ban")) {
+            sender.sendMessage("You do not have permission to ban players.");
+            return true;
+        }
+        if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        long expires;
+        try { expires = parseDuration(args[1]); }
+        catch (RuntimeException ex) { sender.sendMessage("Invalid duration. Use 30m, 2h, 7d, or perm."); return true; }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+        String root = "bans." + target.getUniqueId();
+        punishments.set(root + ".expires", expires);
+        punishments.set(root + ".reason", reason);
+        punishments.set(root + ".actor", actor.getUniqueId().toString());
+        save(punishments, punishmentsFile);
+        Player online = Bukkit.getPlayer(target.getUniqueId());
+        if (online != null) online.kickPlayer("§cYou are banned from Breezy SMP.\n§7Reason: " + reason);
+        log(actor.getName(), "BAN", args[0], reason + " | expires=" + expires);
+        sender.sendMessage("Banned " + args[0] + ".");
+        return true;
+    }
+
+    private boolean unbanCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.unban")) {
+            sender.sendMessage("You do not have permission to unban players."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("Usage: /unban <player>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        punishments.set("bans." + target.getUniqueId(), null);
+        save(punishments, punishmentsFile);
+        log(actor.getName(), "UNBAN", args[0], "");
+        sender.sendMessage("Unbanned " + args[0] + ".");
+        return true;
+    }
+
+    private boolean kickCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.kick")) {
+            sender.sendMessage("You do not have permission to kick players."); return true;
+        }
+        if (args.length < 2) { sender.sendMessage("Usage: /kick <player> <reason>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        target.kickPlayer("§cYou were kicked.\n§7Reason: " + reason);
+        log(actor.getName(), "KICK", target.getName(), reason);
+        sender.sendMessage("Kicked " + target.getName() + ".");
+        return true;
+    }
+
+    private boolean warnCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.warn")) {
+            sender.sendMessage("You do not have permission to warn players."); return true;
+        }
+        if (args.length < 2) { sender.sendMessage("Usage: /warn <player> <reason>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        int count = punishments.getInt("warnings." + target.getUniqueId() + ".count", 0) + 1;
+        punishments.set("warnings." + target.getUniqueId() + ".count", count);
+        punishments.set("warnings." + target.getUniqueId() + ".entries." + count + ".reason", reason);
+        punishments.set("warnings." + target.getUniqueId() + ".entries." + count + ".actor", actor.getUniqueId().toString());
+        punishments.set("warnings." + target.getUniqueId() + ".entries." + count + ".time", Instant.now().toString());
+        save(punishments, punishmentsFile);
+        Player online = Bukkit.getPlayer(target.getUniqueId());
+        if (online != null) online.sendMessage("§cYou have been warned: §f" + reason);
+        log(actor.getName(), "WARN", args[0], reason);
+        sender.sendMessage("Warned " + args[0] + ".");
+        return true;
+    }
+
+    private boolean muteCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.mute")) {
+            sender.sendMessage("You do not have permission to mute players."); return true;
+        }
+        if (args.length < 3) { sender.sendMessage("Usage: /mute <player> <duration> <reason>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        long expires;
+        try { expires = parseDuration(args[1]); }
+        catch (RuntimeException ex) { sender.sendMessage("Use a duration like 30m, 2h, or 7d."); return true; }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+        String root = "mutes." + target.getUniqueId();
+        punishments.set(root + ".expires", expires);
+        punishments.set(root + ".reason", reason);
+        save(punishments, punishmentsFile);
+        log(actor.getName(), "MUTE", args[0], reason + " | expires=" + expires);
+        sender.sendMessage("Muted " + args[0] + ".");
+        return true;
+    }
+
+    private boolean unmuteCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.mute")) {
+            sender.sendMessage("You do not have permission to unmute players."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("Usage: /unmute <player>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        punishments.set("mutes." + target.getUniqueId(), null);
+        save(punishments, punishmentsFile);
+        log(actor.getName(), "UNMUTE", args[0], "");
+        sender.sendMessage("Unmuted " + args[0] + ".");
+        return true;
+    }
+
+    private boolean freezeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.freeze")) {
+            sender.sendMessage("You do not have permission to freeze players."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("Usage: /freeze <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (frozen.remove(target.getUniqueId())) {
+            target.sendMessage("§aYou have been unfrozen by staff.");
+            sender.sendMessage("Unfroze " + target.getName() + ".");
+            log(actor.getName(), "UNFREEZE", target.getName(), "");
+        } else {
+            frozen.add(target.getUniqueId());
+            target.sendMessage("§cYou have been frozen by staff.");
+            sender.sendMessage("Froze " + target.getName() + ".");
+            log(actor.getName(), "FREEZE", target.getName(), "");
+        }
         return true;
     }
 
