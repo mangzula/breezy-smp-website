@@ -146,7 +146,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             getLogger().info(event.getPlayer().getName() + " disconnected while combat-tagged; applying combat-log death.");
             event.getPlayer().setHealth(0.0);
         }
-        lastMovement.remove(event.getPlayer().getUniqueId());
+        UUID quittingId = event.getPlayer().getUniqueId();
+        lastMovement.remove(quittingId);
+        combatUntil.remove(quittingId);
+        tpaRequests.remove(quittingId);
+        tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
+        pendingAuctionConfirmations.remove(quittingId);
+        lastMessaged.remove(quittingId);
+        lastMessaged.values().removeIf(quittingId::equals);
         notifyFriends(event.getPlayer(), false);
         playerBoards.remove(event.getPlayer().getUniqueId());
         playerObjectives.remove(event.getPlayer().getUniqueId());
