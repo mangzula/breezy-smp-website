@@ -31,13 +31,13 @@ Builds are automated with GitHub Actions and target Java 21 / Paper 1.21.11. The
 
 ### Still to build or finish
 
-- Full custom Mango/Breeze tool implementations and Mangcoin shop catalog/prices.
+- Mango Pickaxe 3x3 mining and Mango Axe connected-log vein mining foundations are implemented with item IDs and 24-hour expiry. Remaining Mango/Breeze tools and Mangcoin shop catalog/prices are still to build.
 - Three fixed crate loot tables, physical key handling, odds display, and crate opening.
 - Fixed custom crafting recipes and in-game recipe viewer.
 - Daily rewards and streak reward tables.
 - TAB role display integration.
 - Website API integration for verified account balances, stats/playtime, notifications, staff applications, and punishment appeals. Sandbox store queue and idempotent Mangcoin-pack delivery are now implemented in code; the Cloudflare token/binding still needs configuration and end-to-end testing. Unmapped rank products are sent to manual review rather than receiving invented perks.
-- Additional runtime testing and review of edge cases before any live installation.
+- Additional runtime testing and review of edge cases before any live installation. Tool vein-mining has a 256-log processing cap and a 16-block radius guardrail.
 - Server-side Paper configuration for settings that cannot be safely controlled by a plugin alone (including TNT duplication policy and Nether roof behavior).
 
 ## Confirmed economy
