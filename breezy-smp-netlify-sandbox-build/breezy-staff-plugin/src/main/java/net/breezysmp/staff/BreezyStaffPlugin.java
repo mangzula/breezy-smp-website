@@ -25,6 +25,8 @@ public final class BreezyStaffPlugin extends JavaPlugin {
     private File usersFile;
     private File auditFile;
     private File punishmentsFile;
+    private File reportsFile;
+    private YamlConfiguration reports;
     private YamlConfiguration punishments;
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
@@ -43,6 +45,8 @@ public final class BreezyStaffPlugin extends JavaPlugin {
         audit = YamlConfiguration.loadConfiguration(auditFile);
         punishmentsFile = new File(getDataFolder(), "punishments.yml");
         punishments = YamlConfiguration.loadConfiguration(punishmentsFile);
+        reportsFile = new File(getDataFolder(), "reports.yml");
+        reports = YamlConfiguration.loadConfiguration(reportsFile);
         getLogger().info("BreezyStaff enabled with independent role and audit storage.");
     }
 
@@ -51,6 +55,7 @@ public final class BreezyStaffPlugin extends JavaPlugin {
         save(users, usersFile);
         save(audit, auditFile);
         save(punishments, punishmentsFile);
+        save(reports, reportsFile);
         for (UUID uuid : vanished) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
@@ -157,6 +162,8 @@ public final class BreezyStaffPlugin extends JavaPlugin {
             case "freeze" -> freezeCommand(sender, args);
             case "invsee" -> inventoryCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
+            case "report" -> reportCommand(sender, args);
+            case "reports" -> reportsCommand(sender);
             default -> false;
         };
     }
@@ -355,6 +362,53 @@ public final class BreezyStaffPlugin extends JavaPlugin {
         actor.teleport(target.getLocation());
         log(actor.getName(), "STAFF_TELEPORT", target.getName(), "Teleported to player");
         sender.sendMessage("Teleported to " + target.getName() + ".");
+        return true;
+    }
+
+
+    private boolean reportCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player reporter)) {
+            sender.sendMessage("This command can only be used in-game."); return true;
+        }
+        if (args.length < 2) { sender.sendMessage("Usage: /report <player> <reason>"); return true; }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        if (reason.length() > 300) { sender.sendMessage("Keep reports under 300 characters."); return true; }
+        int id = reports.getInt("next-id", 1);
+        String root = "entries." + id;
+        reports.set(root + ".reporter-uuid", reporter.getUniqueId().toString());
+        reports.set(root + ".reporter-name", reporter.getName());
+        reports.set(root + ".target-name", args[0]);
+        reports.set(root + ".reason", reason);
+        reports.set(root + ".status", "OPEN");
+        reports.set(root + ".created", Instant.now().toString());
+        reports.set("next-id", id + 1);
+        save(reports, reportsFile);
+        for (Player staff : Bukkit.getOnlinePlayers()) {
+            if (hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+                staff.sendMessage("§c[Report #" + id + "] §f" + reporter.getName() + " reported " + args[0] + ": " + reason);
+            }
+        }
+        sender.sendMessage("§aReport #" + id + " submitted to staff.");
+        return true;
+    }
+
+    private boolean reportsCommand(CommandSender sender) {
+        if (!(sender instanceof Player staff) || !hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+            sender.sendMessage("You do not have permission to view reports."); return true;
+        }
+        sender.sendMessage("§6§lOpen Breezy SMP Reports");
+        var entries = reports.getConfigurationSection("entries");
+        if (entries == null) { sender.sendMessage("§7No reports have been submitted."); return true; }
+        int shown = 0;
+        for (String id : entries.getKeys(false)) {
+            String root = "entries." + id;
+            if (!"OPEN".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) continue;
+            sender.sendMessage("§e#" + id + " §f" + reports.getString(root + ".reporter-name", "Unknown")
+                    + " → " + reports.getString(root + ".target-name", "Unknown") + " §7— "
+                    + reports.getString(root + ".reason", ""));
+            shown++;
+        }
+        if (shown == 0) sender.sendMessage("§7No open reports.");
         return true;
     }
 
