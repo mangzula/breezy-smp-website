@@ -11,3 +11,18 @@ button:disabled{cursor:not-allowed!important;opacity:.48!important;filter:graysc
 }
 
 /* Netlify redeploy trigger: PayPal checkout fixes. */
+
+
+/* Public Money leaderboard */
+.leaderboard-card{margin-top:22px;padding:24px;background:#101722;border:1px solid #29364a;border-radius:15px}
+.leaderboard-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.leaderboard-heading h2{margin:7px 0 0;font:800 25px Oxanium,sans-serif}
+.leaderboard-heading h2 span{color:#ff5969}
+.leaderboard-heading small{color:#8f9db1;font-size:11px}
+.leaderboard-list{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.leaderboard-row{display:grid;grid-template-columns:42px minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px;background:#0b1018;border:1px solid #222e40;border-radius:9px}
+.leaderboard-rank{color:#ff6877;font:800 12px Oxanium,sans-serif}
+.leaderboard-name{color:#eef2f8;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.leaderboard-balance{color:#9de3b3;font-size:13px;font-variant-numeric:tabular-nums}
+.leaderboard-empty{grid-column:1/-1;color:#8f9db1;font-size:13px;padding:12px}
+@media(max-width:640px){.leaderboard-list{grid-template-columns:1fr}.leaderboard-heading{align-items:flex-start;flex-direction:column}}
