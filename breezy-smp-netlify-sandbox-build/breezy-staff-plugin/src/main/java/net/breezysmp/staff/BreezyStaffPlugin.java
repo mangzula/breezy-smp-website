@@ -47,6 +47,7 @@ public final class BreezyStaffPlugin extends JavaPlugin {
         punishments = YamlConfiguration.loadConfiguration(punishmentsFile);
         reportsFile = new File(getDataFolder(), "reports.yml");
         reports = YamlConfiguration.loadConfiguration(reportsFile);
+        Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyStaff enabled with independent role and audit storage.");
     }
 
@@ -81,8 +82,11 @@ public final class BreezyStaffPlugin extends JavaPlugin {
     @EventHandler
     public void onChat(AsyncPlayerChatEvent event) {
         String root = "mutes." + event.getPlayer().getUniqueId();
-        if (!punishments.contains(root)) return;
-        long expires = punishments.getLong(root + ".expires", 0L);
+        long expires;
+        synchronized (punishments) {
+            if (!punishments.contains(root)) return;
+            expires = punishments.getLong(root + ".expires", 0L);
+        }
         if (expires > 0 && expires <= System.currentTimeMillis()) {
             synchronized (punishments) { punishments.set(root, null); save(punishments, punishmentsFile); }
             return;
