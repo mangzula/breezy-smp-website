@@ -13,6 +13,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -792,6 +794,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         lastChatMessage.put(uuid, now);
+    }
+
+
+    @EventHandler
+    public void onSpawnEntityExplosion(EntityExplodeEvent event) {
+        if (isSpawnSafe(event.getLocation())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onSpawnBlockExplosion(BlockExplodeEvent event) {
+        if (isSpawnSafe(event.getBlock().getLocation())) event.setCancelled(true);
     }
 
     @EventHandler
