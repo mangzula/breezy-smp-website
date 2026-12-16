@@ -883,11 +883,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean spawnCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
+        World spawnWorld = Bukkit.getWorld(getConfig().getString("spawn-world", "world"));
+        if (spawnWorld == null && !Bukkit.getWorlds().isEmpty()) spawnWorld = Bukkit.getWorlds().get(0);
+        if (spawnWorld == null) { player.sendMessage("The server spawn world is unavailable."); return true; }
+        Location destination = spawnWorld.getSpawnLocation();
         player.sendMessage("Teleporting to spawn in 3 seconds. Don't enter combat.");
         Bukkit.getScheduler().runTaskLater(this, () -> {
             if (!player.isOnline()) return;
             if (inCombat(player)) { player.sendMessage("Teleport cancelled: you are combat-tagged."); return; }
-            player.teleport(player.getWorld().getSpawnLocation());
+            player.teleport(destination);
             player.sendMessage("Teleported to spawn.");
         }, 60L);
         return true;
