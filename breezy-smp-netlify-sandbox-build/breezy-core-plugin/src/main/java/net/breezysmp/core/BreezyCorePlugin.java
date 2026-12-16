@@ -180,7 +180,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private void recordTransaction(String type, UUID from, UUID to, BigDecimal amount, String details) {
         if (transactions == null) return;
-        int index = transactions.getMapList("entries").size();
+        ConfigurationSection existing = transactions.getConfigurationSection("entries");
+        int index = existing == null ? 0 : existing.getKeys(false).size();
         String root = "entries." + index;
         transactions.set(root + ".time", Instant.now().toString());
         transactions.set(root + ".type", type);
@@ -242,16 +243,21 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("This command can only be used in-game.");
             return true;
         }
-        List<?> entries = transactions == null ? List.of() : transactions.getMapList("entries");
+        ConfigurationSection entries = transactions == null ? null : transactions.getConfigurationSection("entries");
         sender.sendMessage("§6§lYour recent transactions");
         int shown = 0;
-        for (int i = entries.size() - 1; i >= 0 && shown < 10; i--) {
-            var entry = (Map<?, ?>) entries.get(i);
-            String from = String.valueOf(entry.get("from"));
-            String to = String.valueOf(entry.get("to"));
-            if (!player.getUniqueId().toString().equals(from) && !player.getUniqueId().toString().equals(to)) continue;
-            sender.sendMessage("§7" + entry.get("type") + " §f" + format(money(String.valueOf(entry.get("amount")))) + " §8(" + entry.get("time") + ")");
-            shown++;
+        if (entries != null) {
+            List<String> keys = new ArrayList<>(entries.getKeys(false));
+            keys.sort((left, right) -> Integer.compare(Integer.parseInt(right), Integer.parseInt(left)));
+            for (String key : keys) {
+                if (shown >= 10) break;
+                String root = "entries." + key;
+                String from = transactions.getString(root + ".from", "");
+                String to = transactions.getString(root + ".to", "");
+                if (!player.getUniqueId().toString().equals(from) && !player.getUniqueId().toString().equals(to)) continue;
+                sender.sendMessage("§7" + transactions.getString(root + ".type", "UNKNOWN") + " §f" + format(money(transactions.getString(root + ".amount", "0"))) + " §8(" + transactions.getString(root + ".time", "unknown") + ")");
+                shown++;
+            }
         }
         if (shown == 0) sender.sendMessage("§7No transactions recorded yet.");
         return true;
