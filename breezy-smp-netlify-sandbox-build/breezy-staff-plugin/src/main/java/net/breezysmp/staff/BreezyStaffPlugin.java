@@ -72,6 +72,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player joining = event.getPlayer();
+        updateTabName(joining);
         for (UUID uuid : vanished) {
             Player hidden = Bukkit.getPlayer(uuid);
             if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) {
@@ -189,6 +190,20 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         };
     }
 
+
+    private void updateTabName(Player player) {
+        String role = role(player.getUniqueId());
+        String prefix = switch (role) {
+            case "OWNER" -> "§4[OWNER] ";
+            case "CO_OWNER" -> "§c[CO-OWNER] ";
+            case "ADMIN" -> "§c[ADMIN] ";
+            case "MODERATOR" -> "§2[MOD] ";
+            case "HELPER" -> "§a[HELPER] ";
+            default -> "§7[MEMBER] ";
+        };
+        player.setPlayerListName(prefix + "§f" + player.getName());
+    }
+
     private boolean roleCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player actor)) {
             sender.sendMessage("This command can only be used in-game.");
@@ -210,6 +225,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
         users.set("roles." + target.getUniqueId(), requested);
         save(users, usersFile);
+        Player onlineTarget = Bukkit.getPlayer(target.getUniqueId());
+        if (onlineTarget != null) updateTabName(onlineTarget);
         log(actor.getName(), "ROLE_CHANGE", target.getName() == null ? args[0] : target.getName(), requested);
         sender.sendMessage("Assigned " + requested + " to " + (target.getName() == null ? args[0] : target.getName()) + ".");
         return true;
