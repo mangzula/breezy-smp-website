@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
@@ -63,6 +64,18 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
                 for (Player viewer : Bukkit.getOnlinePlayers()) viewer.showPlayer(this, player);
+            }
+        }
+    }
+
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player joining = event.getPlayer();
+        for (UUID uuid : vanished) {
+            Player hidden = Bukkit.getPlayer(uuid);
+            if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) {
+                joining.hidePlayer(this, hidden);
             }
         }
     }
