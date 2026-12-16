@@ -14,6 +14,15 @@ commands:
     description: Pay an online player.
     usage: /pay <player> <amount>
     permission: breezycore.pay
+  sell:
+    description: Sell all eligible inventory items.
+    usage: /sell all
+    permission: breezycore.sell
+  transactions:
+    description: View your recent transactions.
+    usage: /transactions
+    aliases: [history]
+    permission: breezycore.transactions
   baltop:
     description: View the richest players.
     usage: /baltop
@@ -24,4 +33,9 @@ permissions:
   breezycore.pay:
     default: true
   breezycore.baltop:
+    default: true
+
+  breezycore.sell:
+    default: true
+  breezycore.transactions:
     default: true
