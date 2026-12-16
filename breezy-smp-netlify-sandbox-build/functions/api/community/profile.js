@@ -39,11 +39,12 @@ export async function onRequest({ request, env }) {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   const me = await getPlayer(request, env);
   if (!me) return json({ error: "Sign in first." }, 401);
+  const now = Math.floor(Date.now() / 1000);
+  await db.prepare("INSERT INTO breezy_players(uuid,username,updated_at) VALUES(?,?,?) ON CONFLICT(uuid) DO UPDATE SET username=excluded.username,updated_at=excluded.updated_at").bind(me.uuid, me.username, now).run();
   let body;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const bio = String(body.bio || "").trim();
   if (bio.length > 160) return json({ error: "Bio must be 160 characters or fewer." }, 400);
-  const now = Math.floor(Date.now() / 1000);
   await db.prepare("INSERT INTO breezy_player_profiles(uuid,bio,updated_at) VALUES(?,?,?) ON CONFLICT(uuid) DO UPDATE SET bio=excluded.bio,updated_at=excluded.updated_at").bind(me.uuid, bio, now).run();
   return json({ ok: true, bio });
 }
