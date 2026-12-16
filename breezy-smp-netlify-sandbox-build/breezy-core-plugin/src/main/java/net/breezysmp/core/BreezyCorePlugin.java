@@ -42,6 +42,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
 import java.util.stream.Collectors;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
@@ -68,6 +79,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
     private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
+    private final HttpClient storeHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private YamlConfiguration homes;
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
@@ -95,6 +107,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
+                Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
@@ -179,12 +193,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private void saveMangcoins() {
-        if (mangcoinsConfig == null || mangcoinsFile == null) return;
+    private boolean saveMangcoins() {
+        if (mangcoinsConfig == null || mangcoinsFile == null) return false;
         mangcoinsConfig.set("balances", null);
         for (Map.Entry<UUID, Integer> entry : mangcoins.entrySet()) mangcoinsConfig.set("balances." + entry.getKey(), entry.getValue());
-        try { mangcoinsConfig.save(mangcoinsFile); }
-        catch (IOException exception) { getLogger().severe("Could not save Mangcoin balances: " + exception.getMessage()); }
+        try { mangcoinsConfig.save(mangcoinsFile); return true; }
+        catch (IOException exception) { getLogger().severe("Could not save Mangcoin balances: " + exception.getMessage()); return false; }
     }
 
     private BigDecimal money(String input) {
@@ -646,6 +660,111 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveSocial();
         player.sendMessage("Private messages are now " + (enabled ? "enabled." : "disabled."));
         return true;
+    }
+
+
+    private void pollStoreOrders() {
+        String base = getConfig().getString("website.api-base-url", "").replaceAll("/+$", "");
+        String token = getConfig().getString("website.store-token", "").trim();
+        if (base.isBlank() || token.isBlank()) return;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/store-orders"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Accept", "application/json")
+                    .GET().build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                getLogger().warning("Store delivery queue returned HTTP " + response.statusCode() + ".");
+                return;
+            }
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            JsonArray pending = root.has("orders") && root.get("orders").isJsonArray()
+                    ? root.getAsJsonArray("orders") : new JsonArray();
+            for (JsonElement element : pending) {
+                if (!element.isJsonObject()) continue;
+                JsonObject order = element.getAsJsonObject();
+                CompletableFuture<Boolean> processed = new CompletableFuture<>();
+                Bukkit.getScheduler().runTask(this, () -> {
+                    try { processed.complete(processStoreOrder(order)); }
+                    catch (Exception exception) { processed.complete(false); }
+                });
+                boolean delivered;
+                try { delivered = processed.get(20, TimeUnit.SECONDS); }
+                catch (Exception exception) { getLogger().warning("Timed out processing a store order."); continue; }
+                acknowledgeStoreOrder(token, base, order, delivered ? "DELIVERED" : "NEEDS_MANUAL_REVIEW");
+            }
+        } catch (Exception exception) {
+            getLogger().warning("Could not poll the Breezy SMP store queue: " + exception.getClass().getSimpleName());
+        }
+    }
+
+    private boolean processStoreOrder(JsonObject order) {
+        if (!order.has("orderId") || !order.has("minecraftUuid") || !order.has("items") || !order.get("items").isJsonArray()) return false;
+        String orderId = order.get("orderId").getAsString();
+        String uuidText = order.get("minecraftUuid").getAsString().replace("-", "");
+        UUID uuid;
+        try { uuid = UUID.fromString(uuidText.replaceFirst(
+                "^(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})$",
+                "$1-$2-$3-$4-$5")); }
+        catch (IllegalArgumentException exception) { return false; }
+        String deliveredPath = "store-delivered." + orderId;
+        if (mangcoinsConfig.getBoolean(deliveredPath, false)) return true;
+
+        int totalCoins = 0;
+        for (JsonElement element : order.getAsJsonArray("items")) {
+            if (!element.isJsonObject()) return false;
+            JsonObject item = element.getAsJsonObject();
+            String id = item.has("id") ? item.get("id").getAsString() : "";
+            int quantity = item.has("quantity") ? item.get("quantity").getAsInt() : 0;
+            if (quantity < 1 || quantity > 10) return false;
+            int perPack = switch (id) {
+                case "mc-starter" -> 500;
+                case "mc-silver" -> 1200;
+                case "mc-gold" -> 2800;
+                case "mc-diamond" -> 6000;
+                case "mc-mega" -> 13000;
+                default -> 0;
+            };
+            if (perPack == 0) return false;
+            totalCoins = Math.addExact(totalCoins, Math.multiplyExact(perPack, quantity));
+        }
+        if (totalCoins <= 0) return false;
+
+        int previous = mangcoins.getOrDefault(uuid, 0);
+        int updated;
+        try { updated = Math.addExact(previous, totalCoins); }
+        catch (ArithmeticException exception) { return false; }
+        mangcoins.put(uuid, updated);
+        mangcoinsConfig.set("balances." + uuid, updated);
+        mangcoinsConfig.set(deliveredPath, true);
+        if (!saveMangcoins()) {
+            mangcoins.put(uuid, previous);
+            mangcoinsConfig.set("balances." + uuid, previous);
+            mangcoinsConfig.set(deliveredPath, null);
+            return false;
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) online.sendMessage("§6Store purchase delivered: +" + totalCoins + " Mangcoins.");
+        getLogger().info("Delivered verified store order " + orderId + " to linked player " + uuid + ".");
+        return true;
+    }
+
+    private void acknowledgeStoreOrder(String token, String base, JsonObject order, String status) {
+        try {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("orderId", order.get("orderId").getAsString());
+            payload.addProperty("deliveryStatus", status);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/store-orders"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) getLogger().warning("Store order acknowledgement returned HTTP " + response.statusCode() + ".");
+        } catch (Exception exception) {
+            getLogger().warning("Could not acknowledge a store order; the local delivery ledger prevents duplicate Mangcoins.");
+        }
     }
 
     private boolean mangcoinsCommand(CommandSender sender) {
