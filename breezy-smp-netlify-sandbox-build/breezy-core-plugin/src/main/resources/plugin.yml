@@ -23,6 +23,10 @@ commands:
     usage: /transactions
     aliases: [history]
     permission: breezycore.transactions
+  mangcoins:
+    description: View your Mangcoin balance.
+    usage: /mangcoins
+    permission: breezycore.mangcoins
   ah:
     description: Browse and manage auction house listings.
     usage: /ah [browse|list|buy|confirm|cancel]
@@ -45,4 +49,6 @@ permissions:
   breezycore.transactions:
     default: true
   breezycore.ah:
+    default: true
+  breezycore.mangcoins:
     default: true
