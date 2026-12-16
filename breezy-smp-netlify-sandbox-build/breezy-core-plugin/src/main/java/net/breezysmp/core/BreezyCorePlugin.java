@@ -1121,7 +1121,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private void queuePlayerDataSync() {
         String token = getConfig().getString("website.store-token", "").trim();
-        if (token.isBlank()) return;
+        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
+        if (token.isBlank() || base.isBlank()) return;
         Map<UUID, String> names = new LinkedHashMap<>();
         for (Player player : Bukkit.getOnlinePlayers()) names.put(player.getUniqueId(), player.getName());
         Set<UUID> known = new HashSet<>(balances.keySet());
@@ -1145,13 +1146,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             JsonObject payload = new JsonObject();
             payload.add("players", batch);
-            CompletableFuture.runAsync(() -> sendPlayerDataBatch(token, payload));
+            CompletableFuture.runAsync(() -> sendPlayerDataBatch(token, base, payload));
         }
     }
 
-    private void sendPlayerDataBatch(String token, JsonObject payload) {
-        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
-        if (base.isBlank()) return;
+    private void sendPlayerDataBatch(String token, String base, JsonObject payload) {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/player-data"))
                     .timeout(Duration.ofSeconds(15))
