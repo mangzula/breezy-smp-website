@@ -7,6 +7,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.Material;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -20,6 +22,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Collectors;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
@@ -27,12 +32,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File balancesFile;
     private YamlConfiguration balancesConfig;
     private BigDecimal startingBalance;
+    private File transactionsFile;
+    private YamlConfiguration transactions;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
+        transactionsFile = new File(getDataFolder(), "transactions.yml");
+        transactions = YamlConfiguration.loadConfiguration(transactionsFile);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
@@ -40,6 +49,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @Override
     public void onDisable() {
         saveBalances();
+        saveTransactions();
     }
 
     @EventHandler
@@ -103,7 +113,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return switch (command.getName().toLowerCase()) {
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
-            case "baltop" -> baltopCommand(sender);
+            case "baltop" -> baltopCommand(sender);\n            case "sell" -> sellCommand(sender, args);\n            case "transactions" -> transactionsCommand(sender);
             default -> false;
         };
     }
@@ -164,6 +174,86 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveBalances();
         payer.sendMessage("You paid " + recipient.getName() + " " + format(amount) + ".");
         recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
+        return true;
+    }
+
+
+    private void recordTransaction(String type, UUID from, UUID to, BigDecimal amount, String details) {
+        if (transactions == null) return;
+        int index = transactions.getMapList("entries").size();
+        String root = "entries." + index;
+        transactions.set(root + ".time", Instant.now().toString());
+        transactions.set(root + ".type", type);
+        transactions.set(root + ".from", from.toString());
+        transactions.set(root + ".to", to == null ? null : to.toString());
+        transactions.set(root + ".amount", amount.toPlainString());
+        transactions.set(root + ".details", details);
+        saveTransactions();
+    }
+
+    private void saveTransactions() {
+        if (transactions == null || transactionsFile == null) return;
+        try {
+            transactions.save(transactionsFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not save transaction history: " + exception.getMessage());
+        }
+    }
+
+    private boolean sellCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        if (args.length != 1 || !args[0].equalsIgnoreCase("all")) {
+            sender.sendMessage("Usage: /sell all");
+            return true;
+        }
+        ConfigurationSection prices = getConfig().getConfigurationSection("sell-prices");
+        if (prices == null || prices.getKeys(false).isEmpty()) {
+            sender.sendMessage("The server has not configured any sell prices yet.");
+            return true;
+        }
+        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
+        List<ItemStack> emptied = new ArrayList<>();
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            if (stack == null || stack.getType().isAir()) continue;
+            String key = stack.getType().name();
+            if (!prices.contains(key)) continue;
+            BigDecimal unitPrice = money(String.valueOf(prices.get(key)));
+            if (unitPrice.signum() <= 0) continue;
+            total = total.add(unitPrice.multiply(BigDecimal.valueOf(stack.getAmount())));
+            emptied.add(stack);
+        }
+        if (emptied.isEmpty() || total.signum() <= 0) {
+            player.sendMessage("You do not have any eligible items to sell.");
+            return true;
+        }
+        for (ItemStack stack : emptied) player.getInventory().removeItem(stack);
+        balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(total));
+        saveBalances();
+        recordTransaction("SELL", player.getUniqueId(), null, total, "Bulk inventory sale");
+        player.sendMessage("Sold eligible items for " + format(total) + ".");
+        return true;
+    }
+
+    private boolean transactionsCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        List<?> entries = transactions == null ? List.of() : transactions.getMapList("entries");
+        sender.sendMessage("§6§lYour recent transactions");
+        int shown = 0;
+        for (int i = entries.size() - 1; i >= 0 && shown < 10; i--) {
+            var entry = (Map<?, ?>) entries.get(i);
+            String from = String.valueOf(entry.get("from"));
+            String to = String.valueOf(entry.get("to"));
+            if (!player.getUniqueId().toString().equals(from) && !player.getUniqueId().toString().equals(to)) continue;
+            sender.sendMessage("§7" + entry.get("type") + " §f" + format(money(String.valueOf(entry.get("amount")))) + " §8(" + entry.get("time") + ")");
+            shown++;
+        }
+        if (shown == 0) sender.sendMessage("§7No transactions recorded yet.");
         return true;
     }
 
