@@ -27,3 +27,6 @@ abilities:
   wind-surge-range: 8.0
   wind-surge-strength: 2.0
   wind-surge-lift: 0.7
+  wind-warden-range: 8.0
+  wind-warden-strength: 2.5
+  wind-warden-lift: 0.8
