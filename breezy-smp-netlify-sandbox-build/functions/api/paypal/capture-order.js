@@ -79,7 +79,7 @@ export async function onRequestPost({ request, env }) {
       ok: true,
       status: "COMPLETED",
       orderReference: record.reference,
-      message: "Sandbox payment verified and recorded. Minecraft delivery is not connected yet."
+      message: "Sandbox payment verified and queued for Minecraft delivery."
     });
   } catch (error) {
     console.error("Capture order error", error);
