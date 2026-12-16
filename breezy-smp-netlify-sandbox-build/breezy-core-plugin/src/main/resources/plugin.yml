@@ -23,6 +23,34 @@ commands:
     usage: /transactions
     aliases: [history]
     permission: breezycore.transactions
+  sethome:
+    description: Save a home.
+    usage: /sethome [name]
+    permission: breezycore.homes
+  home:
+    description: Teleport to a saved home.
+    usage: /home [name]
+    permission: breezycore.homes
+  delhome:
+    description: Delete a saved home.
+    usage: /delhome <name>
+    permission: breezycore.homes
+  spawn:
+    description: Teleport to spawn.
+    usage: /spawn
+    permission: breezycore.spawn
+  tpa:
+    description: Request to teleport to a player.
+    usage: /tpa <player>
+    permission: breezycore.tpa
+  tpaccept:
+    description: Accept a teleport request.
+    usage: /tpaccept
+    permission: breezycore.tpa
+  tpdeny:
+    description: Deny a teleport request.
+    usage: /tpdeny
+    permission: breezycore.tpa
   orders:
     description: Create and fulfill player buy orders.
     usage: /orders [browse|create|fulfill|cancel]
@@ -57,4 +85,10 @@ permissions:
   breezycore.mangcoins:
     default: true
   breezycore.orders:
+    default: true
+  breezycore.homes:
+    default: true
+  breezycore.spawn:
+    default: true
+  breezycore.tpa:
     default: true
