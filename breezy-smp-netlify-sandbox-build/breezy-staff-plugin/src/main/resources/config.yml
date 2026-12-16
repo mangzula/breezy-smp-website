@@ -38,3 +38,5 @@ roles:
 storage:
   users-file: users.yml
   audit-file: audit.yml
+
+# Owners and co-owners can inspect server plugin/version commands.
