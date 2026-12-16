@@ -15,3 +15,24 @@ commands:
   vanish:
     description: Toggle staff vanish.
     usage: /vanish
+  ban:
+    description: Temporarily or permanently ban a player.
+    usage: /ban <player> <duration|perm> <reason>
+  unban:
+    description: Remove a player ban.
+    usage: /unban <player>
+  kick:
+    description: Kick a player.
+    usage: /kick <player> <reason>
+  warn:
+    description: Issue a permanent warning.
+    usage: /warn <player> <reason>
+  mute:
+    description: Temporarily mute a player.
+    usage: /mute <player> <duration> <reason>
+  unmute:
+    description: Remove a player mute.
+    usage: /unmute <player>
+  freeze:
+    description: Freeze or unfreeze a player.
+    usage: /freeze <player>
