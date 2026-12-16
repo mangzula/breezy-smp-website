@@ -424,6 +424,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 Block target = center.getRelative(dx, 0, dz);
+                boolean processed = false;
                 if (isFarmCrop(target.getType()) && target.getBlockData() instanceof Ageable ageable
                         && ageable.getAge() >= ageable.getMaximumAge()) {
                     Collection<ItemStack> drops = target.getDrops(tool, player);
@@ -440,11 +441,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                         target.setType(Material.AIR);
                     }
                     changed++;
+                    processed = true;
                 } else if (isTillable(target.getType()) && target.getRelative(0, 1, 0).getType().isAir()) {
                     target.setType(Material.FARMLAND);
                     changed++;
+                    processed = true;
                 }
-                if (changed > 0) {
+                if (processed) {
                     if (!damageExtraToolUse(player, tool)) return;
                     tool = player.getInventory().getItemInMainHand();
                     if (tool == null || tool.getType().isAir()) return;
