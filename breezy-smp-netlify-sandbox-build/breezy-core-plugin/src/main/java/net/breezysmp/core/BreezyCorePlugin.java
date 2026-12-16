@@ -413,13 +413,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack tool = player.getInventory().getItemInMainHand();
         if (tool.getType() != Material.NETHERITE_HOE || !tool.hasItemMeta()
                 || !"mango_hoe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        Block center = event.getClickedBlock();
+        if (center.getType() == Material.FARMLAND && isFarmCrop(center.getRelative(0, 1, 0).getType())) {
+            center = center.getRelative(0, 1, 0);
+        }
+        if (!isFarmCrop(center.getType()) && !isTillable(center.getType())) return;
         event.setCancelled(true);
         if (isToolExpired(tool)) {
             player.getInventory().setItemInMainHand(null);
             player.sendMessage("§cYour Mango Hoe has expired.");
             return;
         }
-        Block center = event.getClickedBlock();
         int changed = 0;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
