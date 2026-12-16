@@ -664,7 +664,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
     private void pollStoreOrders() {
-        String base = getConfig().getString("website.api-base-url", "").replaceAll("/+$", "");
+        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
         String token = getConfig().getString("website.store-token", "").trim();
         if (base.isBlank() || token.isBlank()) return;
         try {
