@@ -25,6 +25,7 @@ import java.util.UUID;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.stream.Collectors;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
@@ -34,6 +35,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private BigDecimal startingBalance;
     private File transactionsFile;
     private YamlConfiguration transactions;
+    private File auctionFile;
+    private YamlConfiguration auctions;
+    private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -42,6 +46,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         loadBalances();
         transactionsFile = new File(getDataFolder(), "transactions.yml");
         transactions = YamlConfiguration.loadConfiguration(transactionsFile);
+        auctionFile = new File(getDataFolder(), "auctions.yml");
+        auctions = YamlConfiguration.loadConfiguration(auctionFile);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
@@ -50,6 +56,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         saveBalances();
         saveTransactions();
+        saveAuctions();
     }
 
     @EventHandler
@@ -59,6 +66,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             balances.put(uuid, startingBalance);
             saveBalances();
         }
+        claimPendingReturns(event.getPlayer());
+        expireAuctions();
     }
 
     private BigDecimal money(String input) {
@@ -115,6 +124,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
             case "baltop" -> baltopCommand(sender);\n            case "sell" -> sellCommand(sender, args);\n            case "transactions" -> transactionsCommand(sender);
+            case "ah" -> auctionCommand(sender, args);
             default -> false;
         };
     }
@@ -263,6 +273,201 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         if (shown == 0) sender.sendMessage("§7No transactions recorded yet.");
         return true;
+    }
+
+
+    private void saveAuctions() {
+        if (auctions == null || auctionFile == null) return;
+        try {
+            auctions.save(auctionFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not save auction listings: " + exception.getMessage());
+        }
+    }
+
+    private ConfigurationSection auctionListings() {
+        ConfigurationSection section = auctions.getConfigurationSection("listings");
+        if (section == null) section = auctions.createSection("listings");
+        return section;
+    }
+
+    private boolean auctionCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
+            String search = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).toLowerCase() : "";
+            sender.sendMessage("§6§lBreezy Auction House");
+            ConfigurationSection listings = auctionListings();
+            int shown = 0;
+            for (String id : listings.getKeys(false)) {
+                String root = "listings." + id;
+                ItemStack item = auctions.getItemStack(root + ".item");
+                if (item == null) continue;
+                String itemName = item.getType().name().toLowerCase();
+                if (!search.isEmpty() && !itemName.contains(search)) continue;
+                sender.sendMessage("§e#" + id + " §f" + item.getAmount() + "x " + item.getType().name() + " §7— §a" + format(money(auctions.getString(root + ".price", "0"))) + " §8by " + auctions.getString(root + ".seller-name", "Unknown"));
+                shown++;
+            }
+            if (shown == 0) sender.sendMessage("§7No matching active listings.");
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "list" -> {
+                if (args.length != 2) {
+                    player.sendMessage("Usage: /ah list <price>");
+                    return true;
+                }
+                ItemStack hand = player.getInventory().getItemInMainHand();
+                if (hand.getType().isAir()) {
+                    player.sendMessage("Hold the item you want to list.");
+                    return true;
+                }
+                BigDecimal price;
+                try {
+                    price = new BigDecimal(args[1]).setScale(2, RoundingMode.UNNECESSARY);
+                } catch (NumberFormatException | ArithmeticException exception) {
+                    player.sendMessage("Enter a valid price with up to two decimal places.");
+                    return true;
+                }
+                if (price.signum() <= 0) {
+                    player.sendMessage("The listing price must be greater than zero.");
+                    return true;
+                }
+                String id = String.valueOf(auctions.getInt("next-id", 1));
+                String root = "listings." + id;
+                auctions.set(root + ".seller", player.getUniqueId().toString());
+                auctions.set(root + ".seller-name", player.getName());
+                auctions.set(root + ".price", price.toPlainString());
+                auctions.set(root + ".created", Instant.now().toEpochMilli());
+                auctions.set(root + ".expires", Instant.now().plusSeconds(86400).toEpochMilli());
+                auctions.set(root + ".item", hand.clone());
+                auctions.set("next-id", Integer.parseInt(id) + 1);
+                saveAuctions();
+                player.getInventory().setItemInMainHand(null);
+                player.sendMessage("Listed " + hand.getAmount() + "x " + hand.getType().name() + " as auction #" + id + " for " + format(price) + ".");
+                return true;
+            }
+            case "buy" -> {
+                if (args.length != 2) {
+                    player.sendMessage("Usage: /ah buy <listing-id>");
+                    return true;
+                }
+                String id = args[1];
+                String root = "listings." + id;
+                if (!auctionListings().contains(id) || auctions.getItemStack(root + ".item") == null) {
+                    player.sendMessage("That listing is no longer available.");
+                    return true;
+                }
+                pendingAuctionConfirmations.put(player.getUniqueId(), id);
+                player.sendMessage("§eConfirm purchase of " + auctions.getItemStack(root + ".item").getType().name() + " for " + format(money(auctions.getString(root + ".price", "0"))) + " with §a/ah confirm " + id + "§e.");
+                return true;
+            }
+            case "confirm" -> {
+                if (args.length != 2 || !args[1].equals(pendingAuctionConfirmations.get(player.getUniqueId()))) {
+                    player.sendMessage("No matching purchase confirmation. Use /ah buy <listing-id> first.");
+                    return true;
+                }
+                pendingAuctionConfirmations.remove(player.getUniqueId());
+                String id = args[1];
+                String root = "listings." + id;
+                ItemStack item = auctions.getItemStack(root + ".item");
+                if (item == null || !auctionListings().contains(id)) {
+                    player.sendMessage("That listing is no longer available.");
+                    return true;
+                }
+                UUID seller;
+                try {
+                    seller = UUID.fromString(auctions.getString(root + ".seller", ""));
+                } catch (IllegalArgumentException exception) {
+                    player.sendMessage("This listing has invalid seller data. Contact staff.");
+                    return true;
+                }
+                if (seller.equals(player.getUniqueId())) {
+                    player.sendMessage("You cannot buy your own listing.");
+                    return true;
+                }
+                BigDecimal price = money(auctions.getString(root + ".price", "0"));
+                if (balance(player.getUniqueId()).compareTo(price) < 0) {
+                    player.sendMessage("You do not have enough Money.");
+                    return true;
+                }
+                if (!player.getInventory().addItem(item).isEmpty()) {
+                    player.sendMessage("Make room in your inventory before buying.");
+                    return true;
+                }
+                balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
+                balances.put(seller, balance(seller).add(price));
+                auctions.set(root, null);
+                saveBalances();
+                saveAuctions();
+                recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id);
+                player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + format(price) + ".");
+                Player sellerOnline = Bukkit.getPlayer(seller);
+                if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + format(price) + ".");
+                return true;
+            }
+            case "cancel" -> {
+                if (args.length != 2) {
+                    player.sendMessage("Usage: /ah cancel <listing-id>");
+                    return true;
+                }
+                String id = args[1];
+                String root = "listings." + id;
+                if (!auctionListings().contains(id) || !player.getUniqueId().toString().equals(auctions.getString(root + ".seller"))) {
+                    player.sendMessage("You do not own that active listing.");
+                    return true;
+                }
+                ItemStack item = auctions.getItemStack(root + ".item");
+                if (item != null && !player.getInventory().addItem(item).isEmpty()) {
+                    player.sendMessage("Make room in your inventory before cancelling.");
+                    return true;
+                }
+                auctions.set(root, null);
+                saveAuctions();
+                player.sendMessage("Auction #" + id + " cancelled; your item was returned.");
+                return true;
+            }
+            default -> {
+                player.sendMessage("Usage: /ah [browse [item]|list <price>|buy <id>|confirm <id>|cancel <id>]");
+                return true;
+            }
+        }
+    }
+
+    private void expireAuctions() {
+        if (auctions == null) return;
+        ConfigurationSection listings = auctionListings();
+        long now = Instant.now().toEpochMilli();
+        for (String id : new ArrayList<>(listings.getKeys(false))) {
+            String root = "listings." + id;
+            if (auctions.getLong(root + ".expires", Long.MAX_VALUE) > now) continue;
+            String seller = auctions.getString(root + ".seller", "");
+            ItemStack item = auctions.getItemStack(root + ".item");
+            if (item != null && !seller.isBlank()) {
+                List<ItemStack> pending = new ArrayList<>(auctions.getList("pending-returns." + seller, List.of()).stream()
+                        .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+                pending.add(item);
+                auctions.set("pending-returns." + seller, pending);
+            }
+            auctions.set(root, null);
+        }
+        saveAuctions();
+    }
+
+    private void claimPendingReturns(Player player) {
+        List<?> pending = auctions.getList("pending-returns." + player.getUniqueId(), List.of());
+        if (pending.isEmpty()) return;
+        List<ItemStack> stillPending = new ArrayList<>();
+        for (Object value : pending) {
+            if (!(value instanceof ItemStack item) || !player.getInventory().addItem(item).isEmpty()) {
+                if (value instanceof ItemStack item) stillPending.add(item);
+            }
+        }
+        auctions.set("pending-returns." + player.getUniqueId(), stillPending.isEmpty() ? null : stillPending);
+        saveAuctions();
+        player.sendMessage("§aYour expired auction items have been returned where inventory space allowed.");
     }
 
     private boolean baltopCommand(CommandSender sender) {
