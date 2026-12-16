@@ -11,13 +11,14 @@ export async function onRequestGet({ env }) {
       const options = { prefix: "player-data/", limit: 1000 };
       if (cursor) options.cursor = cursor;
       const page = await kv.list(options);
-      for (const key of page.keys || []) {
+      const pageRecords = await Promise.all((page.keys || []).map(async key => {
         const player = await kv.get(key.name, "json");
         const money = Number(player?.money);
         if (!/^[A-Za-z0-9_]{3,16}$/.test(String(player?.username || ""))
-            || !Number.isFinite(money) || money <= 0) continue;
-        records.push({ username: player.username, money: money.toFixed(2) });
-      }
+            || !Number.isFinite(money) || money <= 0) return null;
+        return { username: player.username, money: money.toFixed(2) };
+      }));
+      records.push(...pageRecords.filter(Boolean));
       cursor = page.list_complete ? undefined : page.cursor;
       pages++;
     } while (cursor && pages < 5);
