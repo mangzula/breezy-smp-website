@@ -7,6 +7,9 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -19,7 +22,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-public final class BreezyCorePlugin extends JavaPlugin {
+public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
     private File balancesFile;
     private YamlConfiguration balancesConfig;
@@ -30,12 +33,22 @@ public final class BreezyCorePlugin extends JavaPlugin {
         saveDefaultConfig();
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
+        Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
 
     @Override
     public void onDisable() {
         saveBalances();
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (!balances.containsKey(uuid)) {
+            balances.put(uuid, startingBalance);
+            saveBalances();
+        }
     }
 
     private BigDecimal money(String input) {
