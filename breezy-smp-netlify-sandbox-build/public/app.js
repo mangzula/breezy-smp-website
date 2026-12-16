@@ -283,8 +283,9 @@ async function refreshMoneyLeaderboard() {
       const rank = document.createElement("span");
       rank.className = "leaderboard-rank";
       rank.textContent = "#" + entry.rank;
-      const name = document.createElement("span");
+      const name = document.createElement("a");
       name.className = "leaderboard-name";
+      name.href = "/login.html?player=" + encodeURIComponent(entry.username);
       name.textContent = entry.username;
       const balance = document.createElement("strong");
       balance.className = "leaderboard-balance";
