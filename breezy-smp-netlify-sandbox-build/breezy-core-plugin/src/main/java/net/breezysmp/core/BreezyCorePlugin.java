@@ -118,6 +118,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
+        if (!isEnabled()) return;
         applyWorldRules();
         transactionsFile = new File(getDataFolder(), "transactions.yml");
         transactions = YamlConfiguration.loadConfiguration(transactionsFile);
