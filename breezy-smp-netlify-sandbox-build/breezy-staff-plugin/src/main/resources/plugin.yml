@@ -1,0 +1,17 @@
+name: BreezyStaff
+version: '${version}'
+main: net.breezysmp.staff.BreezyStaffPlugin
+api-version: '1.21'
+author: Breezy SMP
+description: Independent staff roles, permissions, moderation and audit logging.
+commands:
+  staffrole:
+    description: Assign an independent BreezyStaff role.
+    usage: /staffrole <player> <role>
+  staffchat:
+    description: Send a message to staff chat.
+    usage: /staffchat <message>
+    aliases: [sc]
+  vanish:
+    description: Toggle staff vanish.
+    usage: /vanish
