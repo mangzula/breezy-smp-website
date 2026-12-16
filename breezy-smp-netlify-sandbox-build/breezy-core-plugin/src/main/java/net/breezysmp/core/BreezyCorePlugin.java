@@ -29,7 +29,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
+import org.bukkit.util.Vector;
 import org.bukkit.block.TileState;
 import org.bukkit.entity.Item;
 import org.bukkit.NamespacedKey;
@@ -363,7 +363,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
 
-        BlockFace face = event.getBlockFace();
+        Vector direction = player.getLocation().getDirection();
+        double ax = Math.abs(direction.getX()), ay = Math.abs(direction.getY()), az = Math.abs(direction.getZ());
         int[][] offsets = new int[8][2];
         int index = 0;
         for (int a = -1; a <= 1; a++) {
@@ -374,8 +375,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         for (int[] offset : offsets) {
             int dx = 0, dy = 0, dz = 0;
-            if (face == BlockFace.UP || face == BlockFace.DOWN) { dx = offset[0]; dz = offset[1]; }
-            else if (face == BlockFace.EAST || face == BlockFace.WEST) { dy = offset[0]; dz = offset[1]; }
+            if (ay >= ax && ay >= az) { dx = offset[0]; dz = offset[1]; }
+            else if (ax >= az) { dy = offset[0]; dz = offset[1]; }
             else { dx = offset[0]; dy = offset[1]; }
 
             Block extra = event.getBlock().getRelative(dx, dy, dz);
