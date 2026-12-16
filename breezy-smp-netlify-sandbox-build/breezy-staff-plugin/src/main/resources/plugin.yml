@@ -42,3 +42,9 @@ commands:
   stafftp:
     description: Teleport to an online player.
     usage: /stafftp <player>
+  report:
+    description: Submit a report to Breezy SMP staff.
+    usage: /report <player> <reason>
+  reports:
+    description: View open player reports.
+    usage: /reports
