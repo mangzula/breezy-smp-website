@@ -64,7 +64,7 @@ export async function onRequestPost({ request, env }) {
       captureId: capture.id,
       payerId: order.payer?.payer_id || null,
       completedAt: new Date().toISOString(),
-      deliveryStatus: "NOT_CONNECTED"
+      deliveryStatus: "PENDING"
     };
     await store.put(key, JSON.stringify(updated));
 
