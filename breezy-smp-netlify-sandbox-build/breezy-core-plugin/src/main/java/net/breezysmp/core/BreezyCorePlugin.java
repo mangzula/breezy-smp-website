@@ -270,7 +270,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onCombatDamage(EntityDamageByEntityEvent event) {
-        if (!(event.getEntity() instanceof Player victim)) return;
+        if (event.isCancelled() || !(event.getEntity() instanceof Player victim)) return;
         Player attacker = null;
         if (event.getDamager() instanceof Player direct) attacker = direct;
         else if (event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) attacker = shooter;
@@ -292,7 +292,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private boolean isSpawnSafe(Location location) {
-        if (location.getWorld() == null) return false;
+        if (location.getWorld() == null || !location.getWorld().getName().equals(getConfig().getString("spawn-world", "world"))) return false;
         Location spawn = location.getWorld().getSpawnLocation();
         double dx = location.getX() - spawn.getX();
         double dz = location.getZ() - spawn.getZ();
