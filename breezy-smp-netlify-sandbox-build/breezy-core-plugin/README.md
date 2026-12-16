@@ -20,11 +20,12 @@ Paper 1.21.11 plugin targeting Java 21. BreezyCore owns gameplay systems and its
 - Mango Hoe: right-click 3×3 mature crop harvesting, replanting from inventory drops, and auto-tilling.
 - Breeze Sword: F-key Frost Trap with 3-second freeze effect, 5-second Slowness after release, and 5-minute cooldown.
 - Breeze Spear: F-key Wind Surge knockback, Speed II for 5 seconds, and 3-minute cooldown.
+- Breeze Totem: Wind Warden knockback when the totem activates; it is consumed on use and does not expire.
 - Issued custom tools carry a 24-hour expiry marker. Online inventories and dropped items are checked every 30 seconds; using an expired tool also removes it.
 
 ## Configuration
 
-- Tune Breeze ability range and knockback under `abilities` in `config.yml`.
+- Tune Breeze ability range and knockback under `abilities` in `config.yml`, including Wind Warden range and knockback.
 
 - Set item sale prices under `sell-prices` using Bukkit Material names.
 - Configure the store API base URL and secret token under `website`; never commit a real token.
