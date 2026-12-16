@@ -30,6 +30,7 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.entity.EntityResurrectEvent;
 import org.bukkit.event.block.Action;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.block.data.Ageable;
@@ -345,6 +346,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_sword");
+        } else if (toolName.equals("breezetotem")) {
+            tool = new ItemStack(Material.TOTEM_OF_UNDYING);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§b§lBreeze Totem");
+            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Consumed on use · No expiry"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("vanishing_curse")), 1, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_totem");
         } else if (toolName.equals("breezespear")) {
             Material spearType = Material.matchMaterial("NETHERITE_SPEAR");
             tool = new ItemStack(spearType == null ? Material.TRIDENT : spearType);
@@ -373,7 +382,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
         } else {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe, breezesword, breezespear");
+            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe, breezesword, breezespear, breezetotem");
             return true;
         }
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
@@ -428,6 +437,31 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+
+    @EventHandler
+    public void onBreezeTotemPop(EntityResurrectEvent event) {
+        if (!(event.getEntity() instanceof Player player) || event.isCancelled()) return;
+        ItemStack used = player.getInventory().getItem(event.getHand());
+        if (used == null || !used.hasItemMeta()
+                || !"breeze_totem".equals(used.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isSpawnSafe(player.getLocation())) return;
+        double range = getConfig().getDouble("abilities.wind-warden-range", 8.0);
+        int pushed = 0;
+        for (Player target : Bukkit.getOnlinePlayers()) {
+            if (target.equals(player) || !target.getWorld().equals(player.getWorld())
+                    || isSpawnSafe(target.getLocation())
+                    || target.getLocation().distanceSquared(player.getLocation()) > range * range) continue;
+            Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector());
+            if (away.lengthSquared() < 0.001) away = player.getLocation().getDirection();
+            away.normalize().multiply(getConfig().getDouble("abilities.wind-warden-strength", 2.5));
+            away.setY(getConfig().getDouble("abilities.wind-warden-lift", 0.8));
+            target.setVelocity(away);
+            pushed++;
+        }
+        player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 1, 0), 70, 1.2, 0.8, 1.2, 0.15);
+        player.sendMessage("§bWind Warden activated. Pushed back " + pushed + " nearby player(s).");
+    }
 
     @EventHandler
     public void onBreezeAbility(PlayerSwapHandItemsEvent event) {
