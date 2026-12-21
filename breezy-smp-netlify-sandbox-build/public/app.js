@@ -1,4 +1,7 @@
 const products = [
+  {id:"test-breeze",name:"Breeze Sandbox Test",desc:"Fixed reward: 2800 Mangcoins. Sandbox only; not a crate key.",price:7.99,category:"crates",amount:"2800 MC",icon:"▣",tone:"red",available:true},
+  {id:"test-elite",name:"Elite Sandbox Test",desc:"Fixed reward: 1200 Mangcoins. Sandbox only; not a crate key.",price:5.99,category:"crates",amount:"1200 MC",icon:"▣",tone:"red",available:true},
+  {id:"test-combat",name:"Combat Sandbox Test",desc:"Fixed reward: 500 Mangcoins. Sandbox only; not a crate key.",price:2.99,category:"crates",amount:"500 MC",icon:"▣",tone:"red",available:true},
   {id:"mc-starter",name:"Starter Mangcoins",desc:"A quick boost to get your journey moving.",price:0.99,category:"mangcoins",amount:"500 MC",icon:"◈",tone:"blue"},
   {id:"mc-silver",name:"Silver Mangcoins",desc:"More Mangcoins for your next upgrade.",price:1.99,category:"mangcoins",amount:"1,200 MC",icon:"✧",tone:"cyan"},
   {id:"mc-gold",name:"Gold Mangcoins",desc:"A solid stack for the shop.",price:3.99,category:"mangcoins",amount:"2,800 MC",icon:"◆",tone:"orange"},
@@ -7,12 +10,12 @@ const products = [
   {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Permanent Breeze rank access.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
   {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Permanent Gust rank access.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
   {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Permanent Storm rank access.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
-  {id:"crate-combat",name:"Combat Crate Key",desc:"Contents and drop percentages pending live loot-table verification. Temporarily unavailable.",price:2.99,category:"crates",amount:"1 key",icon:"▣",tone:"red",available:false},
-  {id:"crate-elite",name:"Elite Crate Key",desc:"Contents and drop percentages pending live loot-table verification. Temporarily unavailable.",price:5.99,category:"crates",amount:"1 key",icon:"✧",tone:"purple",available:false},
-  {id:"crate-breeze",name:"Breeze Crate Key",desc:"Contents and drop percentages pending live loot-table verification. Temporarily unavailable.",price:7.99,category:"crates",amount:"1 key",icon:"☁",tone:"cyan",available:false},
-  {id:"bundle-combat",name:"Combat Bundle",desc:"3 Combat Keys + 1 Elite Key. Temporarily unavailable until crate odds are verified.",price:12.99,category:"bundles",amount:"4 keys",icon:"▣",tone:"red",tag:"BUNDLE",available:false},
-  {id:"bundle-elite",name:"Elite Bundle",desc:"3 Elite Keys + 2 Breeze Keys. Temporarily unavailable until crate odds are verified.",price:24.99,category:"bundles",amount:"5 keys",icon:"✦",tone:"purple",tag:"POPULAR",available:false},
-  {id:"bundle-ultimate",name:"Ultimate Bundle",desc:"5 Combat + 3 Elite + 2 Breeze Keys. Temporarily unavailable until crate odds are verified.",price:34.99,category:"bundles",amount:"10 keys",icon:"♛",tone:"orange",tag:"BEST VALUE",available:false}
+  {id:"crate-combat",name:"Combat Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:2.99,category:"crates",amount:"1 key",icon:"▣",tone:"red",available:false},
+  {id:"crate-elite",name:"Elite Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:5.99,category:"crates",amount:"1 key",icon:"✧",tone:"purple",available:false},
+  {id:"crate-breeze",name:"Breeze Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:7.99,category:"crates",amount:"1 key",icon:"☁",tone:"cyan",available:false},
+  {id:"bundle-combat",name:"Combat Bundle",desc:"Unavailable: random-reward purchases are disabled.",price:12.99,category:"bundles",amount:"4 keys",icon:"▣",tone:"red",tag:"BUNDLE",available:false},
+  {id:"bundle-elite",name:"Elite Bundle",desc:"Unavailable: random-reward purchases are disabled.",price:24.99,category:"bundles",amount:"5 keys",icon:"✦",tone:"purple",tag:"POPULAR",available:false},
+  {id:"bundle-ultimate",name:"Ultimate Bundle",desc:"Unavailable: random-reward purchases are disabled.",price:34.99,category:"bundles",amount:"10 keys",icon:"♛",tone:"orange",tag:"BEST VALUE",available:false}
 ];
 
 let cart = [];
