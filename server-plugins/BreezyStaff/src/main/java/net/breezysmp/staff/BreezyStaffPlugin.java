@@ -220,6 +220,15 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return true;
         }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (actor != null) {
+            int actorPriority = rolePriority(role(actor.getUniqueId()));
+            int targetPriority = rolePriority(role(target.getUniqueId()));
+            int requestedPriority = rolePriority(requested);
+            if (targetPriority >= actorPriority || requestedPriority >= actorPriority) {
+                sender.sendMessage("You cannot change a role equal to or above your own.");
+                return true;
+            }
+        }
         users.set("roles." + target.getUniqueId(), requested);
         save(users, usersFile);
         Player onlineTarget = Bukkit.getPlayer(target.getUniqueId());
@@ -227,6 +236,17 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         log(sender.getName(), "ROLE_CHANGE", target.getName() == null ? args[0] : target.getName(), requested);
         sender.sendMessage("Assigned " + requested + " to " + (target.getName() == null ? args[0] : target.getName()) + ".");
         return true;
+    }
+
+    private int rolePriority(String role) {
+        return switch (role.toUpperCase()) {
+            case "OWNER" -> 100;
+            case "CO_OWNER" -> 90;
+            case "ADMIN" -> 80;
+            case "MODERATOR" -> 60;
+            case "HELPER" -> 40;
+            default -> 0;
+        };
     }
 
     private boolean staffChat(CommandSender sender, String[] args) {
