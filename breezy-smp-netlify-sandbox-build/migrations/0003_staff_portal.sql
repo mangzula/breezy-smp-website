@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS breezy_staff_reports (
   closed_at INTEGER,
   closed_by_uuid TEXT,
   resolution TEXT,
+  assigned_to_uuid TEXT,
+  assigned_to_username TEXT,
+  investigation_note TEXT,
   applied_at INTEGER
 );
 

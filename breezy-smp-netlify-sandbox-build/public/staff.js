@@ -44,10 +44,13 @@ async function loadAppeals() {
   }
 }
 
+let currentStaffUuid = "";
+
 async function loadReports() {
   try {
     const data = await api("/api/staff/reports");
     reports = data.reports || [];
+    currentStaffUuid = data.staff?.uuid || currentStaffUuid;
     if (data.staff && !status.textContent.includes(data.staff.username)) {
       status.textContent = "Signed in as " + data.staff.username + " · " + data.staff.role + ".";
     }
@@ -56,39 +59,34 @@ async function loadReports() {
       const targetLocation = evidence.targetLocation || {};
       const reporterLocation = evidence.reporterLocation || {};
       const chat = Array.isArray(evidence.recentPublicChat) ? evidence.recentPublicChat : [];
+      const assignedToMe = item.assigned_to_uuid && item.assigned_to_uuid === currentStaffUuid;
+      const assignedLabel = item.assigned_to_username
+        ? "Assigned to " + item.assigned_to_username
+        : "Not assigned";
+      let controls = "";
+      if (item.status === "OPEN") {
+        controls = '<div class="staff-actions"><button class="approve" data-report-action="ASSIGN" data-report="' + escapeHtml(item.report_id) + '">Assign to me</button></div>';
+      } else if (item.status === "IN_PROGRESS" && assignedToMe) {
+        controls = '<textarea class="staff-note" id="report-note-' + escapeHtml(item.report_id) + '" maxlength="1000" placeholder="Investigation notes (add what you checked)"></textarea>' +
+          '<div class="staff-actions"><button data-report-action="INVESTIGATE" data-report="' + escapeHtml(item.report_id) + '">Save investigation note</button></div>' +
+          '<textarea class="staff-note" id="report-resolution-' + escapeHtml(item.report_id) + '" maxlength="500" placeholder="Final resolution"></textarea>' +
+          '<div class="staff-actions"><button class="close-report" data-report-action="CLOSE" data-report="' + escapeHtml(item.report_id) + '">Resolve report</button></div>';
+      }
       return '<article class="staff-item"><h3>Report #' + escapeHtml(item.report_id) + ' · ' + escapeHtml(item.status) + '</h3>' +
         '<div class="staff-meta">' + escapeHtml(item.reporter_username) + ' reported ' + escapeHtml(item.target_username) + ' · ' + escapeHtml(formatTime(item.created_at)) + '</div>' +
+        '<p><b>Assigned:</b> ' + escapeHtml(assignedLabel) + '</p>' +
         '<p><b>Reason:</b> ' + escapeHtml(item.reason) + '</p>' +
         '<p><b>Target location:</b> ' + escapeHtml(targetLocation.world || "Not available") +
         (targetLocation.world ? ' ' + escapeHtml(targetLocation.x) + ', ' + escapeHtml(targetLocation.y) + ', ' + escapeHtml(targetLocation.z) : '') +
         '<br><b>Reporter location:</b> ' + escapeHtml(reporterLocation.world || "Not available") +
         (reporterLocation.world ? ' ' + escapeHtml(reporterLocation.x) + ', ' + escapeHtml(reporterLocation.y) + ', ' + escapeHtml(reporterLocation.z) : '') + '</p>' +
         (chat.length ? '<p><b>Recent public chat:</b><br>' + chat.map(line => escapeHtml(line)).join("<br>") + '</p>' : '<p>No recent public chat evidence was captured. Private messages are not collected.</p>') +
-        (item.status === "OPEN" ? '<textarea class="staff-note" id="report-note-' + escapeHtml(item.report_id) + '" maxlength="500" placeholder="Resolution"></textarea>' +
-        '<div class="staff-actions"><button class="close-report" data-report="' + escapeHtml(item.report_id) + '">Close report</button></div>' :
-        '<p><b>Resolution:</b> ' + escapeHtml(item.resolution || "Reviewed") + '</p>') + '</article>';
+        (item.investigation_note ? '<p><b>Investigation notes:</b><br>' + escapeHtml(item.investigation_note) + '</p>' : '') +
+        (item.status === "CLOSED" ? '<p><b>Resolution:</b> ' + escapeHtml(item.resolution || "Reviewed") + '</p>' : controls) +
+        '</article>';
     }).join("") : '<div class="staff-empty">No reports have been submitted.</div>';
   } catch (error) {
     $("#reportsList").textContent = error.message;
-  }
-}
-
-async function loadStoreReviews() {
-  try {
-    const data = await api("/api/staff/store-deliveries");
-    $("#storeTab").hidden = false;
-    const deliveries = data.deliveries || [];
-    $("#storeList").innerHTML = deliveries.length ? deliveries.map(item =>
-      '<article class="staff-item"><h3>' + escapeHtml(item.product_id) + ' × ' + escapeHtml(item.quantity) + '</h3>' +
-      '<div class="staff-meta">' + escapeHtml(item.minecraft_username) + ' · Order ' + escapeHtml(item.order_reference) +
-      ' · ' + escapeHtml(formatTime(item.created_at)) + ' · Attempts ' + escapeHtml(item.attempts) + '</div>' +
-      '<p><b>Delivery ID:</b> ' + escapeHtml(item.delivery_id) + '</p>' +
-      '<textarea class="staff-note" id="store-note-' + escapeHtml(item.delivery_id) + '" maxlength="500" placeholder="Record how the reward was manually fulfilled"></textarea>' +
-      '<div class="staff-actions"><button class="approve" data-store-delivery="' + escapeHtml(item.delivery_id) + '">Mark fulfilled</button></div></article>'
-    ).join("") : '<div class="staff-empty">No purchases are waiting for manual review.</div>';
-  } catch (error) {
-    $("#storeTab").hidden = true;
-    $("#storeList").textContent = error.message;
   }
 }
 
@@ -147,12 +145,14 @@ document.addEventListener("click", async event => {
   if (reportButton) {
     reportButton.disabled = true;
     const id = Number(reportButton.dataset.report);
-    const resolution = $("#report-note-" + id)?.value || "";
+    const action = reportButton.dataset.reportAction;
+    const note = $("#report-note-" + id)?.value || "";
+    const resolution = $("#report-resolution-" + id)?.value || "";
     try {
       await api("/api/staff/reports", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reportId: id, resolution })
+        body: JSON.stringify({ reportId: id, action, note, resolution })
       });
       await loadReports();
     } catch (error) {
