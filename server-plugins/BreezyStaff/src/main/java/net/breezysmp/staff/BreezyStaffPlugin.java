@@ -24,6 +24,8 @@ import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.ArrayList;
@@ -41,6 +43,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private YamlConfiguration punishments;
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
+    private final Map<UUID, Integer> reportPages = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -495,6 +498,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         int pageSize = 45;
         int maxPage = Math.max(1, (ids.size() + pageSize - 1) / pageSize);
         int safePage = Math.min(Math.max(1, page), maxPage);
+        reportPages.put(staff.getUniqueId(), safePage);
         Inventory menu = Bukkit.createInventory(null, 54, "§cBreezy SMP Reports");
         int start = (safePage - 1) * pageSize;
         for (int index = start; index < Math.min(start + pageSize, ids.size()); index++) {
@@ -548,8 +552,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
         int slot = event.getRawSlot();
         if (title.equals("§cBreezy SMP Reports")) {
-            if (slot == 45) { openReportsMenu(staff, 1); return; }
-            if (slot == 53) { openReportsMenu(staff, 2); return; }
+            if (slot == 45) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1) - 1); return; }
+            if (slot == 53) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1) + 1); return; }
             ItemStack clicked = event.getCurrentItem();
             if (clicked == null || clicked.getType() != Material.PAPER || !clicked.hasItemMeta()) return;
             String name = clicked.getItemMeta().getDisplayName();
@@ -558,7 +562,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return;
         }
         String id = title.substring("§cReport #".length());
-        if (slot == 15) { openReportsMenu(staff, 1); return; }
+        if (slot == 15) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1)); return; }
         if (slot == 11) {
             String root = "entries." + id;
             if (!"OPEN".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) {
