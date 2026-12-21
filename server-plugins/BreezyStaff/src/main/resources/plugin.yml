@@ -65,3 +65,7 @@ commands:
   staff:
     description: Open the staff dashboard.
     usage: /staff
+
+  staffnote:
+    description: Add or list private staff notes.
+    usage: /staffnote <player> <list|add> [note or page]
