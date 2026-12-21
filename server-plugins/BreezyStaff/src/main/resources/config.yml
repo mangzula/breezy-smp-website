@@ -38,6 +38,26 @@ roles:
       - "staff.chat"
       - "moderation.warn"
       - "reports.review"
+  JR_MOD:
+    permissions:
+      - "staff.chat"
+      - "staff.vanish"
+      - "moderation.mute"
+      - "moderation.kick"
+      - "moderation.warn"
+      - "reports.review"
+  SR_MOD:
+    permissions:
+      - "staff.chat"
+      - "staff.vanish"
+      - "moderation.mute"
+      - "moderation.kick"
+      - "moderation.freeze"
+      - "moderation.inventory"
+      - "moderation.teleport"
+      - "moderation.warn"
+      - "reports.review"
+      - "staff.notes"
   MEMBER:
     permissions: []
 storage:
