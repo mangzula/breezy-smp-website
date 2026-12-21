@@ -37,3 +37,4 @@ jobs:
           node --check functions/api/paypal/webhook.js
           node --check functions/api/store/deliveries.js
           node --check functions/api/store/deliveries/ack.js
+          node --check functions/api/server/player-data.js
