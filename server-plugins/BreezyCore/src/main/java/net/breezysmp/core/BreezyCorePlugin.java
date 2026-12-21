@@ -24,12 +24,14 @@ import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.entity.EntityResurrectEvent;
@@ -460,7 +462,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             else { dx = offset[0]; dy = offset[1]; }
 
             Block extra = event.getBlock().getRelative(dx, dy, dz);
-            if (extra.getType().isAir() || extra.getState() instanceof TileState || isProtectedToolBlock(extra.getType())) continue;
+            if (extra.getType().isAir() || extra.getState() instanceof TileState || isProtectedToolBlock(extra.getType()) || isSpawnSafe(extra.getLocation())) continue;
             extra.breakNaturally(tool);
             if (!damageExtraToolUse(player, tool)) break;
             tool = player.getInventory().getItemInMainHand();
@@ -606,6 +608,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (tool.getType() != Material.NETHERITE_HOE || !tool.hasItemMeta()
                 || !"mango_hoe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
         Block center = event.getClickedBlock();
+        if (isSpawnSafe(center.getLocation())) {
+            player.sendMessage("§cMango Hoe abilities are disabled inside the spawn safe zone.");
+            return;
+        }
         if (center.getType() == Material.FARMLAND && isFarmCrop(center.getRelative(0, 1, 0).getType())) {
             center = center.getRelative(0, 1, 0);
         }
@@ -620,6 +626,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
                 Block target = center.getRelative(dx, 0, dz);
+                if (isSpawnSafe(target.getLocation())) continue;
                 boolean processed = false;
                 if (isFarmCrop(target.getType()) && target.getBlockData() instanceof Ageable ageable
                         && ageable.getAge() >= ageable.getMaximumAge()) {
@@ -688,7 +695,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         Block start = event.getBlock();
-        if (!isTreeLog(start.getType())) return;
+        if (isSpawnSafe(start.getLocation()) || !isTreeLog(start.getType())) return;
 
         ArrayDeque<Block> queue = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
@@ -706,7 +713,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (dx == 0 && dy == 0 && dz == 0) continue;
                 Block neighbor = current.getRelative(dx, dy, dz);
                 if (!visited.contains(neighbor.getX() + ":" + neighbor.getY() + ":" + neighbor.getZ())
-                        && isTreeLog(neighbor.getType())) queue.addLast(neighbor);
+                        && isTreeLog(neighbor.getType()) && !isSpawnSafe(neighbor.getLocation())) queue.addLast(neighbor);
             }
         }
         for (Block log : connectedLogs) {
@@ -850,6 +857,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         lastChatMessage.put(uuid, now);
     }
 
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onSpawnProtectionBlockBreak(BlockBreakEvent event) {
+        if (isSpawnSafe(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cBlock breaking is disabled inside the spawn safe zone.");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onSpawnProtectionBlockPlace(BlockPlaceEvent event) {
+        if (isSpawnSafe(event.getBlockPlaced().getLocation())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cBlock placing is disabled inside the spawn safe zone.");
+        }
+    }
 
     @EventHandler
     public void onSpawnEntityExplosion(EntityExplodeEvent event) {
