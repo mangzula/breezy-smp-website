@@ -190,7 +190,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return System.currentTimeMillis() + Math.multiplyExact(amount, multiplier);
     }
 
-    private boolean save(YamlConfiguration yaml, File file) {
+    private synchronized boolean save(YamlConfiguration yaml, File file) {
         if (yaml == null || file == null) return false;
         Path destination = file.toPath();
         Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
