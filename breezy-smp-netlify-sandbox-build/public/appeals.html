@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b10">
+  <title>Ban Appeals — Breezy SMP</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .portal-wrap{width:min(920px,90%);margin:54px auto 90px}
+    .portal-card{background:var(--panel,#151923);border:1px solid var(--line,rgba(255,255,255,.1));border-radius:16px;padding:24px;margin:16px 0}
+    .portal-card h2{font-family:Oxanium,sans-serif;margin:0 0 12px}
+    .portal-muted{color:var(--muted,#9ba3b2);font-size:12px;line-height:1.7}
+    .portal-status{padding:12px 14px;border-radius:9px;background:rgba(255,255,255,.05);font-size:12px;line-height:1.6;margin:14px 0}
+    .portal-status.error{border:1px solid rgba(240,68,75,.35);color:#ff9297}
+    .portal-status.success{border:1px solid rgba(82,227,156,.3);color:#83e9b3}
+    .portal-field{display:block;margin:14px 0}
+    .portal-field span{display:block;font-size:10px;font-weight:800;margin-bottom:7px;color:#c8ced9}
+    .portal-field textarea{width:100%;min-height:150px;resize:vertical;border:1px solid var(--line);border-radius:10px;background:#090c13;color:#fff;padding:13px;font:12px/1.6 Inter,sans-serif}
+    .appeal-row{border-top:1px solid var(--line);padding:14px 0}
+    .appeal-row:first-child{border-top:0}
+    .appeal-row strong{font-size:12px}
+    .appeal-row p{font-size:11px;color:var(--muted);line-height:1.6;white-space:pre-wrap}
+    .appeal-meta{font-size:9px;color:#9aa2b1;margin-top:5px}
+    .portal-header{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
+    @media(max-width:600px){.portal-card{padding:17px}.portal-wrap{margin-top:32px}}
+  </style>
+</head>
+<body>
+  <div class="topline"><span class="pulse-dot"></span> BREEZY SMP <span class="topline-sep">/</span> PLAYER SUPPORT</div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Breezy SMP home"><span class="brand-icon">🥭</span><span class="brand-copy">BREEZY <b>SMP</b><small>OFFICIAL NETWORK</small></span></a>
+    <nav class="main-nav"><a href="/">Home</a><a href="/login.html">Account</a></nav>
+    <div class="header-right"><a class="header-cart" href="/login.html">Account ↗</a></div>
+  </header>
+  <main>
+    <section class="page-hero page-hero-community">
+      <div class="eyebrow">PLAYER SUPPORT</div>
+      <h1>BAN <span>APPEALS.</span></h1>
+      <p>All active temporary and permanent bans can be appealed through this page. Sign in with the Minecraft account linked through BreezyLink.</p>
+    </section>
+    <section class="portal-wrap">
+      <div id="accountStatus" class="portal-status">Checking your BreezyLink account…</div>
+      <section class="portal-card" id="activeBanPanel" hidden>
+        <h2>Your active ban</h2>
+        <div id="activeBanDetails" class="portal-muted"></div>
+        <div id="appealEligibility" class="portal-status"></div>
+        <form id="appealForm" hidden>
+          <label class="portal-field"><span>Why should staff reconsider this ban?</span><textarea id="appealReason" minlength="20" maxlength="1500" required placeholder="Explain what happened and why you are appealing. (20–1,500 characters)"></textarea></label>
+          <button class="btn btn-red" id="submitAppeal" type="submit">Submit appeal</button>
+        </form>
+      </section>
+      <section class="portal-card">
+        <div class="portal-header"><h2>Your appeal history</h2><span class="portal-muted">Private to your linked account</span></div>
+        <div id="appealHistory" class="portal-muted">Loading appeal history…</div>
+      </section>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="/"><span class="brand-icon">🥭</span><span class="brand-copy">BREEZY <b>SMP</b><small>OFFICIAL NETWORK</small></span></a><p>Appeals are reviewed by Breezy SMP staff. Do not submit duplicate appeals while one is being reviewed.</p></footer>
+  <script src="appeals.js" defer></script>
+</body>
+</html>
