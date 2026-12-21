@@ -36,6 +36,11 @@ export async function onRequestPost({ request, env }) {
   if (!Number.isInteger(appealId) || appealId < 1 || !decision) return json({ error: "Invalid appeal decision." }, 400);
   const now = Math.floor(Date.now() / 1000);
   try {
+    const appeal = await env.BREEZY_LINK_DB.prepare(
+      "SELECT player_uuid FROM breezy_ban_appeals WHERE id=? AND status='OPEN'"
+    ).bind(appealId).first();
+    if (!appeal) return json({ error: "That appeal is no longer open." }, 409);
+    if (appeal.player_uuid === staff.uuid.toLowerCase()) return json({ error: "You cannot review your own appeal." }, 403);
     const update = await env.BREEZY_LINK_DB.prepare(
       "UPDATE breezy_ban_appeals SET status=?, staff_note=?, reviewed_at=?, reviewed_by_uuid=?, reviewed_by_username=? WHERE id=? AND status='OPEN'"
     ).bind(decision, note, now, staff.uuid.toLowerCase(), staff.username, appealId).run();
