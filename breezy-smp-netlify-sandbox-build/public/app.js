@@ -250,8 +250,8 @@ async function refreshRegisteredStats() {
     } else {
       $("#registeredCount").textContent = "—";
       $("#communityRegistered").textContent = "—";
-      $("#registeredSub").textContent = "Install the Breezy stats plugin to connect";
-      $("#communityRegisteredSub").textContent = "Server tracker not connected yet";
+      $("#registeredSub").textContent = data.setupRequired ? "Stats storage is not connected" : "Waiting for the server stats feed";
+      $("#communityRegisteredSub").textContent = data.setupRequired ? "Stats storage is not connected" : "Waiting for the server stats feed";
     }
   } catch {
     $("#registeredCount").textContent = "—";
