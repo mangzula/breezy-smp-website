@@ -261,6 +261,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                         return;
                     }
                     pollAppealDecisions(base, token);
+                    pollReportDecisions(base, token);
                 } catch (Exception exception) {
                     getLogger().warning("Could not synchronize BreezyStaff portal data: " + exception.getClass().getSimpleName());
                 } finally {
@@ -420,6 +421,61 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 getLogger().warning("Appeal #" + appealId + " was applied locally but acknowledgement returned HTTP " + ackResponse.statusCode() + ".");
             }
         }
+    }
+
+    private void pollReportDecisions(String base, String token) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/report-decisions"))
+                .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token)
+                .header("Accept", "application/json").GET().build();
+        HttpResponse<String> response = staffHttp.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            getLogger().warning("Staff report decision poll returned HTTP " + response.statusCode() + ".");
+            return;
+        }
+        JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+        JsonArray decisions = root.has("decisions") && root.get("decisions").isJsonArray()
+                ? root.getAsJsonArray("decisions") : new JsonArray();
+        for (var element : decisions) {
+            if (!element.isJsonObject()) continue;
+            JsonObject decision = element.getAsJsonObject();
+            int reportId = decision.has("report_id") ? decision.get("report_id").getAsInt() : 0;
+            if (reportId < 1) continue;
+            CompletableFuture<Boolean> applied = new CompletableFuture<>();
+            Bukkit.getScheduler().runTask(this, () -> {
+                try { applied.complete(applyWebsiteReportClosure(decision)); }
+                catch (Exception exception) { applied.completeExceptionally(exception); }
+            });
+            if (!applied.get(20, java.util.concurrent.TimeUnit.SECONDS)) continue;
+            HttpRequest ack = HttpRequest.newBuilder(URI.create(base + "/api/server/report-ack"))
+                    .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"reportId\":" + reportId + "}")).build();
+            HttpResponse<String> ackResponse = staffHttp.send(ack, HttpResponse.BodyHandlers.ofString());
+            if (ackResponse.statusCode() != 200) {
+                getLogger().warning("Report #" + reportId + " was applied locally but acknowledgement returned HTTP " + ackResponse.statusCode() + ".");
+            }
+        }
+    }
+
+    private boolean applyWebsiteReportClosure(JsonObject decision) {
+        int reportId = decision.has("report_id") ? decision.get("report_id").getAsInt() : 0;
+        String root = "entries." + reportId;
+        if (reportId < 1 || !reports.contains(root + ".status")) {
+            getLogger().warning("Website closed report #" + reportId + " is not present in local report storage.");
+            return false;
+        }
+        if (!"CLOSED".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) {
+            reports.set(root + ".status", "CLOSED");
+            reports.set(root + ".closed-by", decision.has("closed_by_uuid")
+                    ? decision.get("closed_by_uuid").getAsString() : "WEBSITE");
+            reports.set(root + ".closed-at", Instant.now().toString());
+            reports.set(root + ".resolution", decision.has("resolution")
+                    ? decision.get("resolution").getAsString() : "Reviewed through website staff portal");
+            save(reports, reportsFile);
+            log("WEBSITE STAFF", "REPORT_CLOSED", String.valueOf(reportId),
+                    reports.getString(root + ".resolution", "Reviewed through website staff portal"));
+        }
+        return true;
     }
 
     private boolean applyApprovedAppeal(JsonObject decision) {
