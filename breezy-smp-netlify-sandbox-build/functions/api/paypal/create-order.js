@@ -10,7 +10,7 @@ async function digest(value) {
 async function linkedAccount(request, env) {
   if (!env.BREEZY_LINK_DB) return null;
   const cookie = request.headers.get("Cookie") || "";
-  const token = cookie.match(/(?:^|;\\s*)breezy_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+  const token = cookie.match(/(?:^|;\s*)breezy_session=([a-f0-9]{64})(?:;|$)/)?.[1];
   if (!token) return null;
   const row = await env.BREEZY_LINK_DB.prepare(
     "SELECT minecraft_uuid, minecraft_username, expires_at FROM breezy_web_sessions WHERE token_hash = ?"
