@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS breezy_store_deliveries (
   minecraft_username TEXT NOT NULL,
   product_id TEXT NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 10),
-  status TEXT NOT NULL CHECK (status IN ('PENDING', 'PROCESSING', 'DELIVERED')),
+  status TEXT NOT NULL CHECK (status IN ('PENDING', 'PROCESSING', 'DELIVERED', 'NEEDS_MANUAL_REVIEW')),
   attempts INTEGER NOT NULL DEFAULT 0,
   lease_until INTEGER,
   created_at INTEGER NOT NULL,
