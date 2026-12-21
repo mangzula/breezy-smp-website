@@ -351,6 +351,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
+            case "daily" -> dailyCommand(sender);
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
             case "baltop" -> baltopCommand(sender);
@@ -380,6 +381,65 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+    // Daily rewards are opt-in until the final reward schedule is approved.
+    private boolean dailyCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("Players only."); return true; }
+        if (!getConfig().getBoolean("daily.enabled", false)) {
+            player.sendMessage("§cDaily rewards are not available yet."); return true;
+        }
+        List<?> schedule = getConfig().getList("daily.rewards", List.of());
+        if (schedule.isEmpty()) { player.sendMessage("§cDaily rewards are not configured yet."); return true; }
+        UUID id = player.getUniqueId();
+        File file = new File(getDataFolder(), "daily.yml");
+        YamlConfiguration data = YamlConfiguration.loadConfiguration(file);
+        String key = "players." + id;
+        long today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toEpochDay();
+        long last = data.getLong(key + ".day", Long.MIN_VALUE);
+        if (last >= today) { player.sendMessage("§cYou already claimed today's reward. Come back after 00:00 UTC."); return true; }
+        int streak = last == today - 1 ? Math.max(0, data.getInt(key + ".streak")) + 1 : 1;
+        int index = (streak - 1) % schedule.size();
+        ConfigurationSection rewards = getConfig().getConfigurationSection("daily.rewards");
+        // Reward entries use a YAML list of maps, validated before changing player state.
+        Object entry = schedule.get(index);
+        if (!(entry instanceof Map<?, ?> reward)) { player.sendMessage("§cDaily reward is misconfigured. Contact staff."); return true; }
+        BigDecimal amount;
+        try {
+            Object raw = reward.get("money");
+            amount = new BigDecimal(raw == null ? "0" : raw.toString()).setScale(2, RoundingMode.UNNECESSARY);
+            if (amount.signum() < 0 || amount.compareTo(new BigDecimal("1000000000")) > 0) throw new IllegalArgumentException();
+        } catch (RuntimeException ex) { player.sendMessage("§cDaily reward is misconfigured. Contact staff."); return true; }
+        List<ItemStack> items = new ArrayList<>();
+        Object rawItems = reward.get("items");
+        if (rawItems != null && !(rawItems instanceof List<?>)) { player.sendMessage("§cDaily reward is misconfigured. Contact staff."); return true; }
+        if (rawItems instanceof List<?> list) for (Object raw : list) {
+            if (!(raw instanceof String spec)) { player.sendMessage("§cDaily reward is misconfigured. Contact staff."); return true; }
+            String[] parts = spec.split(":");
+            try {
+                if (parts.length != 2) throw new IllegalArgumentException();
+                Material material = Material.matchMaterial(parts[0]);
+                int count = Integer.parseInt(parts[1]);
+                if (material == null || !material.isItem() || count < 1 || count > material.getMaxStackSize()) throw new IllegalArgumentException();
+                items.add(new ItemStack(material, count));
+            } catch (RuntimeException ex) { player.sendMessage("§cDaily reward is misconfigured. Contact staff."); return true; }
+        }
+        // Reserve the claim before granting, so a restart cannot repeat the same claim.
+        data.set(key + ".day", today); data.set(key + ".streak", streak);
+        try { data.save(file); } catch (IOException ex) {
+            getLogger().warning("Could not save daily claim: " + ex.getMessage());
+            player.sendMessage("§cCould not save your claim. Try again later."); return true;
+        }
+        if (amount.signum() > 0) {
+            balances.put(id, balances.getOrDefault(id, startingBalance).add(amount));
+            earnedMoney.add(id); saveBalances();
+        }
+        for (ItemStack item : items) {
+            Map<Integer, ItemStack> overflow = player.getInventory().addItem(item);
+            for (ItemStack leftover : overflow.values()) player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+        }
+        player.sendMessage("§aDaily reward claimed! §7Streak: §f" + streak + " §7| Money: §a$" + amount);
+        return true;
+    }
 
     private boolean breezyGiveCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof org.bukkit.command.ConsoleCommandSender) && !sender.hasPermission("breezycore.admin")) {
