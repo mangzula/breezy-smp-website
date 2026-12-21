@@ -2032,8 +2032,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
 
         // Only Mangcoin products are mapped to automatic grants at this stage.
-        // Rank products stay queued for staff review until their exact rank
-        // permissions and expiry rules are approved and implemented.
+        // Unrecognized products stay queued for manual review. Rank perks are
+        // configured separately; paid ranks never grant staff permissions.
         int perPack = switch (productId) {
             case "mc-starter" -> 500;
             case "mc-silver" -> 1200;
@@ -2128,15 +2128,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         long now = System.currentTimeMillis();
+        boolean hasRank = false;
+        sender.sendMessage("§6§lStore ranks");
         for (String tier : List.of("storm", "gust", "breeze")) {
             long expiry = mangcoinsConfig.getLong("store-ranks." + player.getUniqueId() + "." + tier, 0L);
-            if (expiry == -1L || expiry > now) {
-                sender.sendMessage("§6Your store rank: " + tier
-                        + (expiry == -1L ? " §7(Permanent)" : " §7(Expires " + Instant.ofEpochMilli(expiry) + ")"));
-                return true;
-            }
+            if (expiry != -1L && expiry <= now) continue;
+            hasRank = true;
+            String name = tier.substring(0, 1).toUpperCase(Locale.ROOT) + tier.substring(1);
+            String duration = expiry == -1L ? "Permanent" : "Expires " + Instant.ofEpochMilli(expiry) + " (UTC)";
+            sender.sendMessage("§e" + name + " §7- " + duration);
         }
-        sender.sendMessage("§7Your store rank: Member");
+        if (!hasRank) sender.sendMessage("§7Member (no active store rank)");
+        sender.sendMessage("§7Home limit: §f" + storeHomeLimit(player.getUniqueId()));
         return true;
     }
 
