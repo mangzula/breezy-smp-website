@@ -24,7 +24,7 @@ export async function onRequestPost({ request, env }) {
 
   // Validate the complete role snapshot before touching the live permission table.
   // D1 batches are transactional, so a failed replacement cannot leave staff locked out.
-  const roleStatements = [db.prepare("DELETE FROM breezy_staff_roles")];
+  const roleRows = [];
   for (const item of staff) {
     const uuid = text(item?.uuid, 40);
     const username = text(item?.username, 16);
@@ -32,9 +32,14 @@ export async function onRequestPost({ request, env }) {
         || !["OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER"].includes(item?.role)) {
       return json({ error: "Staff sync contains an invalid role entry; no roles were changed." }, 400);
     }
+    roleRows.push([uuid.toLowerCase(), username, item.role, Math.floor(Date.now() / 1000)]);
+  }
+  const roleStatements = [db.prepare("DELETE FROM breezy_staff_roles")];
+  if (roleRows.length) {
+    const values = roleRows.map(() => "(?, ?, ?, ?)").join(", ");
     roleStatements.push(db.prepare(
-      "INSERT INTO breezy_staff_roles (minecraft_uuid, username, role, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(minecraft_uuid) DO UPDATE SET username=excluded.username, role=excluded.role, updated_at=excluded.updated_at"
-    ).bind(uuid.toLowerCase(), username, item.role, Math.floor(Date.now() / 1000)));
+      "INSERT INTO breezy_staff_roles (minecraft_uuid, username, role, updated_at) VALUES " + values
+    ).bind(...roleRows.flat()));
   }
 
   const banStatements = [];
