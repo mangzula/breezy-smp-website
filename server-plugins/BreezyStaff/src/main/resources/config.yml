@@ -18,6 +18,7 @@ roles:
       - "moderation.teleport"
       - "reports.review"
       - "staff.audit.view"
+      - "staff.notes"
       - "moderation.kick"
       - "moderation.mute"
       - "moderation.warn"
