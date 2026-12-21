@@ -123,6 +123,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Map<Integer, String>> friendsGuiEntries = new HashMap<>();
     private final Map<UUID, UUID> pendingFriendRemovals = new HashMap<>();
     private final Map<UUID, Integer> settingsPages = new HashMap<>();
+    private final Map<UUID, Integer> orderPickerPages = new HashMap<>();
+    private final Map<UUID, String> orderPickerSelections = new HashMap<>();
+    private final Map<UUID, String> orderDrafts = new java.util.concurrent.ConcurrentHashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
     private File homesFile;
@@ -1191,6 +1194,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onGlobalChat(AsyncPlayerChatEvent event) {
+        if (orderDrafts.containsKey(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+            handleOrderDraft(event.getPlayer(), event.getMessage().trim());
+            return;
+        }
         long now = System.currentTimeMillis();
         UUID uuid = event.getPlayer().getUniqueId();
         if (!social.getBoolean("settings." + uuid + ".public-chat", true)) {
@@ -2268,6 +2276,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             gui.setItem(slot, display);
             slots.put(slot, id);
         }
+        gui.setItem(46, marketButton(Material.WRITABLE_BOOK, "§aCreate order", "§7Choose an item to request."));
+        gui.setItem(47, marketButton(Material.CHEST, "§eMy orders", "§7View and cancel your orders."));
+        gui.setItem(51, marketButton(Material.HOPPER, "§aClaim deliveries", "§7Collect fulfilled orders."));
         gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
         gui.setItem(48, marketButton(Material.CLOCK, "§bRefresh"));
         gui.setItem(49, marketButton(Material.COMPASS, "§eSearch orders", "§7Use /orders search <item>", "§7Filter: " + (filter.isBlank() ? "None" : filter)));
@@ -2286,6 +2297,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || "§8Breezy Buy Orders".equals(title)
                 || "§8Confirm Auction Purchase".equals(title)
                 || "§8Confirm Order Fulfillment".equals(title)
+                || title.startsWith("§8Order Manager")
+                || title.startsWith("§8Choose Order Item")
+                || title.startsWith("§8Manage Order")
                 || "§8Breezy Friends".equals(title)
                 || "§8Remove Friend?".equals(title)
                 || title.startsWith("§8Breezy Settings §7| §f")) {
@@ -2301,6 +2315,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean orderMenu = "§8Breezy Buy Orders".equals(title);
         boolean ahConfirm = "§8Confirm Auction Purchase".equals(title);
         boolean orderConfirm = "§8Confirm Order Fulfillment".equals(title);
+        if (title.startsWith("§8Order Manager") || title.startsWith("§8Choose Order Item") || title.startsWith("§8Manage Order")) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+            handleOrderManager(player, title, event.getRawSlot());
+            return;
+        }
         if (!ah && !orderMenu && !ahConfirm && !orderConfirm) return;
         event.setCancelled(true);
         if (event.getClickedInventory() != event.getView().getTopInventory()) return;
@@ -2328,6 +2348,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         int page = ah ? auctionGuiPages.getOrDefault(player.getUniqueId(), 0) : ordersGuiPages.getOrDefault(player.getUniqueId(), 0);
         String filter = ah ? auctionGuiFilters.getOrDefault(player.getUniqueId(), "") : ordersGuiFilters.getOrDefault(player.getUniqueId(), "");
+        if (!ah && slot == 46) { openOrderPicker(player, 0); return; }
+        if (!ah && slot == 47) { openMyOrders(player, 0); return; }
+        if (!ah && slot == 51) { player.closeInventory(); player.performCommand("orders claim"); return; }
         if (slot == 45) { if (ah) openAuctionGui(player, page - 1, filter); else openOrdersGui(player, page - 1, filter); return; }
         if (slot == 48) { if (ah) openAuctionGui(player, page, filter); else openOrdersGui(player, page, filter); return; }
         if (slot == 49) { player.closeInventory(); player.sendMessage("§eSearch with §f/" + (ah ? "ah" : "orders") + " search <item>§e."); return; }
@@ -2575,6 +2598,117 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
         }
         saveOrders();
+    }
+
+    private List<Material> orderMaterials() {
+        return java.util.Arrays.stream(Material.values()).filter(m -> m.isItem() && !m.isAir() && !m.isLegacy() && m != Material.SPAWNER)
+                .sorted(Comparator.comparing(Material::name)).toList();
+    }
+
+    private void openOrderPicker(Player player, int page) {
+        List<Material> items = orderMaterials();
+        int max = Math.max(0, (items.size() - 1) / 45);
+        page = Math.max(0, Math.min(page, max));
+        orderPickerPages.put(player.getUniqueId(), page);
+        Inventory gui = Bukkit.createInventory(null, 54, "§8Choose Order Item");
+        for (int i = page * 45; i < Math.min(items.size(), (page + 1) * 45); i++) {
+            Material m = items.get(i);
+            gui.setItem(i % 45, marketButton(m, "§e" + m.name().replace('_', ' '), "§7Click to request this item."));
+        }
+        gui.setItem(45, marketButton(Material.ARROW, "§ePrevious"));
+        gui.setItem(49, marketButton(Material.BARRIER, "§cBack"));
+        gui.setItem(53, marketButton(Material.ARROW, "§eNext"));
+        player.openInventory(gui);
+    }
+
+    private void openMyOrders(Player player, int page) {
+        ConfigurationSection entries = orders.getConfigurationSection("entries");
+        List<String> ids = entries == null ? new ArrayList<>() : new ArrayList<>(entries.getKeys(false));
+        ids.removeIf(id -> !player.getUniqueId().toString().equals(orders.getString("entries." + id + ".buyer")));
+        ids.sort((a,b) -> Long.compare(orders.getLong("entries." + b + ".created"), orders.getLong("entries." + a + ".created")));
+        page = Math.max(0, Math.min(page, Math.max(0, (ids.size() - 1) / 45)));
+        orderPickerPages.put(player.getUniqueId(), page);
+        Inventory gui = Bukkit.createInventory(null, 54, "§8Order Manager");
+        Map<Integer, String> slots = new HashMap<>();
+        for (int i = page * 45; i < Math.min(ids.size(), (page + 1) * 45); i++) {
+            String id = ids.get(i), root = "entries." + id;
+            Material m = Material.matchMaterial(orders.getString(root + ".material", ""));
+            if (m == null) continue;
+            gui.setItem(i % 45, marketButton(m, "§eOrder #" + id, "§7Quantity: " + orders.getInt(root + ".amount"),
+                    "§7Total: " + format(money(orders.getString(root + ".price", "0"))), "§eClick to manage."));
+            slots.put(i % 45, id);
+        }
+        ordersGuiEntries.put(player.getUniqueId(), slots);
+        gui.setItem(45, marketButton(Material.ARROW, "§ePrevious"));
+        gui.setItem(49, marketButton(Material.BARRIER, "§cBack"));
+        gui.setItem(53, marketButton(Material.ARROW, "§eNext"));
+        player.openInventory(gui);
+    }
+
+    private void handleOrderManager(Player player, String title, int slot) {
+        UUID uuid = player.getUniqueId();
+        int page = orderPickerPages.getOrDefault(uuid, 0);
+        if (title.startsWith("§8Choose Order Item")) {
+            if (slot == 45) { openOrderPicker(player, page - 1); return; }
+            if (slot == 53) { openOrderPicker(player, page + 1); return; }
+            if (slot == 49) { openOrdersGui(player, 0, ""); return; }
+            List<Material> items = orderMaterials();
+            int index = page * 45 + slot;
+            if (slot < 0 || slot >= 45 || index >= items.size()) return;
+            if (!earnedMoney.contains(uuid)) { player.sendMessage("§cEarn Money before creating orders."); return; }
+            String material = items.get(index).name();
+            orderDrafts.put(uuid, material + "|");
+            player.closeInventory();
+            player.sendMessage("§eEnter the quantity in chat (1-2304), or type cancel.");
+            return;
+        }
+        if (title.startsWith("§8Manage Order ")) {
+            String id = title.substring("§8Manage Order ".length());
+            if (slot == 11) { player.performCommand("orders cancel " + id); openMyOrders(player, page); }
+            else if (slot == 15) openMyOrders(player, page);
+            return;
+        }
+        if (slot == 45) { openMyOrders(player, page - 1); return; }
+        if (slot == 53) { openMyOrders(player, page + 1); return; }
+        if (slot == 49) { openOrdersGui(player, 0, ""); return; }
+        String id = ordersGuiEntries.getOrDefault(uuid, Map.of()).get(slot);
+        if (id == null || !uuid.toString().equals(orders.getString("entries." + id + ".buyer"))) return;
+        Inventory gui = Bukkit.createInventory(null, 27, "§8Manage Order " + id);
+        gui.setItem(11, marketButton(Material.RED_CONCRETE, "§cCancel order"));
+        gui.setItem(15, marketButton(Material.ARROW, "§eGo back"));
+        player.openInventory(gui);
+    }
+
+    private boolean handleOrderDraft(Player player, String message) {
+        UUID uuid = player.getUniqueId();
+        String draft = orderDrafts.get(uuid);
+        if (draft == null) return false;
+        if (message.equalsIgnoreCase("cancel")) {
+            orderDrafts.remove(uuid);
+            player.sendMessage("§cOrder creation cancelled.");
+            return true;
+        }
+        String[] parts = draft.split("\\|", -1);
+        if (parts[1].isEmpty()) {
+            try {
+                int quantity = Integer.parseInt(message);
+                if (quantity < 1 || quantity > 2304) throw new NumberFormatException();
+                orderDrafts.put(uuid, parts[0] + "|" + quantity);
+                player.sendMessage("§eEnter the total Money price in chat, or type cancel.");
+            } catch (NumberFormatException e) { player.sendMessage("§cEnter a quantity from 1 to 2304."); }
+        } else {
+            try {
+                BigDecimal price = new BigDecimal(message).setScale(2, RoundingMode.UNNECESSARY);
+                if (price.signum() <= 0 || price.compareTo(new BigDecimal("1000000000000")) > 0) throw new NumberFormatException();
+                orderDrafts.remove(uuid);
+                Bukkit.getScheduler().runTask(this, () -> {
+                    if (!player.isOnline()) return;
+                    player.performCommand("orders create " + parts[0] + " " + parts[1] + " " + price.toPlainString());
+                    openMyOrders(player, 0);
+                });
+            } catch (NumberFormatException | ArithmeticException e) { player.sendMessage("§cEnter a positive price with up to two decimals."); }
+        }
+        return true;
     }
 
     private boolean ordersCommand(CommandSender sender, String[] args) {
