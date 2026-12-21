@@ -3292,21 +3292,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (!simulated.removeItem(paymentItem.clone()).isEmpty()) {
                     player.sendMessage("You do not have the required " + quantity + "x " + material.name() + "."); return true;
                 }
-                org.bukkit.inventory.Inventory buyerInventory = Bukkit.createInventory(null, 36);
                 Player onlineBuyer = Bukkit.getPlayer(buyer);
-                if (onlineBuyer != null) buyerInventory.setStorageContents(onlineBuyer.getInventory().getStorageContents());
-                else buyerInventory.setStorageContents(new ItemStack[36]);
-                if (!buyerInventory.addItem(paymentItem.clone()).isEmpty()) {
-                    player.sendMessage("The buyer needs inventory space. The order remains open."); return true;
-                }
+                // Queue every delivery, whether the buyer is online or offline.
+                // The buyer claims it through the orders GUI when ready.
+                List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + buyer, List.of()).stream()
+                        .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+                pending.add(paymentItem);
                 player.getInventory().setStorageContents(simulated.getStorageContents());
-                if (onlineBuyer != null) onlineBuyer.getInventory().setStorageContents(buyerInventory.getStorageContents());
-                else {
-                    List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + buyer, List.of()).stream()
-                            .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
-                    pending.add(paymentItem);
-                    orders.set("pending-items." + buyer, pending);
-                }
+                orders.set("pending-items." + buyer, pending);
                 balances.put(buyer, balance(buyer).subtract(price));
                 balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(price));
                 earnedMoney.add(player.getUniqueId());
@@ -3316,7 +3309,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 recordTransaction("ORDER_FULFILL", buyer, player.getUniqueId(), price, "Buy order #" + id);
                 player.sendMessage("Fulfilled order #" + id + " and received " + format(price) + ".");
                 if (onlineBuyer != null && social.getBoolean("settings." + buyer + ".order-alerts", true))
-                    onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
+                    onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled. Claim your delivery in /orders.");
                 return true;
             }
             case "cancel" -> {
