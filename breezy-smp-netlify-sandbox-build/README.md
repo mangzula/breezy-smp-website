@@ -66,10 +66,10 @@ The browser never supplies authoritative prices. The server-side product catalog
 The existing `BREEZY_LINK_DB` D1 database also stores the delivery queue. Before testing a verified Sandbox capture, apply:
 
 ```bash
-npx wrangler d1 migrations apply BREEZY_LINK_DB --remote
+npx wrangler d1 execute <actual-D1-database-name> --remote --file=./migrations/0002_store_deliveries.sql
 ```
 
-Run the command from the Pages base directory after confirming the Wrangler D1 database binding/name points to the same database used by BreezyLink. The migration is in `migrations/0002_store_deliveries.sql`.
+Run the command from the Pages base directory, replacing the placeholder with the actual D1 database name shown in Cloudflare. Confirm it is the same database used by BreezyLink; `BREEZY_LINK_DB` is the Pages binding name and may differ from the D1 database name. The SQL migration is in `migrations/0002_store_deliveries.sql`.
 
 Set `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and configure the exact same high-entropy value only in the private BreezyCore server config. The website poll endpoint leases up to 50 rows for 90 seconds; a failed plugin process can retry after the lease expires. The plugin must acknowledge only after its durable local transaction commits. Stable delivery IDs are unique in D1 so capture retries cannot enqueue duplicate rows.
 
