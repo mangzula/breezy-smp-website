@@ -120,7 +120,7 @@ permissions:
   breezycore.daily:
     default: true
   breezycore.admin:
-    default: op
+    default: false
   breezycore.money:
     default: true
   breezycore.pay:
