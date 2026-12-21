@@ -88,6 +88,21 @@ public final class CrateService implements Listener, CommandExecutor {
         for (String id : IDS) if (key.equals(data.getString("locations."+id))) return id;
         return null;
     }
+    private static class LobbyHolder implements InventoryHolder {
+        public Inventory getInventory() { return null; }
+    }
+    private void lobby(Player p) {
+        Inventory inv=Bukkit.createInventory(new LobbyHolder(),27,"§8Breezy Crates");
+        int[] slots={11,13,15};
+        for(int i=0;i<IDS.size();i++) {
+            String id=IDS.get(i);
+            ItemStack item=crateItem(id,1);
+            var meta=item.getItemMeta();
+            meta.setLore(List.of("§7Keys: §f"+keys(p.getUniqueId(),id),"§eClick to view crate"));
+            item.setItemMeta(meta); inv.setItem(slots[i],item);
+        }
+        p.openInventory(inv);
+    }
     private static class OddsHolder implements InventoryHolder {
         public Inventory getInventory() { return null; }
     }
@@ -160,6 +175,16 @@ public final class CrateService implements Listener, CommandExecutor {
     }
     @EventHandler public void protect(BlockBreakEvent e) { if (at(e.getBlock())!=null) e.setCancelled(true); }
     @EventHandler public void click(InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof LobbyHolder) {
+            e.setCancelled(true);
+            if(e.getWhoClicked() instanceof Player p) {
+                int slot=e.getRawSlot();
+                if(slot==11) menu(p,"combat");
+                if(slot==13) menu(p,"elite");
+                if(slot==15) menu(p,"breeze");
+            }
+            return;
+        }
         if (e.getInventory().getHolder() instanceof OddsHolder) { e.setCancelled(true); return; }
         if (e.getInventory().getHolder() instanceof MenuHolder h) {
             e.setCancelled(true);
@@ -168,8 +193,9 @@ public final class CrateService implements Listener, CommandExecutor {
             if (e.getRawSlot()==13) { p.closeInventory(); open(p,h.id); }
         }
     }
-    @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof OddsHolder || e.getInventory().getHolder() instanceof MenuHolder) e.setCancelled(true); }
+    @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof LobbyHolder || e.getInventory().getHolder() instanceof OddsHolder || e.getInventory().getHolder() instanceof MenuHolder) e.setCancelled(true); }
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] a) {
+        if ((cmd.getName().equalsIgnoreCase("crates") || a.length==0) && sender instanceof Player p) { lobby(p); return true; }
         if (cmd.getName().equalsIgnoreCase("crates") || a.length==0 || a[0].equalsIgnoreCase("list")) {
             for (String id:IDS) sender.sendMessage("§6"+id+" §7- "+name(id)+(sender instanceof Player p ? " §fKeys: "+keys(p.getUniqueId(),id) : ""));
             return true;
