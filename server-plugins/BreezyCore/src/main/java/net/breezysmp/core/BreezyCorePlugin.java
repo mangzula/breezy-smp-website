@@ -609,6 +609,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         chest.update(true, false);
     }
 
+    private boolean isOwnedTreasureChest(Block block) {
+        if (!(block.getState() instanceof Chest chest)) return false;
+        return chest.getPersistentDataContainer().has(treasureOwnerKey, PersistentDataType.STRING);
+    }
+
     private String hiddenTreasureOwner(org.bukkit.inventory.Inventory inventory) {
         org.bukkit.inventory.InventoryHolder holder = inventory.getHolder();
         if (holder instanceof Chest chest) {
@@ -1105,7 +1110,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         // Explosions outside spawn must not destroy blocks inside the protected radius.
-        event.blockList().removeIf(block -> isSpawnSafe(block.getLocation()));
+        event.blockList().removeIf(block -> isSpawnSafe(block.getLocation()) || isOwnedTreasureChest(block));
     }
 
     @EventHandler
@@ -1115,7 +1120,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         // Filter the affected blocks as well as checking the explosion origin.
-        event.blockList().removeIf(block -> isSpawnSafe(block.getLocation()));
+        event.blockList().removeIf(block -> isSpawnSafe(block.getLocation()) || isOwnedTreasureChest(block));
     }
 
     @EventHandler
