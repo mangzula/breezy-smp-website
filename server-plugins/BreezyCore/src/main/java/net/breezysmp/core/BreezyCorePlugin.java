@@ -81,6 +81,7 @@ import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
+    private final Set<UUID> earnedMoney = new HashSet<>();
     private final Map<UUID, Long> lastMovement = new HashMap<>();
     private final Map<UUID, Integer> activeMinutes = new HashMap<>();
     private final Map<UUID, Integer> mangcoins = new HashMap<>();
@@ -256,12 +257,23 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         balancesConfig = YamlConfiguration.loadConfiguration(balancesFile);
         ConfigurationSection section = balancesConfig.getConfigurationSection("balances");
-        if (section == null) return;
-        for (String key : section.getKeys(false)) {
-            try {
-                balances.put(UUID.fromString(key), money(String.valueOf(section.get(key))));
-            } catch (IllegalArgumentException exception) {
-                getLogger().warning("Skipping invalid balance UUID: " + key);
+        if (section != null) {
+            for (String key : section.getKeys(false)) {
+                try {
+                    balances.put(UUID.fromString(key), money(String.valueOf(section.get(key))));
+                } catch (IllegalArgumentException exception) {
+                    getLogger().warning("Skipping invalid balance UUID: " + key);
+                }
+            }
+        }
+        ConfigurationSection earnedSection = balancesConfig.getConfigurationSection("earned-money");
+        if (earnedSection != null) {
+            for (String key : earnedSection.getKeys(false)) {
+                try {
+                    if (earnedSection.getBoolean(key)) earnedMoney.add(UUID.fromString(key));
+                } catch (IllegalArgumentException exception) {
+                    getLogger().warning("Skipping invalid earned-money UUID: " + key);
+                }
             }
         }
     }
@@ -272,6 +284,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         for (Map.Entry<UUID, BigDecimal> entry : balances.entrySet()) {
             balancesConfig.set("balances." + entry.getKey(), entry.getValue().toPlainString());
         }
+        balancesConfig.set("earned-money", null);
+        for (UUID uuid : earnedMoney) balancesConfig.set("earned-money." + uuid, true);
         try {
             balancesConfig.save(balancesFile);
         } catch (IOException exception) {
@@ -1321,6 +1335,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("You cannot pay yourself.");
             return true;
         }
+        if (!earnedMoney.contains(payer.getUniqueId())) {
+            sender.sendMessage("You must earn Money before you can pay players.");
+            return true;
+        }
 
         BigDecimal amount;
         try {
@@ -1409,6 +1427,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         for (ItemStack stack : emptied) player.getInventory().removeItem(stack);
         balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(total));
+        earnedMoney.add(player.getUniqueId());
         saveBalances();
         recordTransaction("SELL", player.getUniqueId(), null, total, "Bulk inventory sale");
         player.sendMessage("Sold eligible items for " + format(total) + ".");
@@ -1555,6 +1574,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     return true;
                 }
                 BigDecimal price = money(auctions.getString(root + ".price", "0"));
+                if (!earnedMoney.contains(player.getUniqueId())) {
+                    player.sendMessage("You must earn Money before buying items.");
+                    return true;
+                }
                 if (balance(player.getUniqueId()).compareTo(price) < 0) {
                     player.sendMessage("You do not have enough Money.");
                     return true;
@@ -1565,6 +1588,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
                 balances.put(seller, balance(seller).add(price));
+                earnedMoney.add(seller);
                 auctions.set(root, null);
                 saveBalances();
                 saveAuctions();
@@ -1688,6 +1712,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         switch (args[0].toLowerCase()) {
             case "create" -> {
+                if (!earnedMoney.contains(player.getUniqueId())) {
+                    player.sendMessage("You must earn Money before creating buy orders.");
+                    return true;
+                }
                 if (args.length != 4) {
                     player.sendMessage("Usage: /orders create <material> <quantity> <total-price>");
                     return true;
@@ -1741,6 +1769,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (material == null || quantity < 1 || price.signum() <= 0) {
                     player.sendMessage("This order has invalid data. Contact staff."); return true;
                 }
+                if (!earnedMoney.contains(buyer)) {
+                    player.sendMessage("The buyer must earn Money before a buy order can be fulfilled."); return true;
+                }
                 if (balance(buyer).compareTo(price) < 0) {
                     player.sendMessage("The buyer does not currently have enough Money. The order remains open."); return true;
                 }
@@ -1767,6 +1798,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 balances.put(buyer, balance(buyer).subtract(price));
                 balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(price));
+                earnedMoney.add(player.getUniqueId());
                 orders.set(root, null);
                 saveBalances();
                 saveOrders();
