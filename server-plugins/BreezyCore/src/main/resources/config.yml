@@ -36,7 +36,6 @@ abilities:
 # Mango Shovel Treasure Finder. Chance values are independent per eligible natural-terrain dig.
 treasure-finder:
   enabled: true
-  cooldown-seconds: 0 # 0 disables cooldown; passive finder rolls independently on each eligible dig
   natural-blocks: [DIRT, GRAVEL, SAND, STONE]
   chances:
     diamonds: 2
