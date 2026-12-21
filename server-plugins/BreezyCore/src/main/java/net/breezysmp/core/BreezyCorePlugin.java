@@ -2655,6 +2655,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || "§8Breezy Buy Orders".equals(title)
                 || "§8Confirm Auction Purchase".equals(title)
                 || "§8Confirm Order Fulfillment".equals(title)
+                || title.startsWith("§8Order Deliveries")
                 || title.startsWith("§8Order Manager")
                 || title.startsWith("§8Choose Order Item")
                 || title.startsWith("§8Manage Order")
@@ -2673,6 +2674,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean orderMenu = "§8Breezy Buy Orders".equals(title);
         boolean ahConfirm = "§8Confirm Auction Purchase".equals(title);
         boolean orderConfirm = "§8Confirm Order Fulfillment".equals(title);
+        if (title.startsWith("§8Order Deliveries")) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+            int slot = event.getRawSlot();
+            int page = orderPickerPages.getOrDefault(player.getUniqueId(), 0);
+            if (slot == 45) openOrderDeliveries(player, page - 1);
+            else if (slot == 53) openOrderDeliveries(player, page + 1);
+            else if (slot == 49) openOrdersGui(player, 0, "");
+            else if (slot == 51) {
+                ordersCommand(player, new String[]{"claim"});
+                openOrderDeliveries(player, page);
+            }
+            return;
+        }
         if (title.startsWith("§8Order Manager") || title.startsWith("§8Choose Order Item") || title.startsWith("§8Manage Order")) {
             event.setCancelled(true);
             if (event.getClickedInventory() != event.getView().getTopInventory()) return;
@@ -2708,7 +2723,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String filter = ah ? auctionGuiFilters.getOrDefault(player.getUniqueId(), "") : ordersGuiFilters.getOrDefault(player.getUniqueId(), "");
         if (!ah && slot == 46) { openOrderPicker(player, 0); return; }
         if (!ah && slot == 47) { openMyOrders(player, 0); return; }
-        if (!ah && slot == 51) { player.closeInventory(); player.performCommand("orders claim"); return; }
+        if (!ah && slot == 51) { openOrderDeliveries(player, 0); return; }
         if (slot == 45) { if (ah) openAuctionGui(player, page - 1, filter); else openOrdersGui(player, page - 1, filter); return; }
         if (slot == 48) { if (ah) openAuctionGui(player, page, filter); else openOrdersGui(player, page, filter); return; }
         if (slot == 49) { player.closeInventory(); player.sendMessage("§eSearch with §f/" + (ah ? "ah" : "orders") + " search <item>§e."); return; }
@@ -2976,6 +2991,24 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         gui.setItem(45, marketButton(Material.ARROW, "§ePrevious"));
         gui.setItem(49, marketButton(Material.BARRIER, "§cBack"));
         gui.setItem(53, marketButton(Material.ARROW, "§eNext"));
+        player.openInventory(gui);
+    }
+
+    private void openOrderDeliveries(Player player, int page) {
+        List<ItemStack> pending = orders.getList("pending-items." + player.getUniqueId(), List.of()).stream()
+                .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList();
+        int maxPage = Math.max(0, (pending.size() - 1) / 45);
+        page = Math.max(0, Math.min(page, maxPage));
+        orderPickerPages.put(player.getUniqueId(), page);
+        Inventory gui = Bukkit.createInventory(null, 54, "§8Order Deliveries");
+        for (int i = page * 45; i < Math.min(pending.size(), (page + 1) * 45); i++) {
+            gui.setItem(i % 45, pending.get(i).clone());
+        }
+        if (pending.isEmpty()) gui.setItem(22, marketButton(Material.GRAY_STAINED_GLASS_PANE, "§7No pending deliveries"));
+        gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
+        gui.setItem(49, marketButton(Material.BARRIER, "§cBack to orders"));
+        gui.setItem(51, marketButton(Material.HOPPER, "§aClaim deliveries", "§7Collect pending items into your inventory."));
+        gui.setItem(53, marketButton(Material.ARROW, "§eNext page"));
         player.openInventory(gui);
     }
 
