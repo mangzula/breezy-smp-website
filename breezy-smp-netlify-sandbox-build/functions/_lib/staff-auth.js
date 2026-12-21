@@ -1,6 +1,6 @@
 export async function serverAuthorized(request, env) {
   const expected = env.BREEZY_STAFF_SYNC_TOKEN || "";
-  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!expected || !supplied) return false;
   const encoder = new TextEncoder();
   const hashes = await Promise.all([
