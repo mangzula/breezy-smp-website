@@ -1936,13 +1936,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private String processStoreDelivery(JsonObject delivery) {
+        // Reject malformed queue entries before touching the ledger or balances.
         if (!delivery.has("delivery_id") || !delivery.has("minecraft_uuid")
-                || !delivery.has("product_id") || !delivery.has("quantity")) {
+                || !delivery.has("product_id") || !delivery.has("quantity")
+                || !delivery.get("delivery_id").isJsonPrimitive()
+                || !delivery.get("minecraft_uuid").isJsonPrimitive()
+                || !delivery.get("product_id").isJsonPrimitive()
+                || !delivery.get("quantity").isJsonPrimitive()) {
             return "NEEDS_MANUAL_REVIEW";
         }
 
         String deliveryId = delivery.get("delivery_id").getAsString();
-        if (deliveryId.isBlank()) return "NEEDS_MANUAL_REVIEW";
+        // Bukkit YAML uses dots as path separators. Keep IDs in a single ledger key.
+        if (!deliveryId.matches("[A-Za-z0-9_-]{1,128}")) return "NEEDS_MANUAL_REVIEW";
         String deliveredPath = "store-delivered." + deliveryId;
         if (mangcoinsConfig.getBoolean(deliveredPath, false)) return "DELIVERED";
 
@@ -1961,8 +1967,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
 
         String productId = delivery.get("product_id").getAsString();
-        int quantity = delivery.get("quantity").getAsInt();
-        if (quantity < 1 || quantity > 10) return "NEEDS_MANUAL_REVIEW";
+        // Do not silently truncate fractional quantities or accept oversized values.
+        String quantityText = delivery.get("quantity").getAsString();
+        if (!quantityText.matches("[1-9]|10")) return "NEEDS_MANUAL_REVIEW";
+        int quantity = Integer.parseInt(quantityText);
 
         // Explicit catalog mapping; unknown products stay in manual review.
         // Store catalog IDs map to virtual keys; bundles grant all keys in one save.
