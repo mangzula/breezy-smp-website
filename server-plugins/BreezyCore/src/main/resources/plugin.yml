@@ -5,10 +5,6 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
-  recipes:
-    description: View Breezy crafting recipes.
-    usage: /recipes
-    permission: breezycore.recipes
   daily:
     description: Claim your daily reward.
     usage: /daily
@@ -111,8 +107,6 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
-  breezycore.recipes:
-    default: true
   breezycore.daily:
     default: true
   breezycore.admin:
