@@ -123,7 +123,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private record TpaRequest(UUID requester, long expiresAt) {}
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
-    private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
+    private final Map<String, Long> abilityCooldowns = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -219,7 +219,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         auctionGuiEntries.remove(quittingId); ordersGuiEntries.remove(quittingId);
         friendsGuiEntries.remove(quittingId); pendingFriendRemovals.remove(quittingId); settingsPages.remove(quittingId);
         lastChatMessage.remove(quittingId);
-        abilityCooldowns.remove(quittingId);
+        abilityCooldowns.keySet().removeIf(key -> key.startsWith(quittingId + ":"));
         lastMessaged.remove(quittingId);
         lastMessaged.values().removeIf(quittingId::equals);
         notifyFriends(event.getPlayer(), false);
@@ -376,7 +376,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(Material.NETHERITE_SWORD);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Sword");
-            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Frost Trap", "§7Freeze 3s + Slowness 5s", "§8Cooldown: 5 minutes", "§8Expires 24 hours after issue"));
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Frost Trap", "§7Freeze 3s + Slowness 5s", "§8Cooldown: 45 seconds", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_sword");
@@ -384,7 +384,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(Material.TOTEM_OF_UNDYING);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Totem");
-            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Consumed on use · No expiry"));
+            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Cooldown: 2 minutes", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("vanishing_curse")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_totem");
@@ -393,7 +393,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(spearType == null ? Material.TRIDENT : spearType);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Spear");
-            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Wind Surge", "§7Knock back nearby players", "§7Gain Speed II for 5s", "§8Cooldown: 3 minutes", "§8Expires 24 hours after issue"));
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Wind Surge", "§7Knock back nearby players", "§7Gain Speed II for 5s", "§8Cooldown: 30 seconds", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_spear");
@@ -479,7 +479,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack used = player.getInventory().getItem(event.getHand());
         if (used == null || !used.hasItemMeta()
                 || !"breeze_totem".equals(used.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isToolExpired(used)) {
+            player.sendMessage("§cYour Breeze Totem has expired.");
+            return;
+        }
         if (isSpawnSafe(player.getLocation())) return;
+        if (!useAbilityCooldown(player, "wind-warden", 120_000L)) return;
         double range = getConfig().getDouble("abilities.wind-warden-range", 8.0);
         int pushed = 0;
         for (Player target : Bukkit.getOnlinePlayers()) {
@@ -510,13 +515,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("§cThat Breeze tool has expired.");
             return;
         }
-        UUID uuid = player.getUniqueId();
-        long now = System.currentTimeMillis();
-        long readyAt = abilityCooldowns.getOrDefault(uuid, 0L);
-        if (readyAt > now) {
-            player.sendMessage("§cAbility cooldown: " + Math.max(1, (readyAt - now + 999) / 1000) + "s.");
-            return;
-        }
         if (isSpawnSafe(player.getLocation())) {
             player.sendMessage("§cBreeze abilities cannot be used inside the spawn safe zone.");
             return;
@@ -538,7 +536,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     target.sendMessage("§bFrost Trap released. Slowness remains briefly.");
                 }
             }, 60L);
-            abilityCooldowns.put(uuid, now + 300_000L);
+            if (!useAbilityCooldown(player, "frost-trap", 45_000L)) return;
         } else {
             double range = getConfig().getDouble("abilities.wind-surge-range", 8.0);
             int hit = 0;
@@ -555,8 +553,29 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, false, true, true));
             player.sendMessage("§bWind Surge hit " + hit + " nearby player(s). Speed II granted for 5 seconds.");
-            abilityCooldowns.put(uuid, now + 180_000L);
+            if (!useAbilityCooldown(player, "wind-surge", 30_000L)) return;
         }
+    }
+
+    private boolean useAbilityCooldown(Player player, String ability, long durationMillis) {
+        String key = player.getUniqueId() + ":" + ability;
+        String path = "cooldowns." + player.getUniqueId() + "." + ability;
+        long now = System.currentTimeMillis();
+        long readyAt = abilityCooldowns.getOrDefault(key, mangcoinsConfig.getLong(path, 0L));
+        if (readyAt > now) {
+            long seconds = Math.max(1, (readyAt - now + 999) / 1000);
+            player.sendActionBar(net.kyori.adventure.text.Component.text("§c" + ability.replace('-', ' ') + " ready in " + seconds + "s"));
+            return false;
+        }
+        long nextReadyAt = now + durationMillis;
+        abilityCooldowns.put(key, nextReadyAt);
+        mangcoinsConfig.set(path, nextReadyAt);
+        try {
+            mangcoinsConfig.save(mangcoinsFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not persist ability cooldown for " + player.getUniqueId() + ": " + exception.getMessage());
+        }
+        return true;
     }
 
     private Player getAimedPlayer(Player player, double range) {
