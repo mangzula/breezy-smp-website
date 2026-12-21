@@ -19,6 +19,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
@@ -2073,6 +2074,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (ids.isEmpty()) gui.setItem(22, marketButton(Material.GRAY_STAINED_GLASS_PANE, "§7No orders found"));
         ordersGuiEntries.put(player.getUniqueId(), slots);
         player.openInventory(gui);
+    }
+
+    @EventHandler
+    public void onCustomMenuDrag(InventoryDragEvent event) {
+        String title = event.getView().getTitle();
+        if ("§8Breezy Auction House".equals(title)
+                || "§8Breezy Buy Orders".equals(title)
+                || "§8Confirm Auction Purchase".equals(title)
+                || "§8Confirm Order Fulfillment".equals(title)
+                || "§8Breezy Friends".equals(title)
+                || "§8Remove Friend?".equals(title)
+                || title.startsWith("§8Breezy Settings §7| §f")) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler
