@@ -91,11 +91,11 @@ daily:
 # Store IDs match the website catalog. Keys are virtual, not tradable items.
 crates:
   combat:
-    rewards: ["IRON_INGOT:16:40", "GOLD_INGOT:8:30", "DIAMOND:2:20", "EMERALD:4:10"]
+    rewards: ["IRON_INGOT:32:25", "GOLD_INGOT:16:20", "DIAMOND:4:15", "EMERALD:8:12", "GOLDEN_APPLE:2:10", "ENDER_PEARL:8:8", "OBSIDIAN:16:6", "NETHERITE_SCRAP:1:4"]
   elite:
-    rewards: ["DIAMOND:8:40", "EMERALD:12:30", "GOLDEN_APPLE:4:20", "NETHERITE_SCRAP:2:10"]
+    rewards: ["DIAMOND:12:25", "EMERALD:16:20", "GOLDEN_APPLE:6:15", "OBSIDIAN:32:12", "ENDER_PEARL:16:10", "NETHERITE_SCRAP:3:8", "ENCHANTED_GOLDEN_APPLE:1:6", "NETHERITE_INGOT:1:4"]
   breeze:
-    rewards: ["DIAMOND:24:40", "GOLDEN_APPLE:8:30", "NETHERITE_INGOT:1:20", "ENCHANTED_GOLDEN_APPLE:1:10"]
+    rewards: ["DIAMOND:32:22", "GOLDEN_APPLE:12:20", "EMERALD:32:16", "OBSIDIAN:64:12", "NETHERITE_SCRAP:6:10", "ENCHANTED_GOLDEN_APPLE:2:8", "NETHERITE_INGOT:2:7", "TOTEM_OF_UNDYING:1:5"]
   store-products:
     crate-combat: ["combat:1"]
     crate-elite: ["elite:1"]
