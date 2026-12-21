@@ -797,13 +797,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize("§c" + ability.replace('-', ' ') + " ready in " + seconds + "s"));
             return false;
         }
+        long previousReadyAt = mangcoinsConfig.getLong(path, 0L);
         long nextReadyAt = now + durationMillis;
         abilityCooldowns.put(key, nextReadyAt);
         mangcoinsConfig.set(path, nextReadyAt);
-        try {
-            mangcoinsConfig.save(mangcoinsFile);
-        } catch (IOException exception) {
-            getLogger().severe("Could not persist ability cooldown for " + player.getUniqueId() + ": " + exception.getMessage());
+        if (!saveMangcoins()) {
+            abilityCooldowns.remove(key);
+            mangcoinsConfig.set(path, previousReadyAt > 0 ? previousReadyAt : null);
+            player.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection()
+                    .deserialize("§cCould not save your ability cooldown. Try again."));
+            return false;
         }
         return true;
     }
