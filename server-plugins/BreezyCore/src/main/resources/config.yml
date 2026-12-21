@@ -9,8 +9,26 @@ economy:
 storage:
   balances-file: balances.yml
 
-# Set per-item prices using Bukkit Material names. No prices are enabled by default.
-sell-prices: {}
+# Draft base prices per item; review economy balance before release.
+# Bulk selling excludes spawners and items with metadata.
+sell-prices:
+  WHEAT: 1.00
+  CARROT: 1.00
+  POTATO: 1.00
+  BEETROOT: 1.00
+  SUGAR_CANE: 1.50
+  CACTUS: 1.50
+  MELON_SLICE: 0.50
+  PUMPKIN: 4.00
+  BONE: 1.00
+  ROTTEN_FLESH: 0.50
+  STRING: 1.00
+  GUNPOWDER: 2.00
+  IRON_INGOT: 5.00
+  GOLD_INGOT: 7.00
+  DIAMOND: 25.00
+  EMERALD: 15.00
+  NETHERITE_INGOT: 150.00
 
 # Main world used for the 200-block spawn safe zone.
 spawn-world: world
