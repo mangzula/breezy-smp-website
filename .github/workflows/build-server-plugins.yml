@@ -1,5 +1,9 @@
 name: Build Breezy SMP Plugins
 
+concurrency:
+  group: breezy-server-plugins-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     paths:
