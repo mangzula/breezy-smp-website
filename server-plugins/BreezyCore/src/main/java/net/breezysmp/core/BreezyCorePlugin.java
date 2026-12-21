@@ -1681,20 +1681,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         expireAuctions();
         if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
-            String search = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).toLowerCase() : "";
-            sender.sendMessage("§6§lBreezy Auction House");
-            ConfigurationSection listings = auctionListings();
-            int shown = 0;
-            for (String id : listings.getKeys(false)) {
-                String root = "listings." + id;
-                ItemStack item = auctions.getItemStack(root + ".item");
-                if (item == null) continue;
-                String itemName = item.getType().name().toLowerCase();
-                if (!search.isEmpty() && !itemName.contains(search)) continue;
-                sender.sendMessage("§e#" + id + " §f" + item.getAmount() + "x " + item.getType().name() + " §7— §a" + format(money(auctions.getString(root + ".price", "0"))) + " §8by " + auctions.getString(root + ".seller-name", "Unknown"));
-                shown++;
-            }
-            if (shown == 0) sender.sendMessage("§7No matching active listings.");
+            String filter = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
+            openAuctionGui(player, 0, filter);
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("search")) {
+            String filter = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
+            openAuctionGui(player, 0, filter);
             return true;
         }
         switch (args[0].toLowerCase()) {
@@ -1892,21 +1885,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("This command can only be used in-game."); return true;
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
-            expireOrders();
-            String filter = args.length > 1 ? args[1].toUpperCase() : "";
-            ConfigurationSection entries = orders.getConfigurationSection("entries");
-            sender.sendMessage("§6§lBreezy Player Buy Orders");
-            int shown = 0;
-            if (entries != null) for (String id : entries.getKeys(false)) {
-                String root = "entries." + id;
-                String material = orders.getString(root + ".material", "");
-                if (!filter.isEmpty() && !material.contains(filter)) continue;
-                sender.sendMessage("§e#" + id + " §f" + orders.getInt(root + ".amount") + "x " + material
-                        + " §7for §a" + format(money(orders.getString(root + ".price", "0")))
-                        + " §8by " + orders.getString(root + ".buyer-name", "Unknown"));
-                shown++;
-            }
-            if (shown == 0) sender.sendMessage("§7No matching open buy orders.");
+            String filter = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
+            openOrdersGui(player, 0, filter);
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("search")) {
+            String filter = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "";
+            openOrdersGui(player, 0, filter);
             return true;
         }
         switch (args[0].toLowerCase()) {
