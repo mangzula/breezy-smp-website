@@ -37,14 +37,15 @@ export async function onRequestPost({ request, env }) {
     ).bind(uuid.toLowerCase(), username, item.role, Math.floor(Date.now() / 1000)));
   }
 
-  const statements = [
-    db.prepare("UPDATE breezy_staff_bans SET status='REVOKED'")
-  ];
+  const banStatements = [];
+  const banIds = [];
 
   for (const item of bans) {
     if (!text(item?.punishmentId, 180) || !uuidPattern.test(text(item?.uuid, 40))) continue;
     const status = ["ACTIVE", "REVOKED", "EXPIRED", "APPEAL_APPROVED"].includes(item.status) ? item.status : "ACTIVE";
-    statements.push(db.prepare(
+    const punishmentId = text(item.punishmentId, 180);
+    banIds.push(punishmentId);
+    banStatements.push(db.prepare(
       "INSERT INTO breezy_staff_bans (punishment_id, minecraft_uuid, username, reason, actor_uuid, issued_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(punishment_id) DO UPDATE SET minecraft_uuid=excluded.minecraft_uuid, username=excluded.username, reason=excluded.reason, actor_uuid=excluded.actor_uuid, issued_at=excluded.issued_at, expires_at=excluded.expires_at, status=excluded.status"
     ).bind(text(item.punishmentId, 180), text(item.uuid, 40).toLowerCase(), text(item.username, 16), text(item.reason, 500),
       text(item.actorUuid, 40), Number(item.issuedAt) || Math.floor(Date.now() / 1000),
@@ -73,6 +74,15 @@ export async function onRequestPost({ request, env }) {
 
   try {
     await db.batch(roleStatements);
+    for (let i = 0; i < banStatements.length; i += 80) {
+      await db.batch(banStatements.slice(i, i + 80));
+    }
+    // Only revoke stale records after every supplied ban has been upserted.
+    // A failed chunk therefore cannot temporarily revoke the entire staff ban list.
+    const staleBanUpdate = banIds.length
+      ? db.prepare("UPDATE breezy_staff_bans SET status='REVOKED' WHERE punishment_id NOT IN (" + banIds.map(() => "?").join(",") + ")").bind(...banIds)
+      : db.prepare("UPDATE breezy_staff_bans SET status='REVOKED'");
+    await staleBanUpdate.run();
     for (let i = 0; i < statements.length; i += 80) {
       await db.batch(statements.slice(i, i + 80));
     }
