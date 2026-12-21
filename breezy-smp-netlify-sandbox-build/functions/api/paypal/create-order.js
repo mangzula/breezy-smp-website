@@ -59,8 +59,9 @@ export async function onRequestPost({ request, env }) {
           currency_code: "USD",
           value: total,
           breakdown: { item_total: { currency_code: "USD", value: total } }
-        }
-      , items: purchaseItems }],
+        },
+        items: purchaseItems
+      }],
       application_context: {
         brand_name: "Breezy SMP",
         shipping_preference: "NO_SHIPPING",
