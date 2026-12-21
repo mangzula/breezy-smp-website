@@ -40,3 +40,8 @@ storage:
   audit-file: audit.yml
 
 # Owners and co-owners can inspect server plugin/version commands.
+
+website:
+  api-base-url: "https://breezy-smp.pages.dev"
+  staff-token: ""
+  staff-sync-seconds: 120

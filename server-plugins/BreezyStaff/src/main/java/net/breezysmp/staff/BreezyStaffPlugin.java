@@ -25,6 +25,16 @@ import java.util.UUID;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.google.gson.Gson;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.event.Listener {
     private YamlConfiguration users;
@@ -39,6 +49,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private final Set<UUID> vanished = new HashSet<>();
     private record PublicChatLine(long timestamp, String message) {}
     private final Map<UUID, ConcurrentLinkedDeque<PublicChatLine>> recentPublicChat = new ConcurrentHashMap<>();
+    private final HttpClient staffHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    private final Gson staffGson = new Gson();
+    private final AtomicBoolean staffSyncRunning = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
@@ -57,6 +70,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         reportsFile = new File(getDataFolder(), "reports.yml");
         reports = YamlConfiguration.loadConfiguration(reportsFile);
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::beginStaffSync, 40L,
+                Math.max(1200L, getConfig().getLong("website.staff-sync-seconds", 120L) * 20L));
         getLogger().info("BreezyStaff enabled with independent role and audit storage.");
     }
 
@@ -226,6 +241,172 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
 
+
+    private void beginStaffSync() {
+        String base = getConfig().getString("website.api-base-url", "").replaceAll("/+$", "");
+        String token = getConfig().getString("website.staff-token", "").trim();
+        if (base.isBlank() || token.isBlank() || !staffSyncRunning.compareAndSet(false, true)) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            JsonObject snapshot = buildStaffSyncSnapshot();
+            CompletableFuture.runAsync(() -> {
+                try {
+                    HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/staff-sync"))
+                            .timeout(Duration.ofSeconds(20)).header("Authorization", "Bearer " + token)
+                            .header("Content-Type", "application/json")
+                            .POST(HttpRequest.BodyPublishers.ofString(staffGson.toJson(snapshot))).build();
+                    HttpResponse<String> response = staffHttp.send(request, HttpResponse.BodyHandlers.ofString());
+                    if (response.statusCode() != 200) {
+                        getLogger().warning("Staff portal sync returned HTTP " + response.statusCode() + ".");
+                        return;
+                    }
+                    pollAppealDecisions(base, token);
+                } catch (Exception exception) {
+                    getLogger().warning("Could not synchronize BreezyStaff portal data: " + exception.getClass().getSimpleName());
+                } finally {
+                    staffSyncRunning.set(false);
+                }
+            });
+        });
+    }
+
+    private JsonObject buildStaffSyncSnapshot() {
+        JsonObject root = new JsonObject();
+        JsonArray staff = new JsonArray();
+        Map<UUID, String> roleMap = new java.util.LinkedHashMap<>();
+        for (String value : getConfig().getStringList("owners")) addConfiguredRole(roleMap, value, "OWNER");
+        for (String value : getConfig().getStringList("co-owners")) addConfiguredRole(roleMap, value, "CO_OWNER");
+        var assigned = users.getConfigurationSection("roles");
+        if (assigned != null) for (String value : assigned.getKeys(false)) {
+            try {
+                UUID uuid = UUID.fromString(value);
+                roleMap.putIfAbsent(uuid, users.getString("roles." + value, "MEMBER").toUpperCase());
+            } catch (IllegalArgumentException ignored) {}
+        }
+        for (Map.Entry<UUID, String> entry : roleMap.entrySet()) {
+            String role = entry.getValue();
+            if (!Set.of("OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER").contains(role)) continue;
+            JsonObject item = new JsonObject();
+            item.addProperty("uuid", entry.getKey().toString());
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(entry.getKey());
+            item.addProperty("username", offline.getName() == null ? "Unknown" : offline.getName());
+            item.addProperty("role", role);
+            staff.add(item);
+        }
+        root.add("staff", staff);
+
+        JsonArray bans = new JsonArray();
+        var banSection = punishments.getConfigurationSection("bans");
+        if (banSection != null) for (String key : banSection.getKeys(false)) {
+            try {
+                UUID uuid = UUID.fromString(key);
+                String path = "bans." + key;
+                long issuedAt = punishments.getLong(path + ".issued-at", 0L);
+                long expiresAt = punishments.getLong(path + ".expires", 0L);
+                String status = expiresAt > 0 && expiresAt <= System.currentTimeMillis() / 1000L ? "EXPIRED" : "ACTIVE";
+                JsonObject item = new JsonObject();
+                item.addProperty("punishmentId", uuid + ":" + issuedAt);
+                item.addProperty("uuid", uuid.toString());
+                OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
+                item.addProperty("username", offline.getName() == null ? key : offline.getName());
+                item.addProperty("reason", punishments.getString(path + ".reason", "Banned from Breezy SMP"));
+                item.addProperty("actorUuid", punishments.getString(path + ".actor", ""));
+                item.addProperty("issuedAt", issuedAt);
+                item.addProperty("expiresAt", expiresAt);
+                item.addProperty("status", status);
+                bans.add(item);
+            } catch (IllegalArgumentException ignored) {}
+        }
+        root.add("bans", bans);
+
+        JsonArray reportArray = new JsonArray();
+        var reportSection = reports.getConfigurationSection("entries");
+        if (reportSection != null) for (String id : reportSection.getKeys(false)) {
+            String path = "entries." + id;
+            try {
+                JsonObject item = new JsonObject();
+                item.addProperty("id", Integer.parseInt(id));
+                item.addProperty("reporterUuid", reports.getString(path + ".reporter-uuid", ""));
+                item.addProperty("reporterUsername", reports.getString(path + ".reporter-name", "Unknown"));
+                item.addProperty("targetUuid", reports.getString(path + ".target-uuid", ""));
+                item.addProperty("targetUsername", reports.getString(path + ".target-name", "Unknown"));
+                item.addProperty("reason", reports.getString(path + ".reason", ""));
+                item.addProperty("status", reports.getString(path + ".status", "OPEN"));
+                item.addProperty("createdAt", reports.getString(path + ".created", ""));
+                JsonObject evidence = new JsonObject();
+                evidence.addProperty("targetOnline", reports.getBoolean(path + ".evidence.target-online", false));
+                JsonArray chat = new JsonArray();
+                for (String line : reports.getStringList(path + ".evidence.recent-public-chat")) chat.add(line);
+                evidence.add("recentPublicChat", chat);
+                item.add("evidence", evidence);
+                reportArray.add(item);
+            } catch (NumberFormatException ignored) {}
+        }
+        root.add("reports", reportArray);
+
+        JsonArray auditArray = new JsonArray();
+        var auditSection = audit.getConfigurationSection("entries");
+        if (auditSection != null) for (String id : auditSection.getKeys(false)) {
+            try {
+                String path = "entries." + id;
+                JsonObject item = new JsonObject();
+                item.addProperty("id", Integer.parseInt(id));
+                item.addProperty("time", audit.getString(path + ".time", ""));
+                item.addProperty("actor", audit.getString(path + ".actor", "Unknown"));
+                item.addProperty("action", audit.getString(path + ".action", "UNKNOWN"));
+                item.addProperty("target", audit.getString(path + ".target", "Unknown"));
+                item.addProperty("details", audit.getString(path + ".details", ""));
+                auditArray.add(item);
+            } catch (NumberFormatException ignored) {}
+        }
+        root.add("audit", auditArray);
+        return root;
+    }
+
+    private void addConfiguredRole(Map<UUID, String> roles, String value, String role) {
+        try { roles.put(UUID.fromString(value), role); }
+        catch (IllegalArgumentException ignored) { getLogger().warning("Ignoring invalid UUID in " + role + " configuration."); }
+    }
+
+    private void pollAppealDecisions(String base, String token) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/appeal-decisions"))
+                .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token)
+                .header("Accept", "application/json").GET().build();
+        HttpResponse<String> response = staffHttp.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            getLogger().warning("Staff appeal decision poll returned HTTP " + response.statusCode() + ".");
+            return;
+        }
+        JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+        JsonArray decisions = root.has("decisions") && root.get("decisions").isJsonArray()
+                ? root.getAsJsonArray("decisions") : new JsonArray();
+        for (var element : decisions) {
+            if (!element.isJsonObject()) continue;
+            JsonObject decision = element.getAsJsonObject();
+            int appealId = decision.has("id") ? decision.get("id").getAsInt() : 0;
+            String rawUuid = decision.has("player_uuid") ? decision.get("player_uuid").getAsString() : "";
+            String punishmentId = decision.has("punishment_id") ? decision.get("punishment_id").getAsString() : "";
+            UUID uuid;
+            try { uuid = UUID.fromString(rawUuid); }
+            catch (IllegalArgumentException exception) { continue; }
+            String path = "bans." + uuid;
+            long issuedAt = punishments.getLong(path + ".issued-at", 0L);
+            if (!punishments.contains(path) || !punishmentId.equals(uuid + ":" + issuedAt)) {
+                getLogger().warning("Approved appeal #" + appealId + " does not match the player's current ban; leaving it for manual review.");
+                continue;
+            }
+            punishments.set(path, null);
+            save(punishments, punishmentsFile);
+            log("WEBSITE STAFF", "APPEAL_APPROVED", decision.has("player_username")
+                    ? decision.get("player_username").getAsString() : uuid.toString(), "Appeal #" + appealId);
+            HttpRequest ack = HttpRequest.newBuilder(URI.create(base + "/api/server/appeal-ack"))
+                    .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"appealId\":" + appealId + "}")).build();
+            HttpResponse<String> ackResponse = staffHttp.send(ack, HttpResponse.BodyHandlers.ofString());
+            if (ackResponse.statusCode() != 200) getLogger().warning("Appeal #" + appealId + " was applied locally but acknowledgement returned HTTP " + ackResponse.statusCode() + ".");
+        }
+    }
+
     private void updateTabName(Player player) {
         String role = role(player.getUniqueId());
         String prefix = switch (role) {
@@ -340,6 +521,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
         String root = "bans." + target.getUniqueId();
         punishments.set(root + ".expires", expires);
+        punishments.set(root + ".issued-at", System.currentTimeMillis() / 1000L);
         punishments.set(root + ".reason", reason);
         punishments.set(root + ".actor", sender instanceof Player staffActor ? staffActor.getUniqueId().toString() : "CONSOLE");
         save(punishments, punishmentsFile);
