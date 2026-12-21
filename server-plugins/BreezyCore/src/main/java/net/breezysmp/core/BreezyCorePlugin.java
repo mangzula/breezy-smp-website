@@ -108,6 +108,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Map<Integer, String>> ordersGuiEntries = new HashMap<>();
     private final Map<UUID, Map<Integer, String>> friendsGuiEntries = new HashMap<>();
     private final Map<UUID, UUID> pendingFriendRemovals = new HashMap<>();
+    private final Map<UUID, Integer> settingsPages = new HashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
     private File homesFile;
@@ -216,7 +217,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         auctionGuiPages.remove(quittingId); ordersGuiPages.remove(quittingId);
         auctionGuiFilters.remove(quittingId); ordersGuiFilters.remove(quittingId);
         auctionGuiEntries.remove(quittingId); ordersGuiEntries.remove(quittingId);
-        friendsGuiEntries.remove(quittingId); pendingFriendRemovals.remove(quittingId);
+        friendsGuiEntries.remove(quittingId); pendingFriendRemovals.remove(quittingId); settingsPages.remove(quittingId);
         lastChatMessage.remove(quittingId);
         abilityCooldowns.remove(quittingId);
         lastMessaged.remove(quittingId);
@@ -800,12 +801,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Scoreboard board = playerBoards.get(uuid);
         if (objective == null || board == null) return;
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
-        List<String> lines = List.of(
-                "§7Money: §a" + format(balance(uuid)),
-                "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
-                "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Ping: §f" + Math.max(0, player.getPing()) + "ms"
-        );
+        List<String> lines = new ArrayList<>();
+        if (social.getBoolean("settings." + uuid + ".show-money", true)) lines.add("§7Money: §a" + format(balance(uuid)));
+        if (social.getBoolean("settings." + uuid + ".show-mangcoins", true)) lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
+        if (social.getBoolean("settings." + uuid + ".show-players", true)) lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+        if (social.getBoolean("settings." + uuid + ".show-ping", true)) lines.add("§7Ping: §f" + Math.max(0, player.getPing()) + "ms");
+        if (!social.getBoolean("settings." + uuid + ".scoreboard-enabled", true)) lines.clear();
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
         scoreboardLines.put(uuid, lines);
@@ -816,6 +817,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onGlobalChat(AsyncPlayerChatEvent event) {
         long now = System.currentTimeMillis();
         UUID uuid = event.getPlayer().getUniqueId();
+        if (!social.getBoolean("settings." + uuid + ".public-chat", true)) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cPublic chat is disabled in your settings.");
+            return;
+        }
         Long previous = lastChatMessage.putIfAbsent(uuid, now);
         if (previous != null && now - previous < 5_000L) {
             event.setCancelled(true);
@@ -947,6 +953,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (args.length != 1) { requester.sendMessage("Usage: /tpa <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (!social.getBoolean("settings." + target.getUniqueId() + ".allow-tpa", true)) { requester.sendMessage("That player is not accepting teleport requests."); return true; }
         if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
         tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
         requester.sendMessage("Teleport request sent to " + target.getName() + ".");
@@ -1177,19 +1184,55 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean settingsCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
-        Inventory inventory = Bukkit.createInventory(null, 27, "§8Breezy Settings");
-        for (int slot = 0; slot < 27; slot++) if (slot < 9 || slot > 17)
-            inventory.setItem(slot, socialMenuItem(Material.BLACK_STAINED_GLASS_PANE, " ", List.of()));
-        String base = "settings." + player.getUniqueId() + ".";
-        boolean friendAlerts = social.getBoolean(base + "friend-alerts", true);
-        boolean pmEnabled = social.getBoolean(base + "pm-enabled", true);
-        boolean requestAlerts = social.getBoolean(base + "request-alerts", true);
-        inventory.setItem(10, settingItem(friendAlerts ? Material.LIME_DYE : Material.GRAY_DYE, "Friend Join Alerts", friendAlerts ? "ON" : "OFF"));
-        inventory.setItem(13, settingItem(pmEnabled ? Material.LIME_DYE : Material.GRAY_DYE, "Private Messages", pmEnabled ? "ON" : "OFF"));
-        inventory.setItem(16, settingItem(requestAlerts ? Material.LIME_DYE : Material.GRAY_DYE, "Friend Request Alerts", requestAlerts ? "ON" : "OFF"));
-        inventory.setItem(22, socialMenuItem(Material.PLAYER_HEAD, "§bFriends", List.of("§7Manage friends and incoming requests")));
-        player.openInventory(inventory);
+        openSettingsPage(player, 0);
         return true;
+    }
+
+    private void openSettingsPage(Player player, int page) {
+        page = Math.max(0, Math.min(3, page));
+        settingsPages.put(player.getUniqueId(), page);
+        String[] names = {"Chat", "Notifications", "Privacy", "Scoreboard"};
+        Material[] icons = {Material.WRITABLE_BOOK, Material.BELL, Material.ENDER_EYE, Material.PAINTING};
+        Inventory inventory = Bukkit.createInventory(null, 54, "§8Breezy Settings §7| §f" + names[page]);
+        for (int slot = 0; slot < 54; slot++) {
+            if (slot < 9 || slot > 44 || slot % 9 == 0 || slot % 9 == 8)
+                inventory.setItem(slot, socialMenuItem(Material.BLACK_STAINED_GLASS_PANE, " ", List.of()));
+        }
+        String base = "settings." + player.getUniqueId() + ".";
+        for (int i = 0; i < 4; i++) {
+            boolean selected = i == page;
+            inventory.setItem(45 + i, socialMenuItem(selected ? Material.LIME_STAINED_GLASS_PANE : icons[i],
+                    (selected ? "§a§l" : "§e") + names[i], List.of(selected ? "§7Currently viewing" : "§7Open " + names[i] + " settings")));
+        }
+        inventory.setItem(49, socialMenuItem(Material.PLAYER_HEAD, "§bFriends", List.of("§7Manage friends and requests", "§eClick to open")));
+        inventory.setItem(53, socialMenuItem(Material.BARRIER, "§cClose", List.of("§7Close settings")));
+        String[] keys;
+        String[] labels;
+        Material[] materials;
+        if (page == 0) {
+            keys = new String[]{"public-chat", "pm-enabled"};
+            labels = new String[]{"Public Chat", "Private Messages"};
+            materials = new Material[]{Material.OAK_SIGN, Material.WRITABLE_BOOK};
+        } else if (page == 1) {
+            keys = new String[]{"friend-alerts", "request-alerts", "payment-alerts"};
+            labels = new String[]{"Friend Join Alerts", "Friend Request Alerts", "Payment Alerts"};
+            materials = new Material[]{Material.PLAYER_HEAD, Material.PAPER, Material.GOLD_INGOT};
+        } else if (page == 2) {
+            keys = new String[]{"allow-tpa", "allow-pay"};
+            labels = new String[]{"Accept TPA Requests", "Accept Payments"};
+            materials = new Material[]{Material.ENDER_PEARL, Material.EMERALD};
+        } else {
+            keys = new String[]{"scoreboard-enabled", "show-money", "show-mangcoins", "show-players", "show-ping"};
+            labels = new String[]{"Scoreboard", "Show Money", "Show Mangcoins", "Show Players", "Show Ping"};
+            materials = new Material[]{Material.PAINTING, Material.GOLD_INGOT, Material.SUNFLOWER, Material.PLAYER_HEAD, Material.CLOCK};
+        }
+        int[] slots = {20, 22, 24, 29, 31};
+        for (int i = 0; i < keys.length; i++) {
+            boolean enabled = social.getBoolean(base + keys[i], true);
+            inventory.setItem(slots[i], settingItem(enabled ? Material.LIME_DYE : Material.GRAY_DYE,
+                    labels[i], enabled ? "§aON" : "§cOFF"));
+        }
+        player.openInventory(inventory);
     }
 
     @EventHandler
@@ -1197,7 +1240,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) return;
         String title = event.getView().getTitle();
         boolean friendsMenu = "§8Breezy Friends".equals(title);
-        boolean settingsMenu = "§8Breezy Settings".equals(title);
+        boolean settingsMenu = title.startsWith("§8Breezy Settings §7| §f");
         boolean removeConfirm = "§8Remove Friend?".equals(title);
         if (!friendsMenu && !settingsMenu && !removeConfirm) return;
         event.setCancelled(true);
@@ -1212,10 +1255,27 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         if (settingsMenu) {
-            String base = "settings." + ownId + ".";
-            String key = switch (slot) { case 10 -> "friend-alerts"; case 13 -> "pm-enabled"; case 16 -> "request-alerts"; default -> null; };
-            if (key != null) { social.set(base + key, !social.getBoolean(base + key, true)); saveSocial(); settingsCommand(player); }
-            else if (slot == 22) openFriendsGui(player);
+            int page = settingsPages.getOrDefault(ownId, 0);
+            if (slot >= 45 && slot <= 48) { openSettingsPage(player, slot - 45); return; }
+            if (slot == 49) { openFriendsGui(player); return; }
+            if (slot == 53) { player.closeInventory(); return; }
+            String[][] pageKeys = {
+                {"public-chat", "pm-enabled"},
+                {"friend-alerts", "request-alerts", "payment-alerts"},
+                {"allow-tpa", "allow-pay"},
+                {"scoreboard-enabled", "show-money", "show-mangcoins", "show-players", "show-ping"}
+            };
+            int[] toggleSlots = {20, 22, 24, 29, 31};
+            for (int i = 0; i < pageKeys[page].length; i++) {
+                if (slot == toggleSlots[i]) {
+                    String path = "settings." + ownId + "." + pageKeys[page][i];
+                    social.set(path, !social.getBoolean(path, true));
+                    saveSocial();
+                    if (page == 3) updateScoreboard(player);
+                    openSettingsPage(player, page);
+                    return;
+                }
+            }
             return;
         }
         if (slot == 45) { settingsCommand(player); return; }
@@ -1519,6 +1579,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("You cannot pay yourself.");
             return true;
         }
+        if (!social.getBoolean("settings." + recipient.getUniqueId() + ".allow-pay", true)) {
+            sender.sendMessage("That player is not accepting payments right now.");
+            return true;
+        }
         if (!earnedMoney.contains(payer.getUniqueId())) {
             sender.sendMessage("You must earn Money before you can pay players.");
             return true;
@@ -1552,7 +1616,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveBalances();
         recordTransaction("PAY", payer.getUniqueId(), recipient.getUniqueId(), amount, "Player payment");
         payer.sendMessage("You paid " + recipient.getName() + " " + format(amount) + ".");
-        recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
+        if (social.getBoolean("settings." + recipient.getUniqueId() + ".payment-alerts", true))
+            recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
         return true;
     }
 
