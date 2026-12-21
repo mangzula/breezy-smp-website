@@ -45,6 +45,7 @@ jobs:
           node --check functions/api/server/staff-sync.js
           node --check functions/api/server/appeal-decisions.js
           node --check functions/api/server/appeal-ack.js
+          node --check functions/api/server/player-data.js
           node --check functions/api/appeals.js
           node --check functions/api/staff/appeals.js
           node --check functions/api/staff/reports.js
