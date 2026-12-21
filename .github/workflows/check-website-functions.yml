@@ -41,3 +41,13 @@ jobs:
           node --check functions/api/paypal/webhook.js
           node --check functions/api/store/deliveries.js
           node --check functions/api/store/deliveries/ack.js
+          node --check functions/_lib/staff-auth.js
+          node --check functions/api/server/staff-sync.js
+          node --check functions/api/server/appeal-decisions.js
+          node --check functions/api/server/appeal-ack.js
+          node --check functions/api/appeals.js
+          node --check functions/api/staff/appeals.js
+          node --check functions/api/staff/reports.js
+          node --check functions/api/staff/audit.js
+          node --check public/appeals.js
+          node --check public/staff.js
