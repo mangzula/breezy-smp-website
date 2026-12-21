@@ -45,6 +45,8 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.Particle;
 import org.bukkit.block.TileState;
 import org.bukkit.block.Chest;
+import org.bukkit.block.CreatureSpawner;
+import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.entity.Item;
 import org.bukkit.NamespacedKey;
@@ -446,6 +448,40 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
         target.sendMessage("§6You received a Mango Pickaxe.");
         return true;
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSpawnerSilkTouchBreak(BlockBreakEvent event) {
+        if (event.getBlock().getType() != Material.SPAWNER) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        Enchantment silkTouch = Enchantment.getByKey(NamespacedKey.minecraft("silk_touch"));
+        if (silkTouch == null || !tool.containsEnchantment(silkTouch)) return;
+        if (!(event.getBlock().getState() instanceof CreatureSpawner spawner)) return;
+
+        ItemStack drop = new ItemStack(Material.SPAWNER);
+        if (drop.getItemMeta() instanceof BlockStateMeta meta) {
+            meta.setBlockState(spawner);
+            drop.setItemMeta(meta);
+        }
+        event.setDropItems(false);
+        event.setExpToDrop(0);
+        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(drop);
+        for (ItemStack leftover : leftovers.values())
+            player.getWorld().dropItemNaturally(event.getBlock().getLocation(), leftover);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSpawnerPlace(BlockPlaceEvent event) {
+        if (event.getBlockPlaced().getType() != Material.SPAWNER) return;
+        ItemStack item = event.getItemInHand();
+        if (!(item.getItemMeta() instanceof BlockStateMeta meta)) return;
+        org.bukkit.block.BlockState stored = meta.getBlockState();
+        if (!(stored instanceof CreatureSpawner source)
+                || !(event.getBlockPlaced().getState() instanceof CreatureSpawner placed)) return;
+        placed.setSpawnedType(source.getSpawnedType());
+        placed.setDelay(source.getDelay());
+        placed.update(true, false);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -1845,7 +1881,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
         List<ItemStack> emptied = new ArrayList<>();
         for (ItemStack stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.getType().isAir()) continue;
+            if (stack == null || stack.getType().isAir() || stack.getType() == Material.SPAWNER) continue;
             String key = stack.getType().name();
             if (!prices.contains(key)) continue;
             BigDecimal unitPrice = money(String.valueOf(prices.get(key)));
@@ -2101,6 +2137,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     player.sendMessage("Hold the item you want to list.");
                     return true;
                 }
+                if (hand.getType() == Material.SPAWNER) {
+                    player.sendMessage("Spawner blocks cannot be listed on the Auction House.");
+                    return true;
+                }
                 BigDecimal price;
                 try {
                     price = new BigDecimal(args[1]).setScale(2, RoundingMode.UNNECESSARY);
@@ -2306,8 +2346,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     return true;
                 }
                 Material material = Material.matchMaterial(args[1]);
-                if (material == null || !material.isItem() || material.isAir()) {
-                    player.sendMessage("Enter a valid item material.");
+                if (material == null || !material.isItem() || material.isAir() || material == Material.SPAWNER) {
+                    player.sendMessage("Enter a valid item material (spawners cannot be ordered).");
                     return true;
                 }
                 int quantity;
@@ -2351,7 +2391,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 Material material = Material.matchMaterial(orders.getString(root + ".material", ""));
                 int quantity = orders.getInt(root + ".amount", 0);
                 BigDecimal price = money(orders.getString(root + ".price", "0"));
-                if (material == null || quantity < 1 || price.signum() <= 0) {
+                if (material == null || material == Material.SPAWNER || quantity < 1 || price.signum() <= 0) {
                     player.sendMessage("This order has invalid data. Contact staff."); return true;
                 }
                 if (!earnedMoney.contains(buyer)) {
