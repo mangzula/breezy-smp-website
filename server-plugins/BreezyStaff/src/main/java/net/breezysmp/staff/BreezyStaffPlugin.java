@@ -454,18 +454,38 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("This command can only be used in-game."); return true;
         }
         if (args.length < 2) { sender.sendMessage("Usage: /report <player> <reason>"); return true; }
-        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
-        if (reason.length() > 300) { sender.sendMessage("Keep reports under 300 characters."); return true; }
+        if (!args[0].matches("[A-Za-z0-9_]{3,16}")) {
+            sender.sendMessage("Enter a valid Minecraft username."); return true;
+        }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (target.getUniqueId().equals(reporter.getUniqueId())) {
+            sender.sendMessage("You cannot report yourself."); return true;
+        }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).trim();
+        if (reason.isBlank() || reason.length() > 300) {
+            sender.sendMessage("Reports must contain a reason under 300 characters."); return true;
+        }
+        String cooldownPath = "report-cooldowns." + reporter.getUniqueId();
+        long lastReport = reports.getLong(cooldownPath, 0L);
+        long now = System.currentTimeMillis();
+        long wait = 30_000L - (now - lastReport);
+        if (wait > 0) {
+            sender.sendMessage("§cPlease wait " + Math.max(1, (wait + 999) / 1000) + "s before submitting another report.");
+            return true;
+        }
         int id = reports.getInt("next-id", 1);
         String root = "entries." + id;
         reports.set(root + ".reporter-uuid", reporter.getUniqueId().toString());
         reports.set(root + ".reporter-name", reporter.getName());
+        reports.set(root + ".target-uuid", target.getUniqueId().toString());
         reports.set(root + ".target-name", args[0]);
         reports.set(root + ".reason", reason);
         reports.set(root + ".status", "OPEN");
         reports.set(root + ".created", Instant.now().toString());
+        reports.set(cooldownPath, now);
         reports.set("next-id", id + 1);
         save(reports, reportsFile);
+        log(reporter.getName(), "PLAYER_REPORT", args[0], "Report #" + id + ": " + reason);
         for (Player staff : Bukkit.getOnlinePlayers()) {
             if (hasStaffPermission(staff.getUniqueId(), "reports.review")) {
                 staff.sendMessage("§c[Report #" + id + "] §f" + reporter.getName() + " reported " + args[0] + ": " + reason);
@@ -512,6 +532,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         reports.set(root + ".resolution", resolution);
         save(reports, reportsFile);
         log(staff.getName(), "REPORT_CLOSED", args[0], resolution);
+        String reporterUuid = reports.getString(root + ".reporter-uuid", "");
+        try {
+            Player reporter = Bukkit.getPlayer(UUID.fromString(reporterUuid));
+            if (reporter != null) reporter.sendMessage("§aYour report #" + args[0] + " was reviewed. §7" + resolution);
+        } catch (IllegalArgumentException ignored) {
+            getLogger().warning("Report #" + args[0] + " has an invalid reporter UUID.");
+        }
         sender.sendMessage("Closed report #" + args[0] + ".");
         return true;
     }
