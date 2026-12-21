@@ -2169,7 +2169,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private static final List<String> MANGSHOP_TOOLS = List.of(
-            "mangopickaxe", "mangoshovel", "mangoaxe", "mangohoe", "breezesword", "breezespear", "breezetotem");
+            "mangohoe", "mangoshovel", "mangoaxe", "mangopickaxe", "breezetotem", "breezesword", "breezespear");
 
     private boolean mangshopCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
