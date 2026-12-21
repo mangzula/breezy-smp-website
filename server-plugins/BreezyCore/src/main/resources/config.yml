@@ -87,13 +87,19 @@ daily:
     - {money: "500.00", items: ["GOLDEN_APPLE:1"]}
     - {money: "750.00", items: ["DIAMOND:5", "EXPERIENCE_BOTTLE:16"]}
 
-# Draft crate rewards: MATERIAL:amount:weight. Odds are proportional to weight.
-# Store product IDs must match the website catalog before enabling key delivery.
+# Draft loot tables: MATERIAL:amount:weight. Review odds and rewards before enabling sales.
+# Store IDs match the website catalog. Keys are virtual, not tradable items.
 crates:
-  common:
+  combat:
     rewards: ["IRON_INGOT:16:40", "GOLD_INGOT:8:30", "DIAMOND:2:20", "EMERALD:4:10"]
-  rare:
+  elite:
     rewards: ["DIAMOND:8:40", "EMERALD:12:30", "GOLDEN_APPLE:4:20", "NETHERITE_SCRAP:2:10"]
-  legendary:
+  breeze:
     rewards: ["DIAMOND:24:40", "GOLDEN_APPLE:8:30", "NETHERITE_INGOT:1:20", "ENCHANTED_GOLDEN_APPLE:1:10"]
-  store-products: {}
+  store-products:
+    crate-combat: ["combat:1"]
+    crate-elite: ["elite:1"]
+    crate-breeze: ["breeze:1"]
+    bundle-combat: ["combat:3", "elite:1"]
+    bundle-elite: ["elite:3", "breeze:2"]
+    bundle-ultimate: ["combat:5", "elite:3", "breeze:2"]
