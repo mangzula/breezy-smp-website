@@ -359,6 +359,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "pay" -> payCommand(sender, args);
             case "baltop" -> baltopCommand(sender);
             case "sell" -> sellCommand(sender, args);
+            case "crate" -> crateCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
             case "mangcoins" -> mangcoinsCommand(sender);
@@ -2107,6 +2108,134 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         } catch (IOException exception) {
             getLogger().severe("Could not save transaction history: " + exception.getMessage());
         }
+    }
+
+    // Virtual crate keys are stored with the delivery ledger, not as tradable items.
+    private final String[] crateIds = {"common", "rare", "legendary"};
+
+    private boolean crateId(String id) {
+        return java.util.Arrays.asList(crateIds).contains(id);
+    }
+
+    private int crateKeys(UUID id, String type) {
+        return Math.max(0, mangcoinsConfig.getInt("crate-keys." + id + "." + type, 0));
+    }
+
+    private boolean grantCrateKeys(UUID id, String type, int amount) {
+        if (!crateId(type) || amount < 1 || amount > 1000) return false;
+        String path = "crate-keys." + id + "." + type;
+        int old = crateKeys(id, type);
+        int updated;
+        try { updated = Math.addExact(old, amount); } catch (ArithmeticException ex) { return false; }
+        mangcoinsConfig.set(path, updated);
+        if (!saveMangcoins()) { mangcoinsConfig.set(path, old); return false; }
+        return true;
+    }
+
+    private boolean crateCommand(CommandSender sender, String[] args) {
+        if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
+            if (!sender.hasPermission("breezycore.admin")) return true;
+            Player target = Bukkit.getPlayerExact(args[1]);
+            String type = args[2].toLowerCase(Locale.ROOT);
+            int amount;
+            try { amount = Integer.parseInt(args[3]); } catch (NumberFormatException ex) { sender.sendMessage("Invalid amount."); return true; }
+            if (target == null || !grantCrateKeys(target.getUniqueId(), type, amount)) {
+                sender.sendMessage("Could not grant keys. Use an online player, valid crate and amount 1-1000."); return true;
+            }
+            sender.sendMessage("Granted " + amount + " " + type + " keys to " + target.getName());
+            return true;
+        }
+        if (!(sender instanceof Player player)) return true;
+        if (args.length != 0) { player.sendMessage("Use /crate"); return true; }
+        Inventory inv = Bukkit.createInventory(null, 27, "§8Breezy Crates");
+        for (int i = 0; i < crateIds.length; i++) {
+            String type = crateIds[i];
+            inv.setItem(11 + i * 2, marketButton(Material.TRIPWIRE_HOOK, "§e" + type + " crate",
+                "§7Keys: §f" + crateKeys(player.getUniqueId(), type), "§eClick to view rewards"));
+        }
+        player.openInventory(inv);
+        return true;
+    }
+
+    private void openCratePreview(Player player, String type) {
+        Inventory inv = Bukkit.createInventory(null, 54, "§8Crate: " + type);
+        List<String> rewards = getConfig().getStringList("crates." + type + ".rewards");
+        int slot = 0;
+        for (String reward : rewards) {
+            if (slot >= 45) break;
+            String[] parts = reward.split(":");
+            if (parts.length != 3) continue;
+            try {
+                Material material = Material.matchMaterial(parts[0]);
+                int weight = Integer.parseInt(parts[2]);
+                if (material == null || !material.isItem() || weight <= 0) continue;
+                inv.setItem(slot++, marketButton(material, "§f" + parts[0] + " x" + parts[1],
+                    "§7Weight: §f" + weight));
+            } catch (NumberFormatException ignored) {}
+        }
+        inv.setItem(49, marketButton(Material.TRIPWIRE_HOOK, "§aOpen crate",
+            "§7Keys: §f" + crateKeys(player.getUniqueId(), type), "§7Click to use one key"));
+        inv.setItem(45, marketButton(Material.ARROW, "§eBack"));
+        player.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onCrateClick(InventoryClickEvent event) {
+        String title = event.getView().getTitle();
+        if (!title.equals("§8Breezy Crates") && !title.startsWith("§8Crate: ")) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        int slot = event.getRawSlot();
+        if (title.equals("§8Breezy Crates")) {
+            if (slot == 11 || slot == 13 || slot == 15) {
+                String type = crateIds[(slot - 11) / 2];
+                Bukkit.getScheduler().runTask(this, () -> openCratePreview(player, type));
+            }
+            return;
+        }
+        String type = title.substring("§8Crate: ".length());
+        if (!crateId(type)) return;
+        if (slot == 45) { Bukkit.getScheduler().runTask(this, () -> crateCommand(player, new String[0])); return; }
+        if (slot != 49) return;
+        UUID id = player.getUniqueId();
+        int keys = crateKeys(id, type);
+        if (keys < 1) { player.sendMessage("§cYou have no keys for this crate."); return; }
+        List<String> rewards = getConfig().getStringList("crates." + type + ".rewards");
+        List<ItemStack> items = new ArrayList<>();
+        List<Integer> weights = new ArrayList<>();
+        int total = 0;
+        for (String reward : rewards) {
+            String[] parts = reward.split(":");
+            if (parts.length != 3) continue;
+            try {
+                Material material = Material.matchMaterial(parts[0]);
+                int amount = Integer.parseInt(parts[1]), weight = Integer.parseInt(parts[2]);
+                if (material == null || material.isAir() || !material.isItem() || amount < 1
+                    || amount > material.getMaxStackSize() || weight < 1 || weight > 10000) continue;
+                items.add(new ItemStack(material, amount)); weights.add(weight); total += weight;
+            } catch (NumberFormatException ignored) {}
+        }
+        if (total <= 0) { player.sendMessage("§cThis crate has no valid rewards configured."); return; }
+        int roll = ThreadLocalRandom.current().nextInt(total);
+        ItemStack reward = null;
+        for (int i = 0; i < items.size(); i++) {
+            roll -= weights.get(i);
+            if (roll < 0) { reward = items.get(i); break; }
+        }
+        if (reward == null) return;
+        String path = "crate-keys." + id + "." + type;
+        mangcoinsConfig.set(path, keys - 1);
+        if (!saveMangcoins()) { mangcoinsConfig.set(path, keys); player.sendMessage("§cCould not save your key. Try again later."); return; }
+        for (ItemStack leftover : player.getInventory().addItem(reward).values())
+            player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+        player.sendMessage("§aCrate reward: " + reward.getAmount() + "x " + reward.getType().name());
+        Bukkit.getScheduler().runTask(this, () -> openCratePreview(player, type));
+    }
+
+    @EventHandler
+    public void onCrateDrag(InventoryDragEvent event) {
+        String title = event.getView().getTitle();
+        if (title.equals("§8Breezy Crates") || title.startsWith("§8Crate: ")) event.setCancelled(true);
     }
 
     private static final String SELL_TITLE = "§8Breezy Sell";
