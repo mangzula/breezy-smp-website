@@ -1246,6 +1246,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         sender.sendMessage("§7Ban: " + (banned ? "§cActive - " + punishments.getString(ban + ".reason", "Unknown") : "§aNone"));
         sender.sendMessage("§7Mute: " + (muted ? "§cActive - " + punishments.getString(mute + ".reason", "Unknown") : "§aNone"));
         sender.sendMessage("§7Warnings: §f" + count);
+        if (hasStaffPermission(sender, "staff.notes")) {
+            int notes = punishments.getInt("staff-notes." + id + ".count", 0);
+            sender.sendMessage("§7Private staff notes: §f" + notes + " §8(/staffnote " + name + " list)");
+        }
         for (int n = count - (page - 1) * 8; n > Math.max(0, count - page * 8); n--) {
             String root = warnings + ".entries." + n;
             sender.sendMessage("§7#" + n + " §f" + punishments.getString(root + ".reason", "Unknown")
