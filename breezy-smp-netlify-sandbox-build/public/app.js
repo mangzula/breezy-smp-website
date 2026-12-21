@@ -239,8 +239,8 @@ async function refreshRegisteredStats() {
   try {
     const response = await fetch("/api/server/registered-stats", { headers: { Accept: "application/json" } });
     const data = await response.json();
-    if (Number.isSafeInteger(data.registeredPlayers)) {
-      const formatted = data.registeredPlayers.toLocaleString("en-US");
+    if (Number.isSafeInteger(data.minecraftPlayersJoined)) {
+      const formatted = data.minecraftPlayersJoined.toLocaleString("en-US");
       $("#registeredCount").textContent = formatted;
       $("#communityRegistered").textContent = formatted;
       const date = data.updatedAt ? new Date(data.updatedAt) : null;
