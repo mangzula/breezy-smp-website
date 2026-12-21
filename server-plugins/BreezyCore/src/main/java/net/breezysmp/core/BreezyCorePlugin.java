@@ -1944,22 +1944,35 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (quantity < 1 || quantity > 10) return "NEEDS_MANUAL_REVIEW";
 
         // Explicit catalog mapping; unknown products stay in manual review.
-        String keyType = getConfig().getString("crates.store-products." + productId, "");
-        if (crateId(keyType)) {
-            String keyPath = "crate-keys." + uuid + "." + keyType;
-            int old = crateKeys(uuid, keyType);
-            int updated;
-            try { updated = Math.addExact(old, quantity); }
-            catch (ArithmeticException ex) { return "NEEDS_MANUAL_REVIEW"; }
-            mangcoinsConfig.set(keyPath, updated);
+        // Store catalog IDs map to virtual keys; bundles grant all keys in one save.
+        List<String> keyGrants = getConfig().getStringList("crates.store-products." + productId);
+        if (!keyGrants.isEmpty()) {
+            Map<String, Integer> previousKeys = new HashMap<>();
+            Map<String, Integer> newKeys = new HashMap<>();
+            try {
+                for (String grant : keyGrants) {
+                    String[] parts = grant.split(":");
+                    if (parts.length != 2 || !crateId(parts[0])) return "NEEDS_MANUAL_REVIEW";
+                    int count = Integer.parseInt(parts[1]);
+                    if (count < 1 || count > 1000) return "NEEDS_MANUAL_REVIEW";
+                    int old = crateKeys(uuid, parts[0]);
+                    previousKeys.putIfAbsent(parts[0], old);
+                    int current = newKeys.getOrDefault(parts[0], old);
+                    newKeys.put(parts[0], Math.addExact(current, Math.multiplyExact(count, quantity)));
+                }
+            } catch (NumberFormatException | ArithmeticException ex) { return "NEEDS_MANUAL_REVIEW"; }
+            for (Map.Entry<String, Integer> entry : newKeys.entrySet())
+                mangcoinsConfig.set("crate-keys." + uuid + "." + entry.getKey(), entry.getValue());
             mangcoinsConfig.set(deliveredPath, true);
             if (!saveMangcoins()) {
-                mangcoinsConfig.set(keyPath, old);
+                for (Map.Entry<String, Integer> entry : previousKeys.entrySet())
+                    mangcoinsConfig.set("crate-keys." + uuid + "." + entry.getKey(), entry.getValue());
                 mangcoinsConfig.set(deliveredPath, null);
                 return "NEEDS_MANUAL_REVIEW";
             }
             Player online = Bukkit.getPlayer(uuid);
-            if (online != null) online.sendMessage("§6Store purchase delivered: +" + quantity + " " + keyType + " crate keys.");
+            if (online != null) online.sendMessage("§6Store keys delivered! Use /crate to view your keys.");
+            getLogger().info("Delivered store keys " + deliveryId + " to " + uuid);
             return "DELIVERED";
         }
 
@@ -2131,7 +2144,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     // Virtual crate keys are stored with the delivery ledger, not as tradable items.
-    private final String[] crateIds = {"common", "rare", "legendary"};
+    private final String[] crateIds = {"combat", "elite", "breeze"};
 
     private boolean crateId(String id) {
         return java.util.Arrays.asList(crateIds).contains(id);
