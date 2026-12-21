@@ -364,6 +364,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "home" -> homeCommand(sender, args);
             case "delhome" -> deleteHomeCommand(sender, args);
             case "spawn" -> spawnCommand(sender);
+            case "rtp" -> rtpCommand(sender);
             case "tpa" -> tpaCommand(sender, args);
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
@@ -1315,6 +1316,46 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveHomes();
         player.sendMessage("Deleted home '" + args[0] + "'.");
         return true;
+    }
+
+    // Random teleport is available only from the protected spawn zone.
+    private boolean rtpCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (!isSpawnSafe(player.getLocation())) { player.sendMessage("§cYou must be at spawn to use /rtp!"); return true; }
+        if (inCombat(player)) { player.sendMessage("§cYou cannot teleport while combat-tagged."); return true; }
+        World world = player.getWorld();
+        player.sendMessage("§7Finding a random safe location...");
+        findRtp(player, world, 12);
+        return true;
+    }
+
+    private void findRtp(Player player, World world, int attempts) {
+        if (!player.isOnline() || !isSpawnSafe(player.getLocation()) || inCombat(player)) return;
+        if (attempts <= 0) { player.sendMessage("§cCould not find a safe location. Try again."); return; }
+        Location spawn = world.getSpawnLocation();
+        int x = spawn.getBlockX() + java.util.concurrent.ThreadLocalRandom.current().nextInt(-2000, 2001);
+        int z = spawn.getBlockZ() + java.util.concurrent.ThreadLocalRandom.current().nextInt(-2000, 2001);
+        if (Math.hypot(x - spawn.getX(), z - spawn.getZ()) < 500
+                || !world.getWorldBorder().isInside(new Location(world, x + 0.5, 64, z + 0.5))) {
+            findRtp(player, world, attempts - 1); return;
+        }
+        world.getChunkAtAsync(x >> 4, z >> 4).whenComplete((chunk, error) ->
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (!player.isOnline() || !isSpawnSafe(player.getLocation()) || inCombat(player)) return;
+                if (error != null || chunk == null) { findRtp(player, world, attempts - 1); return; }
+                int y = world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.MOTION_BLOCKING_NO_LEAVES);
+                org.bukkit.block.Block ground = world.getBlockAt(x, y, z);
+                Material type = ground.getType();
+                if (!(type == Material.GRASS_BLOCK || type == Material.STONE || type == Material.SAND
+                        || type == Material.SNOW_BLOCK || type == Material.DIRT || type == Material.GRAVEL)
+                        || !world.getBlockAt(x, y + 1, z).isPassable()
+                        || !world.getBlockAt(x, y + 2, z).isPassable()) {
+                    findRtp(player, world, attempts - 1); return;
+                }
+                Location destination = new Location(world, x + 0.5, y + 1, z + 0.5);
+                player.teleport(destination);
+                player.sendMessage("§aRandom teleport complete!");
+            }));
     }
 
     private boolean spawnCommand(CommandSender sender) {
