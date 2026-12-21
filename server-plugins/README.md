@@ -27,6 +27,8 @@ Independent staff role, moderation, reports, and audit storage. It does not stor
 
 Available staff commands include /staffrole, /staffchat, /vanish, /ban, /unban, /kick, /warn, /mute, /unmute, /freeze, /invsee, /stafftp, /report, /reports [page], /reportclose, and /stafflogs [page]. Report submissions have a short anti-spam cooldown, are UUID-linked, and are written to the staff audit log. Closing a report notifies the reporter if they are online. The audit and report lists are paginated.
 
+BreezyStaff can synchronize roles, bans, reports, and audit records with the private Cloudflare staff portal. It also polls approved ban appeals and website-closed reports, applying decisions on the server thread only when the local punishment/report identifier matches. Configure `website.api-base-url` and the private `website.staff-token` in BreezyStaff `config.yml`; the matching `BREEZY_STAFF_SYNC_TOKEN` must be configured as a Cloudflare Pages secret. Never commit or share the token. Apply the staff portal D1 migration after the store-delivery migration.
+
 In-game moderation respects the staff role hierarchy: a staff member cannot moderate themselves or an equal/higher-ranked staff member. Trusted server-console moderation commands are also supported. Only Owner/Co-Owner currently have the wildcard permission needed to manage roles and view the full audit log. Add verified Owner and Co-Owner UUIDs to config.yml before relying on staff commands; those UUIDs are intentionally not guessed or prefilled.
 
 ## Store delivery boundary
