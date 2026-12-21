@@ -99,6 +99,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File auctionFile;
     private YamlConfiguration auctions;
     private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
+    private final Map<UUID, String> pendingOrderConfirmations = new HashMap<>();
+    private final Map<UUID, Integer> auctionGuiPages = new HashMap<>();
+    private final Map<UUID, Integer> ordersGuiPages = new HashMap<>();
+    private final Map<UUID, String> auctionGuiFilters = new HashMap<>();
+    private final Map<UUID, String> ordersGuiFilters = new HashMap<>();
+    private final Map<UUID, Map<Integer, String>> auctionGuiEntries = new HashMap<>();
+    private final Map<UUID, Map<Integer, String>> ordersGuiEntries = new HashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
     private File homesFile;
@@ -203,6 +210,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         tpaRequests.remove(quittingId);
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingAuctionConfirmations.remove(quittingId);
+        pendingOrderConfirmations.remove(quittingId);
+        auctionGuiPages.remove(quittingId); ordersGuiPages.remove(quittingId);
+        auctionGuiFilters.remove(quittingId); ordersGuiFilters.remove(quittingId);
+        auctionGuiEntries.remove(quittingId); ordersGuiEntries.remove(quittingId);
         lastChatMessage.remove(quittingId);
         abilityCooldowns.remove(quittingId);
         lastMessaged.remove(quittingId);
