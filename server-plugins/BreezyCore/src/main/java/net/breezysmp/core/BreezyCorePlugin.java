@@ -399,7 +399,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (last >= today) { player.sendMessage("§cYou already claimed today's reward. Come back after 00:00 UTC."); return true; }
         int streak = last == today - 1 ? Math.max(0, data.getInt(key + ".streak")) + 1 : 1;
         int index = (streak - 1) % schedule.size();
-        ConfigurationSection rewards = getConfig().getConfigurationSection("daily.rewards");
         // Reward entries use a YAML list of maps, validated before changing player state.
         Object entry = schedule.get(index);
         if (!(entry instanceof Map<?, ?> reward)) { player.sendMessage("§cDaily reward is misconfigured. Contact staff."); return true; }
@@ -433,9 +432,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             balances.put(id, balances.getOrDefault(id, startingBalance).add(amount));
             earnedMoney.add(id); saveBalances();
         }
+        // Queue overflow for the existing pending-items claim path instead of dropping rewards.
+        List<ItemStack> pending = new ArrayList<>();
+        for (Object value : orders.getList("pending-items." + id, List.of()))
+            if (value instanceof ItemStack item) pending.add(item);
         for (ItemStack item : items) {
             Map<Integer, ItemStack> overflow = player.getInventory().addItem(item);
-            for (ItemStack leftover : overflow.values()) player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+            pending.addAll(overflow.values());
+        }
+        if (!pending.isEmpty()) {
+            orders.set("pending-items." + id, pending);
+            saveOrders();
+            player.sendMessage("§eExtra items are queued until you have inventory space.");
         }
         player.sendMessage("§aDaily reward claimed! §7Streak: §f" + streak + " §7| Money: §a$" + amount);
         return true;
