@@ -142,12 +142,6 @@ async function loadPayPalSdk() {
 async function startCheckout() {
   if (checkoutStarted) return;
   if (!cart.length) return setCheckoutStatus("Your cart is empty.", "error");
-  const username = $("#minecraftUsername").value.trim();
-  if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) {
-    setCheckoutStatus("Enter a valid Minecraft Java username (3–16 letters, numbers or underscores).", "error");
-    $("#minecraftUsername").focus();
-    return;
-  }
   checkoutStarted = true;
   $("#checkoutBtn").disabled = true;
   setCheckoutStatus("Loading secure PayPal Sandbox checkout…");
@@ -159,7 +153,7 @@ async function startCheckout() {
       createOrder: async () => {
         const response = await fetch("/api/paypal/create-order", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ minecraftUsername: username, items: cartLines().map(({ product, quantity }) => ({ id: product.id, quantity })) })
+          body: JSON.stringify({ items: cartLines().map(({ product, quantity }) => ({ id: product.id, quantity })) })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.id) throw new Error(data.error || "Could not create the Sandbox order.");
