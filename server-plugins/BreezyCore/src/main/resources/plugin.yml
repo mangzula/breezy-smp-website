@@ -1,10 +1,16 @@
 name: BreezyCore
-version: '0.1.1'
+version: '0.1.2'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  crate:
+    description: View crates and manage crate keys.
+    usage: /crate [list|odds|open|place|remove|give|reload]
+  crates:
+    description: View available crates.
+    usage: /crates
   breezygive:
     description: Give a development Breezy tool.
     usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
