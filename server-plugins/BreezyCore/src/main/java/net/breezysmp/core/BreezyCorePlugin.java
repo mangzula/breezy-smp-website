@@ -3083,6 +3083,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             openOrdersGui(player, 0, filter);
             return true;
         }
+        if (args[0].equalsIgnoreCase("pending")) {
+            List<?> pending = orders.getList("pending-items." + player.getUniqueId(), List.of());
+            player.sendMessage("§7Pending deliveries: §f" + pending.size());
+            if (!pending.isEmpty()) player.sendMessage("§7Use /orders claim to collect items when you have inventory space.");
+            return true;
+        }
         if (args[0].equalsIgnoreCase("claim")) {
             UUID uuid = player.getUniqueId();
             List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + uuid, List.of()).stream()
