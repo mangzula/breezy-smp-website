@@ -2418,7 +2418,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || !(event.getBlock().getState() instanceof TileState state)) return;
         String type = state.getPersistentDataContainer().get(crateBlockKey(), PersistentDataType.STRING);
         if (type == null || !crateId(type)) return;
-        if (!event.getPlayer().hasPermission("breezycore.admin")) {
+        if (!event.getPlayer().isOp()) {
             event.setCancelled(true);
             return;
         }
@@ -2429,7 +2429,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean crateCommand(CommandSender sender, String[] args) {
         if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
-            if (!sender.hasPermission("breezycore.admin")) return true;
+            if (!(sender instanceof Player op) || !op.isOp()) { sender.sendMessage("§cOnly OPs can create crate blocks."); return true; }
             if (!(sender instanceof Player player)) { sender.sendMessage("Players only."); return true; }
             String type = args[1].toLowerCase(Locale.ROOT);
             if (!crateId(type)) { player.sendMessage("§cUse combat, elite or breeze."); return true; }
