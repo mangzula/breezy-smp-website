@@ -75,6 +75,14 @@ Set `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and configure the
 
 The current BreezyCore source is not yet integrated with this protocol. The current checkout catalog contains Mangcoins and rank products; crate keys/bundles remain excluded. Do not map those IDs to rewards until the corresponding BreezyCore grant handlers and product policy are explicitly implemented.
 
+## BreezyStaff appeals and staff portal
+
+The private staff portal uses the existing BreezyLink session and the independent BreezyStaff role database. Apply `migrations/0003_staff_portal.sql` to the same `BREEZY_LINK_DB` D1 database after the store-delivery migration.
+
+Configure `BREEZY_STAFF_SYNC_TOKEN` as a Cloudflare Pages secret and set the exact same high-entropy value in the private BreezyStaff plugin config at `website.staff-token`. Keep it out of Git and browser code. BreezyStaff syncs staff roles, bans, reports, and audit entries to the portal; approved ban appeals and web-closed reports are polled back and applied only when the local punishment/report IDs match.
+
+The public `/appeals.html` page requires a linked Minecraft account. The private `/staff.html` dashboard checks staff role permissions on every API request: Helpers and above can review reports, Admins and above can review ban appeals, and only Owner/Co-Owner can view the combined audit log. Do not publish or share the staff sync token.
+
 ## BreezyStats setup
 
 The registered-player endpoint stores only the total number of registered players and its update timestamp; it does not expose player names or UUIDs.
