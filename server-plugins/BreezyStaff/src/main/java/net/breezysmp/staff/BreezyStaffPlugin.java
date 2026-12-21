@@ -474,6 +474,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             save(reports, reportsFile);
             log("WEBSITE STAFF", "REPORT_CLOSED", String.valueOf(reportId),
                     reports.getString(root + ".resolution", "Reviewed through website staff portal"));
+            try {
+                String reporterId = reports.getString(root + ".reporter-uuid", "");
+                Player reporter = Bukkit.getPlayer(UUID.fromString(reporterId));
+                if (reporter != null) reporter.sendMessage("§aYour report #" + reportId + " was reviewed by staff.");
+            } catch (IllegalArgumentException ignored) {
+                getLogger().warning("Report #" + reportId + " has an invalid reporter UUID.");
+            }
         }
         return true;
     }
