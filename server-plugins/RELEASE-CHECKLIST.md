@@ -47,6 +47,6 @@ Keep all PRs in Draft until the code review, staging checks, and required config
 - /sell price table.
 - Store bundle compositions are fixed: Combat (3 Combat + 1 Elite), Elite (3 Elite + 2 Breeze), and Ultimate (5 Combat + 3 Elite + 2 Breeze). Still finalize bundle prices and rank permission/expiry mapping.
 - Final balance values for any provisional cooldown settings.
-- The `/shop` design and implementation remains last, after all other systems.
+- `/shop` is canceled. Do not implement or require it for release.
 
 Only after the staging gate passes should the production JARs, Cloudflare migrations/secrets, and store integration be enabled.
