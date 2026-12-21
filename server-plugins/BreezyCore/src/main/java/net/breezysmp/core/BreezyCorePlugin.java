@@ -2405,7 +2405,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             pending.add(reward.clone());
             orders.set("pending-items." + id, pending);
             saveOrders();
-            player.sendMessage("§eInventory full. Claim your crate reward in /orders deliveries.");
+            player.sendMessage("§eInventory full. Open /orders and click the deliveries icon to claim your crate reward.");
         }
         player.sendMessage("§aCrate reward: " + reward.getAmount() + "x " + reward.getType().name());
         Bukkit.getScheduler().runTask(this, () -> openCratePreview(player, type));
