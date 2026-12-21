@@ -564,7 +564,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         long readyAt = abilityCooldowns.getOrDefault(key, mangcoinsConfig.getLong(path, 0L));
         if (readyAt > now) {
             long seconds = Math.max(1, (readyAt - now + 999) / 1000);
-            player.sendActionBar(net.kyori.adventure.text.Component.text("§c" + ability.replace('-', ' ') + " ready in " + seconds + "s"));
+            player.sendActionBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize("§c" + ability.replace('-', ' ') + " ready in " + seconds + "s"));
             return false;
         }
         long nextReadyAt = now + durationMillis;
