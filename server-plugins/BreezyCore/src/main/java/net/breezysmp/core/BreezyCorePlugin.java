@@ -527,22 +527,23 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(state instanceof Chest chest)) return;
         chest.setCustomName("§6Hidden Treasure");
         chest.getPersistentDataContainer().set(treasureOwnerKey, PersistentDataType.STRING, owner.toString());
-        Material[] pool = {
-                Material.DIAMOND_BLOCK, Material.HEART_OF_THE_SEA, Material.NETHERITE_INGOT,
-                Material.ANCIENT_DEBRIS, Material.ENCHANTED_GOLDEN_APPLE, Material.TOTEM_OF_UNDYING,
-                Material.CONDUIT, Material.SHULKER_SHELL, Material.DIAMOND
-        };
-        int rewardCount = ThreadLocalRandom.current().nextInt(3, 6);
-        for (int i = 0; i < rewardCount; i++) {
-            Material reward = pool[ThreadLocalRandom.current().nextInt(pool.length)];
-            int amount = switch (reward) {
-                case DIAMOND_BLOCK -> ThreadLocalRandom.current().nextInt(1, 3);
-                case NETHERITE_INGOT -> ThreadLocalRandom.current().nextInt(2, 5);
-                case ANCIENT_DEBRIS, SHULKER_SHELL -> ThreadLocalRandom.current().nextInt(2, 5);
-                case DIAMOND -> ThreadLocalRandom.current().nextInt(8, 17);
-                default -> 1;
-            };
-            chest.getBlockInventory().addItem(new ItemStack(reward, amount));
+        List<String> lootTable = getConfig().getStringList("treasure-finder.chest-loot");
+        if (!lootTable.isEmpty()) {
+            int rewardCount = ThreadLocalRandom.current().nextInt(3, 6);
+            for (int i = 0; i < rewardCount; i++) {
+                String entry = lootTable.get(ThreadLocalRandom.current().nextInt(lootTable.size()));
+                String[] parts = entry.split(":");
+                if (parts.length != 3) continue;
+                Material reward = Material.matchMaterial(parts[0].trim());
+                if (reward == null || !reward.isItem()) continue;
+                try {
+                    int minimum = Integer.parseInt(parts[1].trim());
+                    int maximum = Integer.parseInt(parts[2].trim());
+                    if (minimum < 1 || maximum < minimum) continue;
+                    int amount = ThreadLocalRandom.current().nextInt(minimum, maximum + 1);
+                    chest.getBlockInventory().addItem(new ItemStack(reward, amount));
+                } catch (NumberFormatException ignored) {}
+            }
         }
         chest.update(true, false);
     }
