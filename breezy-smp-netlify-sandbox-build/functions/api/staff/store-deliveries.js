@@ -37,13 +37,15 @@ export async function onRequestPost({ request, env }) {
   }
   const now = Math.floor(Date.now() / 1000);
   try {
-    const result = await env.BREEZY_LINK_DB.prepare(
-      "UPDATE breezy_store_deliveries SET status='DELIVERED', delivered_at=?, lease_until=NULL WHERE delivery_id=? AND status='NEEDS_MANUAL_REVIEW'"
-    ).bind(now, deliveryId).run();
-    if (!result.meta?.changes) return json({ error: "That delivery is no longer awaiting manual review." }, 409);
-    await env.BREEZY_LINK_DB.prepare(
-      "INSERT INTO breezy_staff_web_audit (created_at, actor_uuid, actor_username, action, target, details) VALUES (?, ?, ?, 'STORE_DELIVERY_MARKED', ?, ?)"
-    ).bind(now, staff.uuid.toLowerCase(), staff.username, deliveryId, note).run();
+    const results = await env.BREEZY_LINK_DB.batch([
+      env.BREEZY_LINK_DB.prepare(
+        "UPDATE breezy_store_deliveries SET status='DELIVERED', delivered_at=?, lease_until=NULL WHERE delivery_id=? AND status='NEEDS_MANUAL_REVIEW'"
+      ).bind(now, deliveryId),
+      env.BREEZY_LINK_DB.prepare(
+        "INSERT INTO breezy_staff_web_audit (created_at, actor_uuid, actor_username, action, target, details) SELECT ?, ?, ?, 'STORE_DELIVERY_MARKED', ?, ? WHERE changes() > 0"
+      ).bind(now, staff.uuid.toLowerCase(), staff.username, deliveryId, note)
+    ]);
+    if (!results[0]?.meta?.changes) return json({ error: "That delivery is no longer awaiting manual review." }, 409);
     return json({ ok: true, deliveryId, status: "DELIVERED" });
   } catch (error) {
     console.error("Manual store review update failed", error);

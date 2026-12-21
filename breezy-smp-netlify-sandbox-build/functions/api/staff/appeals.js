@@ -41,13 +41,15 @@ export async function onRequestPost({ request, env }) {
     ).bind(appealId).first();
     if (!appeal) return json({ error: "That appeal is no longer open." }, 409);
     if (appeal.player_uuid === staff.uuid.toLowerCase()) return json({ error: "You cannot review your own appeal." }, 403);
-    const update = await env.BREEZY_LINK_DB.prepare(
-      "UPDATE breezy_ban_appeals SET status=?, staff_note=?, reviewed_at=?, reviewed_by_uuid=?, reviewed_by_username=? WHERE id=? AND status='OPEN'"
-    ).bind(decision, note, now, staff.uuid.toLowerCase(), staff.username, appealId).run();
-    if (!update.meta?.changes) return json({ error: "That appeal is no longer open." }, 409);
-    await env.BREEZY_LINK_DB.prepare(
-      "INSERT INTO breezy_staff_web_audit (created_at, actor_uuid, actor_username, action, target, details) VALUES (?, ?, ?, ?, ?, ?)"
-    ).bind(now, staff.uuid.toLowerCase(), staff.username, "APPEAL_" + decision, String(appealId), note).run();
+    const results = await env.BREEZY_LINK_DB.batch([
+      env.BREEZY_LINK_DB.prepare(
+        "UPDATE breezy_ban_appeals SET status=?, staff_note=?, reviewed_at=?, reviewed_by_uuid=?, reviewed_by_username=? WHERE id=? AND status='OPEN'"
+      ).bind(decision, note, now, staff.uuid.toLowerCase(), staff.username, appealId),
+      env.BREEZY_LINK_DB.prepare(
+        "INSERT INTO breezy_staff_web_audit (created_at, actor_uuid, actor_username, action, target, details) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0"
+      ).bind(now, staff.uuid.toLowerCase(), staff.username, "APPEAL_" + decision, String(appealId), note)
+    ]);
+    if (!results[0]?.meta?.changes) return json({ error: "That appeal is no longer open." }, 409);
     return json({ ok: true, appealId, status: decision });
   } catch (error) {
     console.error("Staff appeal review failed", error);

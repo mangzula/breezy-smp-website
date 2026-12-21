@@ -39,13 +39,15 @@ export async function onRequestPost({ request, env }) {
   if (!Number.isInteger(reportId) || reportId < 1 || !resolution) return json({ error: "Enter a report ID and resolution." }, 400);
   const now = Math.floor(Date.now() / 1000);
   try {
-    const update = await env.BREEZY_LINK_DB.prepare(
-      "UPDATE breezy_staff_reports SET status='CLOSED', closed_at=?, closed_by_uuid=?, resolution=? WHERE report_id=? AND status='OPEN'"
-    ).bind(now, staff.uuid.toLowerCase(), resolution, reportId).run();
-    if (!update.meta?.changes) return json({ error: "That report is no longer open." }, 409);
-    await env.BREEZY_LINK_DB.prepare(
-      "INSERT INTO breezy_staff_web_audit (created_at, actor_uuid, actor_username, action, target, details) VALUES (?, ?, ?, 'REPORT_CLOSED', ?, ?)"
-    ).bind(now, staff.uuid.toLowerCase(), staff.username, String(reportId), resolution).run();
+    const results = await env.BREEZY_LINK_DB.batch([
+      env.BREEZY_LINK_DB.prepare(
+        "UPDATE breezy_staff_reports SET status='CLOSED', closed_at=?, closed_by_uuid=?, resolution=? WHERE report_id=? AND status='OPEN'"
+      ).bind(now, staff.uuid.toLowerCase(), resolution, reportId),
+      env.BREEZY_LINK_DB.prepare(
+        "INSERT INTO breezy_staff_web_audit (created_at, actor_uuid, actor_username, action, target, details) SELECT ?, ?, ?, 'REPORT_CLOSED', ?, ? WHERE changes() > 0"
+      ).bind(now, staff.uuid.toLowerCase(), staff.username, String(reportId), resolution)
+    ]);
+    if (!results[0]?.meta?.changes) return json({ error: "That report is no longer open." }, 409);
     return json({ ok: true, reportId, status: "CLOSED" });
   } catch (error) {
     console.error("Staff report close failed", error);
