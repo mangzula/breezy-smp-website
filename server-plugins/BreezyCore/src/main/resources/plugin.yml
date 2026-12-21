@@ -1,10 +1,20 @@
 name: BreezyCore
-version: '0.1.1'
+version: '0.1.4'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  mangshop:
+    description: Open the custom gear shop.
+    usage: /mangshop
+    permission: breezycore.mangshop
+  crate:
+    description: View crates and manage crate keys.
+    usage: /crate [list|item|odds|open|place|remove|give|reload]
+  crates:
+    description: View available crates.
+    usage: /crates
   breezygive:
     description: Give a development Breezy tool.
     usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
@@ -98,6 +108,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.mangshop:
+    default: true
   breezycore.admin:
     default: op
   breezycore.money:

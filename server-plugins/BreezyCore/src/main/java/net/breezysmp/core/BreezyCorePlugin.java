@@ -115,9 +115,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private NamespacedKey toolExpiryKey;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
 
+    private CrateService crates;
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        crates = new CrateService(this);
+        crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
@@ -150,6 +154,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (crates != null) crates.save();
         saveBalances();
         saveTransactions();
         saveAuctions();
@@ -323,6 +328,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "ignore" -> ignoreCommand(sender, args);
             case "msgtoggle" -> messageToggleCommand(sender);
             case "breezygive" -> breezyGiveCommand(sender, args);
+            case "mangshop" -> mangshopCommand(sender);
             default -> false;
         };
     }
@@ -330,6 +336,46 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+
+    private static final List<String> MANGSHOP_TOOLS = List.of("mangohoe","mangoshovel","mangoaxe","mangopickaxe","breezesword","breezespear","breezetotem");
+    private static final int[] MANGSHOP_PRICES = {40,60,100,125,175,200,150};
+    private static final int[] MANGSHOP_SLOTS = {10,12,14,16,20,22,24};
+    private static class MangshopHolder implements org.bukkit.inventory.InventoryHolder {
+        public org.bukkit.inventory.Inventory getInventory() { return null; }
+    }
+    private boolean mangshopCommand(CommandSender sender) {
+        if (!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
+        org.bukkit.inventory.Inventory inv = Bukkit.createInventory(new MangshopHolder(), 36, "§8Mangshop");
+        for (int i=0;i<MANGSHOP_TOOLS.size();i++) {
+            ItemStack item=createBreezyTool(MANGSHOP_TOOLS.get(i));
+            if(item==null) continue;
+            ItemMeta meta=item.getItemMeta();
+            List<String> lore=new ArrayList<>(meta.getLore()==null?List.of():meta.getLore());
+            lore.add("§6Price: "+MANGSHOP_PRICES[i]+" Mangcoins");
+            lore.add("§eClick to purchase");
+            meta.setLore(lore); item.setItemMeta(meta); inv.setItem(MANGSHOP_SLOTS[i],item);
+        }
+        p.openInventory(inv); return true;
+    }
+    @EventHandler public void mangshopClick(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof MangshopHolder)) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player p) || !e.isLeftClick()) return;
+        for(int i=0;i<MANGSHOP_SLOTS.length;i++) if(e.getRawSlot()==MANGSHOP_SLOTS[i]) {
+            int price=MANGSHOP_PRICES[i]; String id=MANGSHOP_TOOLS.get(i);
+            UUID uuid=p.getUniqueId(); int balance=mangcoins.getOrDefault(uuid,0);
+            if(balance<price) { p.sendMessage("§cNot enough Mangcoins."); return; }
+            if(p.getInventory().firstEmpty()<0) { p.sendMessage("§cFree an inventory slot first."); return; }
+            ItemStack item=createBreezyTool(id); if(item==null) return;
+            mangcoins.put(uuid,balance-price);
+            if(!saveMangcoins()) { mangcoins.put(uuid,balance); p.sendMessage("§cPurchase failed."); return; }
+            p.getInventory().addItem(item); p.sendMessage("§aPurchased for "+price+" Mangcoins."); return;
+        }
+    }
+    @EventHandler public void mangshopDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if(e.getInventory().getHolder() instanceof MangshopHolder) e.setCancelled(true);
+    }
 
     private boolean breezyGiveCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof org.bukkit.command.ConsoleCommandSender) && !sender.hasPermission("breezycore.admin")) {
@@ -345,7 +391,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("That player must be online.");
             return true;
         }
-        String toolName = args[1].toLowerCase();
+        ItemStack tool = createBreezyTool(args[1]);
+        if (tool == null) { sender.sendMessage("Unknown tool."); return true; }
+        Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
+        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+        sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
+        target.sendMessage("§6You received a Mango Pickaxe.");
+        return true;
+    }
+
+    private ItemStack createBreezyTool(String input) {
+        String toolName = input.toLowerCase(Locale.ROOT);
         ItemStack tool;
         ItemMeta meta;
         if (toolName.equals("mangopickaxe")) {
@@ -401,16 +457,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
         } else {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe, breezesword, breezespear, breezetotem");
-            return true;
+            return null;
         }
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
         tool.setItemMeta(meta);
-        Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
-        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
-        sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
-        target.sendMessage("§6You received a Mango Pickaxe.");
-        return true;
+        return tool;
     }
 
     @EventHandler
@@ -1267,6 +1318,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         // Rank products stay queued for staff review until their exact rank
         // permissions and expiry rules are approved and implemented.
         int perPack = switch (productId) {
+            case "test-combat" -> 500;
+            case "test-elite" -> 1200;
+            case "test-breeze" -> 2800;
             case "mc-starter" -> 500;
             case "mc-silver" -> 1200;
             case "mc-gold" -> 2800;
