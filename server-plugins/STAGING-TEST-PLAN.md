@@ -72,9 +72,10 @@ This is a staging-only checklist. Do not install these development JARs on the p
 
 ## 8. Website and store
 
-- Apply D1 migrations 0002 and 0003 only after the dependent PRs are approved.
+- Apply D1 migrations 0002 and 0003 only after the dependent PRs are approved, then apply 0004_player_economy.sql to the same BREEZY_LINK_DB.
 - Configure the private store and staff sync tokens in Cloudflare and the matching plugin configs. Never commit tokens.
 - Verify BreezyLink login and checkout account binding.
+- Verify BreezyCore player economy batches are accepted by POST /api/server/player-data and stored in D1; reject malformed UUIDs, usernames, Money values, and Mangcoin balances.
 - Keep PayPal in Sandbox; verify capture, idempotent delivery queueing, plugin polling, local durable grant records, and acknowledgement retries.
 - Verify unsupported rank products appear in the Admin manual-review queue and are not auto-granted.
 - Test appeal submission/history and staff report workflows with accounts at each role level.
