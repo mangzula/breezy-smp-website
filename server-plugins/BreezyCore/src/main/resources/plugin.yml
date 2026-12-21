@@ -138,6 +138,8 @@ permissions:
     default: true
   breezycore.homes:
     default: true
+  breezycore.rtp:
+    default: true
   breezycore.spawn:
     default: true
   breezycore.tpa:
