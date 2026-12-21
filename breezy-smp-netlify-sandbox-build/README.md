@@ -20,6 +20,10 @@ The `netlify/` directory is retained for legacy reference and compatibility only
 
 Configure these in the existing Pages project's Settings → Functions → Bindings, for both Production and Preview as appropriate.
 
+### Database binding
+
+- Binding name `BREEZY_LINK_DB` → the existing Cloudflare D1 database used by BreezyLink and the player hub. The auth and community APIs use this database for web sessions, player profiles, friends, chat, reports, and private messages. Back it up before schema changes.
+
 ### KV namespace bindings
 
 - Binding name `BREEZY_STATS_KV` → the existing `BREEZY_STATS` namespace.
@@ -42,6 +46,8 @@ The code intentionally targets PayPal's Sandbox API and refuses non-Sandbox envi
 
 Cloudflare Pages Functions provide:
 
+- `GET /api/auth/me`, `POST /api/auth/login`, `POST /api/auth/logout`: secure BreezyLink code exchange and HttpOnly web sessions.
+- `/api/community/*`: authenticated player hub APIs for profiles, friends, blocks, community chat, private messages, and message reports. These use `BREEZY_LINK_DB`.
 - `GET /api/server/status`: live public Minecraft status for `breezysmp.net`.
 - `GET /api/server/registered-stats`: public registered-player total.
 - `POST /api/server/registered-stats`: authenticated stats update using `x-breezy-stats-token`.
@@ -59,7 +65,8 @@ The registered-player endpoint stores only the total number of registered player
 1. Set `BREEZY_STATS_TOKEN` as a Cloudflare Pages secret.
 2. Set the same token in the BreezyStats Paper plugin's private server configuration. Do not commit it.
 3. Confirm the `BREEZY_STATS_KV` binding points to the existing `BREEZY_STATS` namespace.
-4. Test `GET /api/server/registered-stats` and confirm it reports the existing count and `connected: true`.
+4. Confirm the `BREEZY_LINK_DB` D1 binding is still connected so BreezyLink sign-in and player hub sessions continue working.
+5. Test `GET /api/server/registered-stats` and confirm it reports the existing count and `connected: true`.
 
 The plugin should send updates to `POST /api/server/registered-stats` with the `x-breezy-stats-token` header. Never put the token in browser JavaScript.
 
