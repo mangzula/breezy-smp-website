@@ -262,6 +262,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "reportclose" -> reportCloseCommand(sender, args);
             case "reportview" -> reportViewCommand(sender, args);
             case "stafflogs" -> staffLogsCommand(sender, args);
+            case "history" -> historyCommand(sender, args);
             default -> false;
         };
     }
@@ -1075,6 +1076,47 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onStaffPlayerQuit(PlayerQuitEvent event) {
         reportPages.remove(event.getPlayer().getUniqueId());
+    }
+
+    private boolean historyCommand(CommandSender sender, String[] args) {
+        if (!hasStaffPermission(sender, "staff.audit.view")) {
+            sender.sendMessage("You do not have permission to view player history.");
+            return true;
+        }
+        if (args.length < 1 || args.length > 2) {
+            sender.sendMessage("Usage: /history <player> [page]");
+            return true;
+        }
+        int page = 1;
+        if (args.length == 2) {
+            try { page = Integer.parseInt(args[1]); }
+            catch (NumberFormatException ex) { sender.sendMessage("Invalid page."); return true; }
+            if (page < 1) { sender.sendMessage("Invalid page."); return true; }
+        }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        UUID id = target.getUniqueId();
+        String name = target.getName() == null ? args[0] : target.getName();
+        String ban = "bans." + id;
+        String mute = "mutes." + id;
+        String warnings = "warnings." + id;
+        long now = System.currentTimeMillis() / 1000L;
+        long banExpiry = punishments.getLong(ban + ".expires", -1);
+        long muteExpiry = punishments.getLong(mute + ".expires", -1);
+        boolean banned = banExpiry == 0 || banExpiry > now;
+        boolean muted = muteExpiry == 0 || muteExpiry > now;
+        int count = punishments.getInt(warnings + ".count", 0);
+        int pages = Math.max(1, (count + 7) / 8);
+        if (page > pages) { sender.sendMessage("There are only " + pages + " pages."); return true; }
+        sender.sendMessage("§c§lPlayer history: §f" + name + " §7(" + page + "/" + pages + ")");
+        sender.sendMessage("§7Ban: " + (banned ? "§cActive - " + punishments.getString(ban + ".reason", "Unknown") : "§aNone"));
+        sender.sendMessage("§7Mute: " + (muted ? "§cActive - " + punishments.getString(mute + ".reason", "Unknown") : "§aNone"));
+        sender.sendMessage("§7Warnings: §f" + count);
+        for (int n = count - (page - 1) * 8; n > Math.max(0, count - page * 8); n--) {
+            String root = warnings + ".entries." + n;
+            sender.sendMessage("§7#" + n + " §f" + punishments.getString(root + ".reason", "Unknown")
+                    + " §8| §7" + punishments.getString(root + ".time", "Unknown"));
+        }
+        return true;
     }
 
     private boolean staffLogsCommand(CommandSender sender, String[] args) {
