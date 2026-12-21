@@ -85,7 +85,7 @@ This is a staging-only checklist. Do not install these development JARs on the p
 
 - No production installation until the full staging checklist passes.
 - No PayPal Live payments without explicit approval.
-- Do not implement /shop until the other systems are finished.
+- /shop is canceled; it is not a release requirement.
 - Daily rewards are enabled with both Money and items; streaks increase rewards. The schedule, reset, streak length, and exact reward values still need final values.
 - Crate names and base prices are fixed: Combat Crate ($2.99), Elite Crate ($5.99), and Breeze Crate ($7.99). Keys come from gameplay and the store and are non-tradable; the three crates are at spawn, with no opening animation, duplicates allowed, no rare Mango/Breeze tools, and rare-win messages only to the winner. Exact gameplay key sources, reward pools, and odds still need approval.
 - Custom crafting is enabled, recipes are viewable in-game, and recipes are fixed in BreezyCore; exact ingredients and outputs still need final values.
