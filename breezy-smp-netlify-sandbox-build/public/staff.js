@@ -73,6 +73,25 @@ async function loadReports() {
   }
 }
 
+async function loadStoreReviews() {
+  try {
+    const data = await api("/api/staff/store-deliveries");
+    $("#storeTab").hidden = false;
+    const deliveries = data.deliveries || [];
+    $("#storeList").innerHTML = deliveries.length ? deliveries.map(item =>
+      '<article class="staff-item"><h3>' + escapeHtml(item.product_id) + ' × ' + escapeHtml(item.quantity) + '</h3>' +
+      '<div class="staff-meta">' + escapeHtml(item.minecraft_username) + ' · Order ' + escapeHtml(item.order_reference) +
+      ' · ' + escapeHtml(formatTime(item.created_at)) + ' · Attempts ' + escapeHtml(item.attempts) + '</div>' +
+      '<p><b>Delivery ID:</b> ' + escapeHtml(item.delivery_id) + '</p>' +
+      '<textarea class="staff-note" id="store-note-' + escapeHtml(item.delivery_id) + '" maxlength="500" placeholder="Record how the reward was manually fulfilled"></textarea>' +
+      '<div class="staff-actions"><button class="approve" data-store-delivery="' + escapeHtml(item.delivery_id) + '">Mark fulfilled</button></div></article>'
+    ).join("") : '<div class="staff-empty">No purchases are waiting for manual review.</div>';
+  } catch (error) {
+    $("#storeTab").hidden = true;
+    $("#storeList").textContent = error.message;
+  }
+}
+
 async function loadAudit() {
   try {
     const data = await api("/api/staff/audit");
@@ -106,6 +125,24 @@ document.addEventListener("click", async event => {
     }
     return;
   }
+  const storeButton = event.target.closest("[data-store-delivery]");
+  if (storeButton) {
+    storeButton.disabled = true;
+    const deliveryId = storeButton.dataset.storeDelivery;
+    const note = $("#store-note-" + CSS.escape(deliveryId))?.value || "";
+    try {
+      await api("/api/staff/store-deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ deliveryId, note })
+      });
+      await Promise.all([loadStoreReviews(), loadAudit()]);
+    } catch (error) {
+      status.textContent = error.message;
+      storeButton.disabled = false;
+    }
+    return;
+  }
   const reportButton = event.target.closest("[data-report]");
   if (reportButton) {
     reportButton.disabled = true;
@@ -129,7 +166,7 @@ async function init() {
   try {
     const me = await api("/api/auth/me");
     if (!me.loggedIn) throw new Error("Sign in with your linked Minecraft account to continue.");
-    await Promise.all([loadAppeals(), loadReports(), loadAudit()]);
+    await Promise.all([loadAppeals(), loadReports(), loadAudit(), loadStoreReviews()]);
   } catch (error) {
     status.textContent = error.message + " Open the account page to sign in.";
   }

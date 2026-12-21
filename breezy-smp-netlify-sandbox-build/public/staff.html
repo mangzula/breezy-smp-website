@@ -43,10 +43,12 @@
       <nav class="staff-tabs" aria-label="Staff dashboard sections">
         <button class="active" data-tab="appeals">Ban appeals</button>
         <button data-tab="reports">Player reports</button>
+        <button data-tab="store" id="storeTab" hidden>Store reviews</button>
         <button data-tab="audit" id="auditTab" hidden>Audit log</button>
       </nav>
       <section class="staff-panel" data-panel="appeals"><div class="staff-card"><h2>Ban appeals</h2><div id="appealsList" class="staff-empty">Loading appeals…</div></div></section>
       <section class="staff-panel" data-panel="reports" hidden><div class="staff-card"><h2>Player reports</h2><div id="reportsList" class="staff-empty">Loading reports…</div></div></section>
+      <section class="staff-panel" data-panel="store" hidden><div class="staff-card"><h2>Manual store reviews</h2><p class="staff-status">These purchases need manual fulfillment. This dashboard does not grant ranks or items. Only mark a delivery fulfilled after you have completed the approved in-game reward.</p><div id="storeList" class="staff-empty">Loading store reviews…</div></div></section>
       <section class="staff-panel" data-panel="audit" hidden><div class="staff-card"><h2>Staff activity and audit log</h2><div id="auditList" class="staff-empty">Owner/Co-Owner access only.</div></div></section>
     </section>
   </main>
