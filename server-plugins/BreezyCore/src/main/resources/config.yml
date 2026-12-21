@@ -86,3 +86,14 @@ daily:
     - {money: "350.00", items: ["DIAMOND:3"]}
     - {money: "500.00", items: ["GOLDEN_APPLE:1"]}
     - {money: "750.00", items: ["DIAMOND:5", "EXPERIENCE_BOTTLE:16"]}
+
+# Draft crate rewards: MATERIAL:amount:weight. Odds are proportional to weight.
+# Store product IDs must match the website catalog before enabling key delivery.
+crates:
+  common:
+    rewards: ["IRON_INGOT:16:40", "GOLD_INGOT:8:30", "DIAMOND:2:20", "EMERALD:4:10"]
+  rare:
+    rewards: ["DIAMOND:8:40", "EMERALD:12:30", "GOLDEN_APPLE:4:20", "NETHERITE_SCRAP:2:10"]
+  legendary:
+    rewards: ["DIAMOND:24:40", "GOLDEN_APPLE:8:30", "NETHERITE_INGOT:1:20", "ENCHANTED_GOLDEN_APPLE:1:10"]
+  store-products: {}
