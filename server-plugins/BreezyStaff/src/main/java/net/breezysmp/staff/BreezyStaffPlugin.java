@@ -579,6 +579,28 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         player.setPlayerListName(prefix + "§f" + player.getName());
     }
 
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!command.getName().equalsIgnoreCase("staffrole")) return super.onTabComplete(sender, command, alias, args);
+        if (sender instanceof Player player && !hasStaffPermission(player.getUniqueId(), "staff.roles.manage")) return List.of();
+        if (args.length == 1) {
+            String prefix = args[0].toLowerCase(java.util.Locale.ROOT);
+            List<String> names = new ArrayList<>();
+            for (Player online : Bukkit.getOnlinePlayers())
+                if (online.getName().toLowerCase(java.util.Locale.ROOT).startsWith(prefix)) names.add(online.getName());
+            return names;
+        }
+        if (args.length == 2) {
+            String prefix = args[1].toUpperCase(java.util.Locale.ROOT);
+            int priority = sender instanceof Player player ? rolePriority(role(player.getUniqueId())) : Integer.MAX_VALUE;
+            List<String> roles = new ArrayList<>();
+            for (String candidate : List.of("OWNER", "CO_OWNER", "ADMIN", "SR_MOD", "MODERATOR", "JR_MOD", "HELPER", "MEMBER"))
+                if (candidate.startsWith(prefix) && rolePriority(candidate) < priority) roles.add(candidate);
+            return roles;
+        }
+        return List.of();
+    }
+
     private boolean roleCommand(CommandSender sender, String[] args) {
         Player actor = sender instanceof Player player ? player : null;
         if (actor != null && !hasStaffPermission(actor.getUniqueId(), "staff.roles.manage")) {
