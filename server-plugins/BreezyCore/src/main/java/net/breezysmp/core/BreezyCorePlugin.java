@@ -2112,7 +2112,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
         List<ItemStack> emptied = new ArrayList<>();
         for (ItemStack stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.getType().isAir() || stack.getType() == Material.SPAWNER) continue;
+            if (stack == null || stack.getType().isAir() || stack.getType() == Material.SPAWNER || stack.hasItemMeta()) continue;
             String key = stack.getType().name();
             if (!prices.contains(key)) continue;
             BigDecimal unitPrice = money(String.valueOf(prices.get(key)));
