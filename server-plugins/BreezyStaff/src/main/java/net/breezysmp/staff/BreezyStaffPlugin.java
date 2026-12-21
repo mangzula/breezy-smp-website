@@ -260,6 +260,16 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         };
     }
 
+    private boolean canModerateTarget(Player actor, UUID targetId) {
+        return rolePriority(role(actor.getUniqueId())) > rolePriority(role(targetId));
+    }
+
+    private boolean denyIfProtectedTarget(Player actor, UUID targetId, String targetName) {
+        if (canModerateTarget(actor, targetId)) return false;
+        actor.sendMessage("§cYou cannot moderate " + targetName + " because their staff role is equal to or higher than yours.");
+        return true;
+    }
+
     private boolean staffChat(CommandSender sender, String[] args) {
         if (!(sender instanceof Player actor)) {
             sender.sendMessage("This command can only be used in-game.");
@@ -290,6 +300,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), args[0])) return true;
         long expires;
         try { expires = parseDuration(args[1]); }
         catch (RuntimeException ex) { sender.sendMessage("Invalid duration. Use 30m, 2h, 7d, or perm."); return true; }
@@ -312,6 +323,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length != 1) { sender.sendMessage("Usage: /unban <player>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), args[0])) return true;
         punishments.set("bans." + target.getUniqueId(), null);
         save(punishments, punishmentsFile);
         log(actor.getName(), "UNBAN", args[0], "");
@@ -326,6 +338,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length < 2) { sender.sendMessage("Usage: /kick <player> <reason>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), target.getName())) return true;
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
         target.kickPlayer("§cYou were kicked.\n§7Reason: " + reason);
         log(actor.getName(), "KICK", target.getName(), reason);
@@ -339,6 +352,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 2) { sender.sendMessage("Usage: /warn <player> <reason>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), args[0])) return true;
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
         int count = punishments.getInt("warnings." + target.getUniqueId() + ".count", 0) + 1;
         punishments.set("warnings." + target.getUniqueId() + ".count", count);
@@ -359,6 +373,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 3) { sender.sendMessage("Usage: /mute <player> <duration> <reason>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), args[0])) return true;
         long expires;
         try { expires = parseDuration(args[1]); }
         catch (RuntimeException ex) { sender.sendMessage("Use a duration like 30m, 2h, or 7d."); return true; }
@@ -392,6 +407,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /freeze <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), target.getName())) return true;
         if (frozen.remove(target.getUniqueId())) {
             target.sendMessage("§aYou have been unfrozen by staff.");
             sender.sendMessage("Unfroze " + target.getName() + ".");
@@ -413,6 +429,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /invsee <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), target.getName())) return true;
         actor.openInventory(target.getInventory());
         log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened player inventory");
         return true;
@@ -425,6 +442,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /stafftp <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (denyIfProtectedTarget(actor, target.getUniqueId(), target.getName())) return true;
         actor.teleport(target.getLocation());
         log(actor.getName(), "STAFF_TELEPORT", target.getName(), "Teleported to player");
         sender.sendMessage("Teleported to " + target.getName() + ".");
