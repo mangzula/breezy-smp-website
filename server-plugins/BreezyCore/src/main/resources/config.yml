@@ -54,10 +54,17 @@ treasure-finder:
     - "SHULKER_SHELL:2:4"
     - "DIAMOND:8:16"
 
-# Daily reward schedule: disabled until the final rewards are approved.
+# Daily reward schedule: proposed 7-day cycle, disabled pending balance approval.
 # UTC reset at midnight; consecutive days advance through the list, then repeat.
 # Each entry is a map: {money: "0.00", items: ["DIAMOND:1"]}.
 # Missing a day resets the streak. Item counts must fit one stack per entry.
 daily:
   enabled: false
-  rewards: []
+  rewards:
+    - {money: "100.00", items: ["COOKED_BEEF:16"]}
+    - {money: "150.00", items: ["IRON_INGOT:8"]}
+    - {money: "200.00", items: ["GOLD_INGOT:8"]}
+    - {money: "250.00", items: ["ENDER_PEARL:4"]}
+    - {money: "350.00", items: ["DIAMOND:3"]}
+    - {money: "500.00", items: ["GOLDEN_APPLE:1"]}
+    - {money: "750.00", items: ["DIAMOND:5", "EXPERIENCE_BOTTLE:16"]}
