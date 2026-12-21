@@ -478,7 +478,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     // Fixed recipe definitions; disabled by default until economy balance is approved.
-    private final Map<NamespacedKey, String> breezyRecipes = new HashMap<>();
+    private final Map<NamespacedKey, String> breezyRecipes = new LinkedHashMap<>();
 
     private void registerBreezyRecipes() {
         if (!getConfig().getBoolean("crafting.enabled", false)) return;
@@ -487,7 +487,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             {"mangoaxe", "NN ", "NS ", " S "},
             {"mangopickaxe", "NNN", " S ", " S "},
             {"mangoshovel", " N ", " S ", " S "},
-            {"breezesword", " N ", " N ", " S "}
+            {"breezesword", " N ", " N ", " S "},
+            {"breezespear", "  N", " S ", "S  "},
+            {"breezetotem", " N ", "NSN", " N "}
         };
         for (String[] def : definitions) {
             NamespacedKey key = new NamespacedKey(this, "craft_" + def[0]);
@@ -515,7 +517,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         sender.sendMessage("§6Breezy crafting recipes:");
         for (String name : breezyRecipes.values()) {
-            sender.sendMessage("§e" + name + " §7— netherite ingots and blaze rods, standard tool shape.");
+            {
+            org.bukkit.inventory.Recipe recipe = Bukkit.getRecipe(new NamespacedKey(this, "craft_" + name));
+            if (recipe instanceof org.bukkit.inventory.ShapedRecipe shaped) {
+                sender.sendMessage("§e" + name + " §7(N = netherite ingot, S = blaze rod)");
+                for (String row : shaped.getShape()) sender.sendMessage("§f" + row.replace(' ', '.'));
+            }
+        }
         }
         return true;
     }
