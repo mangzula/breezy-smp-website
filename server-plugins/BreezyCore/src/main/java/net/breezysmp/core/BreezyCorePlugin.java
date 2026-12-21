@@ -61,6 +61,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Comparator;
@@ -261,8 +265,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (mangcoinsConfig == null || mangcoinsFile == null) return false;
         mangcoinsConfig.set("balances", null);
         for (Map.Entry<UUID, Integer> entry : mangcoins.entrySet()) mangcoinsConfig.set("balances." + entry.getKey(), entry.getValue());
-        try { mangcoinsConfig.save(mangcoinsFile); return true; }
-        catch (IOException exception) { getLogger().severe("Could not save Mangcoin balances: " + exception.getMessage()); return false; }
+        Path destination = mangcoinsFile.toPath();
+        Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
+        try {
+            Files.createDirectories(destination.getParent());
+            Files.writeString(temporary, mangcoinsConfig.saveToString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException exception) {
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
+            getLogger().severe("Could not atomically save Mangcoin balances and delivery ledger: " + exception.getMessage());
+            return false;
+        }
     }
 
     private BigDecimal money(String input) {
