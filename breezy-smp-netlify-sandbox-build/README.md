@@ -74,7 +74,7 @@ Run the command from the Pages base directory, replacing the placeholder with th
 
 Set `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and configure the exact same high-entropy value only in the private BreezyCore server config. The website poll endpoint leases up to 50 rows for 90 seconds; a failed plugin process can retry after the lease expires. The plugin must acknowledge only after its durable local transaction commits. Stable delivery IDs are unique in D1 so capture retries cannot enqueue duplicate rows.
 
-The current BreezyCore source is not yet integrated with this protocol. The current checkout catalog contains Mangcoins and rank products; crate keys/bundles remain excluded. Do not map those IDs to rewards until the corresponding BreezyCore grant handlers and product policy are explicitly implemented.
+PR #6 contains the BreezyCore client for this protocol: it polls the queue, validates an explicit product allowlist, grants Mangcoin products through a durable local idempotency ledger, and acknowledges only after the local commit. Automatic delivery still requires PR #3 and PR #6 to be merged in dependency order, migration 0002 applied, the shared server-only token configured, and end-to-end Sandbox staging tests. The five mapped Mangcoin products are auto-granted; rank products remain manual review until exact permission/expiry rules are approved. Crate keys and bundles stay excluded until their reward pools and odds are finalized.
 
 ## Player economy sync
 
