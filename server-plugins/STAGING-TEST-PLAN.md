@@ -50,7 +50,7 @@ This is a staging-only checklist. Do not install these development JARs on the p
 
 ## 6. Custom utility tools
 
-- Verify tool identity and 24-hour expiry, including the documented permanent-item exception.
+- Verify current utility-tool identity and 24-hour expiry; defer the future max-netherite exception until that set is defined.
 - Test the Mango Hoe's right-click farming behavior without allowing it to bypass spawn protection.
 - Test the Mango Shovel's independent treasure chances only on eligible natural terrain.
 - Confirm player-placed eligible blocks are excluded, including after chunk unload/reload and server restart.
@@ -82,4 +82,4 @@ This is a staging-only checklist. Do not install these development JARs on the p
 - No production installation until the full staging checklist passes.
 - No PayPal Live payments without explicit approval.
 - Do not implement /shop until the other systems are finished.
-- Daily reward amounts/schedule, crate names/keys/reward pools/odds, custom crafting recipe ingredients, sell prices, and rank permission/expiry rules still need the exact values the owner wants; do not invent them.
+- Daily reward schedule/reset/streak and reward amounts, crate names/key sources/reward pools/odds, custom crafting recipe ingredients, sell prices, store bundle definitions/prices, and rank permission/expiry rules still need the exact values the owner wants; do not invent them.
