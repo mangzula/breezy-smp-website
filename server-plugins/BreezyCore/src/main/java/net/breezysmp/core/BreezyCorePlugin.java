@@ -152,7 +152,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         loadBalances();
         if (!isEnabled()) return;
         applyWorldRules();
-        registerBreezyRecipes();
         transactionsFile = new File(getDataFolder(), "transactions.yml");
         transactions = YamlConfiguration.loadConfiguration(transactionsFile);
         auctionFile = new File(getDataFolder(), "auctions.yml");
@@ -352,7 +351,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
-            case "recipes" -> recipesCommand(sender);
             case "daily" -> dailyCommand(sender);
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
@@ -474,57 +472,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String displayName = meta.getDisplayName();
         sender.sendMessage("Gave " + displayName + " to " + target.getName() + ".");
         target.sendMessage("§6You received " + displayName + "§6.");
-        return true;
-    }
-
-    // Fixed recipe definitions; disabled by default until economy balance is approved.
-    private final Map<NamespacedKey, String> breezyRecipes = new LinkedHashMap<>();
-
-    private void registerBreezyRecipes() {
-        if (!getConfig().getBoolean("crafting.enabled", false)) return;
-        String[][] definitions = {
-            {"mangohoe", "N N", " S ", " S "},
-            {"mangoaxe", "NN ", "NS ", " S "},
-            {"mangopickaxe", "NNN", " S ", " S "},
-            {"mangoshovel", " N ", " S ", " S "},
-            {"breezesword", " N ", " N ", " S "},
-            {"breezespear", "  N", " S ", "S  "},
-            {"breezetotem", " N ", "NSN", " N "}
-        };
-        for (String[] def : definitions) {
-            NamespacedKey key = new NamespacedKey(this, "craft_" + def[0]);
-            ItemStack result = createBreezyTool(def[0]);
-            if (result == null) continue;
-            org.bukkit.inventory.ShapedRecipe recipe = new org.bukkit.inventory.ShapedRecipe(key, result);
-            recipe.shape(def[1], def[2], def[3]);
-            recipe.setIngredient('N', Material.NETHERITE_INGOT);
-            recipe.setIngredient('S', Material.BLAZE_ROD);
-            if (Bukkit.addRecipe(recipe)) breezyRecipes.put(key, def[0]);
-        }
-    }
-
-    @EventHandler
-    public void onPrepareBreezyCraft(org.bukkit.event.inventory.PrepareItemCraftEvent event) {
-        if (!(event.getRecipe() instanceof org.bukkit.Keyed keyed)) return;
-        String name = breezyRecipes.get(keyed.getKey());
-        if (name != null) event.getInventory().setResult(createBreezyTool(name));
-    }
-
-    private boolean recipesCommand(CommandSender sender) {
-        if (breezyRecipes.isEmpty()) {
-            sender.sendMessage("§cCustom recipes are not enabled yet.");
-            return true;
-        }
-        sender.sendMessage("§6Breezy crafting recipes:");
-        for (String name : breezyRecipes.values()) {
-            {
-            org.bukkit.inventory.Recipe recipe = Bukkit.getRecipe(new NamespacedKey(this, "craft_" + name));
-            if (recipe instanceof org.bukkit.inventory.ShapedRecipe shaped) {
-                sender.sendMessage("§e" + name + " §7(N = netherite ingot, S = blaze rod)");
-                for (String row : shaped.getShape()) sender.sendMessage("§f" + row.replace(' ', '.'));
-            }
-        }
-        }
         return true;
     }
 
