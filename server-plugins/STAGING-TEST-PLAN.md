@@ -1,0 +1,85 @@
+# Breezy SMP staging test plan
+
+Target runtime: Paper 1.21.11 on Java 25. Build toolchain: Gradle 9.2.1, plugin bytecode target Java 21.
+
+This is a staging-only checklist. Do not install these development JARs on the production server until the checks below pass and the related pull requests are approved.
+
+## 1. Startup and persistence
+
+- Start a clean Paper 1.21.11 staging server on Java 25.
+- Confirm BreezyCore and BreezyStaff enable without errors or missing dependencies.
+- Confirm the plugins create their data files and keep their storage separate.
+- Restart the server and verify balances, listings, orders, homes, friends, settings, staff roles, reports, and audit records persist.
+- Confirm disabling/re-enabling either plugin does not reset the other plugin's data.
+
+## 2. Economy
+
+- Confirm a new player starts with $0 and 0 Mangcoins.
+- Check /money, /pay, /baltop, /transactions, and the earned-money guard.
+- Confirm /withdraw is unavailable.
+- Confirm /pay has no configured cap and no tax.
+- Verify /sell only accepts materials with an explicitly configured price; do not add unapproved prices.
+- Confirm money is not removed on death.
+
+## 3. Auction house and buy orders
+
+- Open /ah and /orders and verify both menus render for empty and populated data.
+- Test search, refresh, pagination, item previews, and confirmation screens.
+- Test listing creation, self-cancellation, offline seller handling, expiry, and item return.
+- Test buy-order creation and fulfillment charging at fulfillment time rather than reserving funds at creation.
+- Confirm spawners cannot be sold, auctioned, or used in buy orders.
+- Confirm menu clicks cannot move or duplicate displayed items.
+
+## 4. Friends and settings
+
+- Test friend requests, accept/decline, removal confirmation, online/offline friend lists, and UUID-backed persistence.
+- Test friend join/request notifications and each notification/privacy toggle.
+- Test Chat, Notifications, Privacy, and Scoreboard settings categories.
+- Restart and confirm all settings remain saved.
+- Verify private-message and incoming-TPA/payment privacy settings are respected.
+
+## 5. Homes, teleportation, and world rules
+
+- Verify the default home limit and home restrictions in the spawn safe zone.
+- Test the teleport delay and cancellation on movement/damage.
+- Confirm combat-tagged players cannot teleport during the tag window.
+- Verify PvP is disabled in the 200-block spawn safe zone and enabled outside it.
+- Test block break/place protection, explosion boundaries, and custom-tool area effects at the safe-zone edge.
+- Verify the configured world borders and difficulty/game rules in all dimensions.
+- On the Paper host, verify piston duplication is disabled and the Nether roof remains accessible.
+
+## 6. Custom utility tools
+
+- Verify tool identity and 24-hour expiry, including the documented permanent-item exception.
+- Test the Mango Hoe's right-click farming behavior without allowing it to bypass spawn protection.
+- Test the Mango Shovel's independent treasure chances only on eligible natural terrain.
+- Confirm player-placed eligible blocks are excluded, including after chunk unload/reload and server restart.
+- Verify treasure chest loot is configurable and the finder-only access rule works.
+- Test connected-log behavior and 3x3 mining without affecting protected blocks.
+
+## 7. BreezyStaff
+
+- Verify role assignment, permission checks, and hierarchy protection.
+- Confirm lower-ranked staff cannot moderate equal- or higher-ranked staff.
+- Test staff chat, vanish, moderation actions, report submission, and audit logging.
+- Open /reports, review report details, and test the close-confirmation flow.
+- Confirm report evidence includes only the configured public-chat context and does not collect private messages.
+- Verify staff portal role sync, report assignment/investigation/resolution sync, ban appeal approval application, and acknowledgement retries.
+- Confirm only Owner/Co-Owner can view the combined audit log.
+
+## 8. Website and store
+
+- Apply D1 migrations 0002 and 0003 only after the dependent PRs are approved.
+- Configure the private store and staff sync tokens in Cloudflare and the matching plugin configs. Never commit tokens.
+- Verify BreezyLink login and checkout account binding.
+- Keep PayPal in Sandbox; verify capture, idempotent delivery queueing, plugin polling, local durable grant records, and acknowledgement retries.
+- Verify unsupported rank products appear in the Admin manual-review queue and are not auto-granted.
+- Test appeal submission/history and staff report workflows with accounts at each role level.
+- Confirm public users cannot access staff-only APIs or data.
+
+## 9. Release gate
+
+- No production installation until the full staging checklist passes.
+- No PayPal Live payments without explicit approval.
+- Do not implement /shop until the other systems are finished.
+- Daily reward amounts/schedule, crate names/keys/reward pools/odds, custom crafting recipe ingredients, sell prices, and rank permission/expiry rules still need the exact values the owner wants; do not invent them.
