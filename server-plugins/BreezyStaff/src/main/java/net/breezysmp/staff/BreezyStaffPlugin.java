@@ -561,14 +561,50 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         staff.openInventory(menu);
     }
 
+    private void openReportCloseConfirm(Player staff, String id) {
+        Inventory menu = Bukkit.createInventory(null, 27, "§4Close #" + id + "?");
+        menu.setItem(11, menuItem(Material.GREEN_WOOL, "§aConfirm close", List.of(
+                "§7This marks the report as reviewed.",
+                "§cThis cannot be undone from this menu."
+        )));
+        menu.setItem(15, menuItem(Material.RED_WOOL, "§cCancel", List.of("§7Return to report details.")));
+        staff.openInventory(menu);
+    }
+
     @EventHandler
     public void onReportMenuClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player staff)) return;
         String title = event.getView().getTitle();
-        if (!title.equals("§cBreezy SMP Reports") && !title.startsWith("§cReport #")) return;
+        if (!title.equals("§cBreezy SMP Reports") && !title.startsWith("§cReport #") && !title.startsWith("§4Close #")) return;
         event.setCancelled(true);
+        if (!hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+            staff.closeInventory();
+            staff.sendMessage("§cYou no longer have permission to review reports.");
+            return;
+        }
         if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
         int slot = event.getRawSlot();
+        if (title.startsWith("§4Close #")) {
+            String id = title.substring("§4Close #".length(), title.length() - 1);
+            if (slot == 15) { openReportDetail(staff, id); return; }
+            if (slot == 11) {
+                String root = "entries." + id;
+                if (!"OPEN".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) {
+                    staff.sendMessage("§cThat report has already been closed.");
+                    openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1));
+                    return;
+                }
+                reports.set(root + ".status", "CLOSED");
+                reports.set(root + ".closed-by", staff.getUniqueId().toString());
+                reports.set(root + ".closed-at", Instant.now().toString());
+                reports.set(root + ".resolution", "Reviewed through staff report menu");
+                save(reports, reportsFile);
+                log(staff.getName(), "REPORT_CLOSED", id, "Reviewed through staff report menu");
+                staff.sendMessage("§aClosed report #" + id + ".");
+                openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1));
+            }
+            return;
+        }
         if (title.equals("§cBreezy SMP Reports")) {
             if (slot == 45) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1) - 1); return; }
             if (slot == 53) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1) + 1); return; }
@@ -581,22 +617,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         String id = title.substring("§cReport #".length());
         if (slot == 15) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1)); return; }
-        if (slot == 11) {
-            String root = "entries." + id;
-            if (!"OPEN".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) {
-                staff.sendMessage("§cThat report has already been closed.");
-                staff.closeInventory();
-                return;
-            }
-            reports.set(root + ".status", "CLOSED");
-            reports.set(root + ".closed-by", staff.getUniqueId().toString());
-            reports.set(root + ".closed-at", Instant.now().toString());
-            reports.set(root + ".resolution", "Reviewed through staff report menu");
-            save(reports, reportsFile);
-            log(staff.getName(), "REPORT_CLOSED", id, "Reviewed through staff report menu");
-            staff.sendMessage("§aClosed report #" + id + ".");
-            openReportsMenu(staff, 1);
-        }
+        if (slot == 11) { openReportCloseConfirm(staff, id); }
     }
 
 
