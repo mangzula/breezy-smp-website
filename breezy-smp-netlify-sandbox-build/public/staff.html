@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b10">
+  <title>Private Staff Portal — Breezy SMP</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .staff-wrap{width:min(1180px,92%);margin:48px auto 90px}
+    .staff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .staff-card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;min-width:0}
+    .staff-card h2{font-family:Oxanium,sans-serif;margin:0 0 12px}
+    .staff-item{border-top:1px solid var(--line);padding:14px 0}
+    .staff-item:first-child{border-top:0}
+    .staff-item h3{font-size:12px;margin:0 0 6px}
+    .staff-item p,.staff-item pre{font-size:10px;color:var(--muted);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+    .staff-meta{font-size:9px;color:#9aa2b1;margin:6px 0}
+    .staff-note{width:100%;min-height:70px;background:#090c13;color:white;border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;font:11px/1.5 Inter,sans-serif}
+    .staff-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .staff-actions button{border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:9px;font-weight:900}
+    .approve{background:rgba(82,227,156,.12);color:#80e8ae;border-color:rgba(82,227,156,.3)!important}
+    .deny,.close-report{background:rgba(240,68,75,.12);color:#ff8589;border-color:rgba(240,68,75,.3)!important}
+    .staff-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+    .staff-tabs button{border:1px solid var(--line);border-radius:20px;padding:9px 14px;background:var(--panel);color:#c8ced9;font-size:10px}
+    .staff-tabs button.active{background:rgba(240,68,75,.18);border-color:rgba(240,68,75,.45);color:white}
+    .staff-panel[hidden]{display:none}
+    .staff-status{padding:12px 14px;border-radius:9px;background:rgba(255,255,255,.05);font-size:11px;line-height:1.6;margin:14px 0}
+    .staff-empty{font-size:11px;color:var(--muted);padding:15px 0}
+    @media(max-width:760px){.staff-grid{grid-template-columns:1fr}.staff-wrap{margin-top:28px}}
+  </style>
+</head>
+<body>
+  <div class="topline"><span class="pulse-dot"></span> BREEZY SMP <span class="topline-sep">/</span> PRIVATE STAFF ACCESS</div>
+  <header class="site-header">
+    <a class="brand" href="/"><span class="brand-icon">🥭</span><span class="brand-copy">BREEZY <b>SMP</b><small>STAFF PORTAL</small></span></a>
+    <div class="header-right"><a class="header-cart" href="/">Public site ↗</a></div>
+  </header>
+  <main>
+    <section class="page-hero page-hero-community"><div class="eyebrow">PRIVATE STAFF PORTAL</div><h1>STAFF <span>DASHBOARD.</span></h1><p>Staff-only information. Access is checked on the server for every request.</p></section>
+    <section class="staff-wrap">
+      <div id="staffStatus" class="staff-status">Checking your linked account and staff permissions…</div>
+      <nav class="staff-tabs" aria-label="Staff dashboard sections">
+        <button class="active" data-tab="appeals">Ban appeals</button>
+        <button data-tab="reports">Player reports</button>
+        <button data-tab="store" id="storeTab" hidden>Store reviews</button>
+        <button data-tab="audit" id="auditTab" hidden>Audit log</button>
+      </nav>
+      <section class="staff-panel" data-panel="appeals"><div class="staff-card"><h2>Ban appeals</h2><div id="appealsList" class="staff-empty">Loading appeals…</div></div></section>
+      <section class="staff-panel" data-panel="reports" hidden><div class="staff-card"><h2>Player reports</h2><div id="reportsList" class="staff-empty">Loading reports…</div></div></section>
+      <section class="staff-panel" data-panel="store" hidden><div class="staff-card"><h2>Manual store reviews</h2><p class="staff-status">These purchases need manual fulfillment. This dashboard does not grant ranks or items. Only mark a delivery fulfilled after you have completed the approved in-game reward.</p><div id="storeList" class="staff-empty">Loading store reviews…</div></div></section>
+      <section class="staff-panel" data-panel="audit" hidden><div class="staff-card"><h2>Staff activity and audit log</h2><div id="auditList" class="staff-empty">Owner/Co-Owner access only.</div></div></section>
+    </section>
+  </main>
+  <footer class="site-footer"><a class="brand" href="/"><span class="brand-icon">🥭</span><span class="brand-copy">BREEZY <b>SMP</b><small>PRIVATE STAFF PORTAL</small></span></a><small>Do not share screenshots or private player information outside the staff team.</small></footer>
+  <script src="staff.js" defer></script>
+</body>
+</html>
