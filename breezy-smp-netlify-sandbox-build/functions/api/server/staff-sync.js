@@ -21,17 +21,25 @@ export async function onRequestPost({ request, env }) {
   const reports = body.reports;
   const audit = body.audit.slice(-500);
   const db = env.BREEZY_LINK_DB;
+
+  // Validate the complete role snapshot before touching the live permission table.
+  // D1 batches are transactional, so a failed replacement cannot leave staff locked out.
+  const roleStatements = [db.prepare("DELETE FROM breezy_staff_roles")];
+  for (const item of staff) {
+    const uuid = text(item?.uuid, 40);
+    const username = text(item?.username, 16);
+    if (!uuidPattern.test(uuid) || !/^[A-Za-z0-9_]{3,16}$/.test(username)
+        || !["OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER"].includes(item?.role)) {
+      return json({ error: "Staff sync contains an invalid role entry; no roles were changed." }, 400);
+    }
+    roleStatements.push(db.prepare(
+      "INSERT INTO breezy_staff_roles (minecraft_uuid, username, role, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(minecraft_uuid) DO UPDATE SET username=excluded.username, role=excluded.role, updated_at=excluded.updated_at"
+    ).bind(uuid.toLowerCase(), username, item.role, Math.floor(Date.now() / 1000)));
+  }
+
   const statements = [
-    db.prepare("DELETE FROM breezy_staff_roles"),
     db.prepare("UPDATE breezy_staff_bans SET status='REVOKED'")
   ];
-
-  for (const item of staff) {
-    if (!uuidPattern.test(text(item?.uuid, 40)) || !["OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER"].includes(item?.role)) continue;
-    statements.push(db.prepare(
-      "INSERT INTO breezy_staff_roles (minecraft_uuid, username, role, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(minecraft_uuid) DO UPDATE SET username=excluded.username, role=excluded.role, updated_at=excluded.updated_at"
-    ).bind(text(item.uuid, 40).toLowerCase(), text(item.username, 16), item.role, Math.floor(Date.now() / 1000)));
-  }
 
   for (const item of bans) {
     if (!text(item?.punishmentId, 180) || !uuidPattern.test(text(item?.uuid, 40))) continue;
@@ -64,6 +72,7 @@ export async function onRequestPost({ request, env }) {
   }
 
   try {
+    await db.batch(roleStatements);
     for (let i = 0; i < statements.length; i += 80) {
       await db.batch(statements.slice(i, i + 80));
     }
