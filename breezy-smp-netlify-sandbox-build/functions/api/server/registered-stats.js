@@ -9,7 +9,7 @@ export async function onRequest(context) {
   if (request.method === "GET") {
     if (!env.BREEZY_STATS_KV) {
       return Response.json({
-        registeredPlayers: null,
+        minecraftPlayersJoined: null,
         updatedAt: null,
         connected: false,
         setupRequired: true
@@ -17,12 +17,16 @@ export async function onRequest(context) {
     }
 
     const stats = await env.BREEZY_STATS_KV.get(KEY, "json");
-    const valid = Number.isSafeInteger(stats?.registeredPlayers);
+    // The existing plugin payload counts Minecraft accounts that joined the
+    // server. It does not count website registrations.
+    const count = stats?.minecraftPlayersJoined ?? stats?.registeredPlayers;
+    const valid = Number.isSafeInteger(count) && count >= 0;
 
     return Response.json({
-      registeredPlayers: valid ? stats.registeredPlayers : null,
+      minecraftPlayersJoined: valid ? count : null,
       updatedAt: stats?.updatedAt || null,
-      connected: valid
+      connected: valid,
+      setupRequired: false
     }, { headers });
   }
 
@@ -44,14 +48,14 @@ export async function onRequest(context) {
   }
 
   const body = await request.json().catch(() => null);
-  const registeredPlayers = Number(body?.registeredPlayers);
-  if (!Number.isSafeInteger(registeredPlayers) || registeredPlayers < 0 || registeredPlayers > 10000000) {
+  const minecraftPlayersJoined = Number(body?.minecraftPlayersJoined ?? body?.registeredPlayers);
+  if (!Number.isSafeInteger(minecraftPlayersJoined) || minecraftPlayersJoined < 0 || minecraftPlayersJoined > 10000000) {
     return Response.json({
-      error: "registeredPlayers must be a valid non-negative integer."
+      error: "minecraftPlayersJoined must be a valid non-negative integer."
     }, { status: 400 });
   }
 
-  const saved = { registeredPlayers, updatedAt: new Date().toISOString() };
+  const saved = { minecraftPlayersJoined, updatedAt: new Date().toISOString() };
   await env.BREEZY_STATS_KV.put(KEY, JSON.stringify(saved));
   return Response.json({ ok: true, ...saved }, { headers: { "Cache-Control": "no-store" } });
 }
