@@ -391,32 +391,47 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             if (!element.isJsonObject()) continue;
             JsonObject decision = element.getAsJsonObject();
             int appealId = decision.has("id") ? decision.get("id").getAsInt() : 0;
-            String rawUuid = decision.has("player_uuid") ? decision.get("player_uuid").getAsString() : "";
-            String punishmentId = decision.has("punishment_id") ? decision.get("punishment_id").getAsString() : "";
-            UUID uuid;
-            try {
-                String compact = rawUuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
-                if (!compact.matches("[0-9a-f]{32}")) continue;
-                uuid = UUID.fromString(compact.substring(0, 8) + "-" + compact.substring(8, 12) + "-"
-                        + compact.substring(12, 16) + "-" + compact.substring(16, 20) + "-" + compact.substring(20));
-            } catch (IllegalArgumentException exception) { continue; }
-            String path = "bans." + uuid;
-            long issuedAt = punishments.getLong(path + ".issued-at", 0L);
-            if (!punishments.contains(path) || !punishmentId.equals(uuid + ":" + issuedAt)) {
-                getLogger().warning("Approved appeal #" + appealId + " does not match the player's current ban; leaving it for manual review.");
-                continue;
-            }
-            punishments.set(path, null);
-            save(punishments, punishmentsFile);
-            log("WEBSITE STAFF", "APPEAL_APPROVED", decision.has("player_username")
-                    ? decision.get("player_username").getAsString() : uuid.toString(), "Appeal #" + appealId);
+            if (appealId < 1) continue;
+            CompletableFuture<Boolean> applied = new CompletableFuture<>();
+            Bukkit.getScheduler().runTask(this, () -> {
+                try { applied.complete(applyApprovedAppeal(decision)); }
+                catch (Exception exception) { applied.completeExceptionally(exception); }
+            });
+            if (!applied.get(20, java.util.concurrent.TimeUnit.SECONDS)) continue;
+
             HttpRequest ack = HttpRequest.newBuilder(URI.create(base + "/api/server/appeal-ack"))
                     .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{\"appealId\":" + appealId + "}")).build();
             HttpResponse<String> ackResponse = staffHttp.send(ack, HttpResponse.BodyHandlers.ofString());
-            if (ackResponse.statusCode() != 200) getLogger().warning("Appeal #" + appealId + " was applied locally but acknowledgement returned HTTP " + ackResponse.statusCode() + ".");
+            if (ackResponse.statusCode() != 200) {
+                getLogger().warning("Appeal #" + appealId + " was applied locally but acknowledgement returned HTTP " + ackResponse.statusCode() + ".");
+            }
         }
+    }
+
+    private boolean applyApprovedAppeal(JsonObject decision) {
+        int appealId = decision.has("id") ? decision.get("id").getAsInt() : 0;
+        String rawUuid = decision.has("player_uuid") ? decision.get("player_uuid").getAsString() : "";
+        String punishmentId = decision.has("punishment_id") ? decision.get("punishment_id").getAsString() : "";
+        UUID uuid;
+        try {
+            String compact = rawUuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
+            if (!compact.matches("[0-9a-f]{32}")) return false;
+            uuid = UUID.fromString(compact.substring(0, 8) + "-" + compact.substring(8, 12) + "-"
+                    + compact.substring(12, 16) + "-" + compact.substring(16, 20) + "-" + compact.substring(20));
+        } catch (IllegalArgumentException exception) { return false; }
+        String path = "bans." + uuid;
+        long issuedAt = punishments.getLong(path + ".issued-at", 0L);
+        if (!punishments.contains(path) || !punishmentId.equals(uuid + ":" + issuedAt)) {
+            getLogger().warning("Approved appeal #" + appealId + " does not match the player's current ban; leaving it for manual review.");
+            return false;
+        }
+        punishments.set(path, null);
+        save(punishments, punishmentsFile);
+        log("WEBSITE STAFF", "APPEAL_APPROVED", decision.has("player_username")
+                ? decision.get("player_username").getAsString() : uuid.toString(), "Appeal #" + appealId);
+        return true;
     }
 
     private void updateTabName(Player player) {
