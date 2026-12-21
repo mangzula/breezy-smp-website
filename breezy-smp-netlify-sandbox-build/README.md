@@ -39,6 +39,7 @@ Do not point the PayPal order binding at the stats namespace.
 - `PAYPAL_CLIENT_SECRET`: PayPal Sandbox app secret; store as a Cloudflare secret.
 - `PAYPAL_WEBHOOK_ID`: optional Sandbox webhook ID, if webhook verification is configured.
 - `PAYPAL_MERCHANT_ID`: optional expected Sandbox merchant ID for extra capture verification.
+- `BREEZY_STORE_DELIVERY_TOKEN`: high-entropy server-only bearer token shared with the BreezyCore server process. Never expose it to browser code or commit it.
 
 The code intentionally targets PayPal's Sandbox API and refuses non-Sandbox environments. Do not enable Live payments as part of this launch.
 
@@ -53,10 +54,26 @@ Cloudflare Pages Functions provide:
 - `POST /api/server/registered-stats`: authenticated stats update using `x-breezy-stats-token`.
 - `GET /api/paypal/config`: exposes only the Sandbox client ID and currency.
 - `POST /api/paypal/create-order`: validates username and product IDs/prices server-side, then creates a Sandbox order.
-- `POST /api/paypal/capture-order`: verifies the completed Sandbox capture against the stored order.
+- `POST /api/paypal/capture-order`: verifies the completed Sandbox capture against the stored order and inserts idempotent delivery rows into D1.
+- `GET /api/store/deliveries`: authenticated server-only polling endpoint; leases pending rows for 90 seconds.
+- `POST /api/store/deliveries/ack`: authenticated server-only acknowledgement after the plugin commits a delivery locally.
 - `POST /api/paypal/webhook`: verifies PayPal Sandbox webhook signatures.
 
 The browser never supplies authoritative prices. The server-side product catalog controls item IDs and prices. Crate keys and bundles are excluded from the checkout catalog until the real loot tables and exact odds are verified.
+
+## Store delivery queue setup (not yet end-to-end)
+
+The existing `BREEZY_LINK_DB` D1 database also stores the delivery queue. Before testing a verified Sandbox capture, apply:
+
+```bash
+npx wrangler d1 migrations apply BREEZY_LINK_DB --remote
+```
+
+Run the command from the Pages base directory after confirming the Wrangler D1 database binding/name points to the same database used by BreezyLink. The migration is in `migrations/0002_store_deliveries.sql`.
+
+Set `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and configure the exact same high-entropy value only in the private BreezyCore server config. The website poll endpoint leases up to 50 rows for 90 seconds; a failed plugin process can retry after the lease expires. The plugin must acknowledge only after its durable local transaction commits. Stable delivery IDs are unique in D1 so capture retries cannot enqueue duplicate rows.
+
+The current BreezyCore source is not yet integrated with this protocol. The current checkout catalog contains Mangcoins and rank products; crate keys/bundles remain excluded. Do not map those IDs to rewards until the corresponding BreezyCore grant handlers and product policy are explicitly implemented.
 
 ## BreezyStats setup
 
@@ -75,7 +92,7 @@ The plugin should send updates to `POST /api/server/registered-stats` with the `
 - Browser requests contain product IDs and quantities only.
 - The backend validates the Minecraft Java username, cart, catalog prices, order reference, currency, exact total, and completed capture status.
 - Capture retries use a stable `PayPal-Request-Id`.
-- Verified Sandbox purchases are recorded with `deliveryStatus: NOT_CONNECTED`; Minecraft item/rank delivery is not connected by this website code.
+- Verified Sandbox purchases are queued in D1 with stable capture/product delivery IDs. This is only the website-side queue: BreezyCore must still poll, validate the product allowlist, grant rewards transactionally/idempotently, and acknowledge after its local commit. Until that plugin work is complete and tested, do not advertise automatic delivery.
 - Sandbox purchases do not charge real money.
 - Keep Live checkout disabled until delivery is implemented, tested, and explicitly approved.
 
