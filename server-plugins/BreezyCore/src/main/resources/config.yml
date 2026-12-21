@@ -23,6 +23,8 @@ website:
 
 # Custom ability tuning. Distances are blocks; lift/strength are velocity values.
 abilities:
+  frost-trap-cooldown-seconds: 45 # provisional balance default; adjust after staging tests
+  wind-surge-cooldown-seconds: 30 # provisional balance default; adjust after staging tests
   frost-trap-range: 10.0
   wind-surge-range: 8.0
   wind-surge-strength: 2.0

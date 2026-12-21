@@ -17,7 +17,7 @@ Implemented source foundations include:
 - `/ah` listings and `/orders` buy orders with persistence and confirmation flows.
 - Homes, spawn, teleport requests, friends, settings, private messages, and ignore controls.
 - Mangcoins and Mango/Breeze tools: 3x3 Mango Pickaxe, connected-tree Mango Axe, 3x3 farming Mango Hoe, natural-terrain Mango Shovel Treasure Finder, Breeze Sword, Breeze Spear, and Breeze Totem.
-- Breeze Sword and Spear ability cooldowns persist across relogs and restarts; the consumable Breeze Totem activates when popped without a separate cooldown. The 200-block spawn safe zone blocks building/breaking and custom-tool area effects.
+- Breeze Sword and Spear cooldowns are configurable and persist across relogs/restarts (45s and 30s are provisional balance defaults for staging); the consumable Breeze Totem activates when popped without a separate cooldown. The 200-block spawn safe zone blocks building/breaking and custom-tool area effects.
 - Website player-data sync and a leased store-delivery client.
 
 Money spending is gated on the player having earned Money. The earned flag is persisted separately from the balance, so receiving a payment alone does not unlock spending.
