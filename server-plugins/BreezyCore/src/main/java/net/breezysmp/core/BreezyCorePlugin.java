@@ -1480,13 +1480,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (slot == 53) { player.closeInventory(); return; }
             String[][] pageKeys = {
                 {"public-chat", "pm-enabled"},
-                {"friend-alerts", "request-alerts", "payment-alerts"},
+                {"friend-alerts", "request-alerts", "payment-alerts", "auction-alerts", "tpa-alerts", "order-alerts"},
                 {"allow-tpa", "allow-pay"},
                 {"scoreboard-enabled", "show-money", "show-mangcoins", "show-players", "show-ping"}
             };
-            int[] toggleSlots = {20, 22, 24, 29, 31};
+            int[][] toggleSlots = {
+                {20, 22},
+                {20, 22, 24, 29, 31, 33},
+                {20, 22},
+                {20, 22, 24, 29, 31}
+            };
             for (int i = 0; i < pageKeys[page].length; i++) {
-                if (slot == toggleSlots[i]) {
+                if (slot == toggleSlots[page][i]) {
                     String path = "settings." + ownId + "." + pageKeys[page][i];
                     social.set(path, !social.getBoolean(path, true));
                     saveSocial();
