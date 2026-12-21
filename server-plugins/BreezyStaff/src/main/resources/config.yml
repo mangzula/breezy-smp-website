@@ -1,0 +1,15 @@
+# Set this to the server owner's Minecraft UUID before production.
+owner-uuid: ""
+
+roles:
+  owner:
+    priority: 1000
+    permissions:
+      - "*"
+  co-owner:
+    priority: 900
+    permissions:
+      - "*"
+  member:
+    priority: 0
+    permissions: []
