@@ -61,3 +61,7 @@ commands:
   history:
     description: View player punishment history.
     usage: /history <player> [page]
+
+  staff:
+    description: Open the staff dashboard.
+    usage: /staff
