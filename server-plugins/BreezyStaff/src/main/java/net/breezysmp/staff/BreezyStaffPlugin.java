@@ -448,17 +448,18 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             if (!element.isJsonObject()) continue;
             JsonObject decision = element.getAsJsonObject();
             int reportId = decision.has("report_id") ? decision.get("report_id").getAsInt() : 0;
-            if (reportId < 1) continue;
+            String status = decision.has("status") ? decision.get("status").getAsString() : "";
+            if (reportId < 1 || !Set.of("OPEN", "IN_PROGRESS", "CLOSED").contains(status)) continue;
             CompletableFuture<Boolean> applied = new CompletableFuture<>();
             Bukkit.getScheduler().runTask(this, () -> {
-                try { applied.complete(applyWebsiteReportClosure(decision)); }
+                try { applied.complete(applyWebsiteReportUpdate(decision)); }
                 catch (Exception exception) { applied.completeExceptionally(exception); }
             });
             if (!applied.get(20, java.util.concurrent.TimeUnit.SECONDS)) continue;
             HttpRequest ack = HttpRequest.newBuilder(URI.create(base + "/api/server/report-ack"))
                     .timeout(Duration.ofSeconds(15)).header("Authorization", "Bearer " + token)
                     .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("{\"reportId\":" + reportId + "}")).build();
+                    .POST(HttpRequest.BodyPublishers.ofString("{\"reportId\":" + reportId + ",\"status\":\"" + status + "\"}")).build();
             HttpResponse<String> ackResponse = staffHttp.send(ack, HttpResponse.BodyHandlers.ofString());
             if (ackResponse.statusCode() != 200) {
                 getLogger().warning("Report #" + reportId + " was applied locally but acknowledgement returned HTTP " + ackResponse.statusCode() + ".");
@@ -466,31 +467,52 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
     }
 
-    private boolean applyWebsiteReportClosure(JsonObject decision) {
+    private boolean applyWebsiteReportUpdate(JsonObject decision) {
         int reportId = decision.has("report_id") ? decision.get("report_id").getAsInt() : 0;
+        String status = decision.has("status") ? decision.get("status").getAsString() : "";
         String root = "entries." + reportId;
         if (reportId < 1 || !reports.contains(root + ".status")) {
-            getLogger().warning("Website closed report #" + reportId + " is not present in local report storage.");
+            getLogger().warning("Website report #" + reportId + " is not present in local report storage.");
             return false;
         }
-        if (!"CLOSED".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) {
-            reports.set(root + ".status", "CLOSED");
-            reports.set(root + ".closed-by", decision.has("closed_by_uuid")
-                    ? decision.get("closed_by_uuid").getAsString() : "WEBSITE");
-            reports.set(root + ".closed-at", Instant.now().toString());
-            reports.set(root + ".resolution", decision.has("resolution")
-                    ? decision.get("resolution").getAsString() : "Reviewed through website staff portal");
-            save(reports, reportsFile);
-            log("WEBSITE STAFF", "REPORT_CLOSED", String.valueOf(reportId),
-                    reports.getString(root + ".resolution", "Reviewed through website staff portal"));
-            try {
-                String reporterId = reports.getString(root + ".reporter-uuid", "");
-                Player reporter = Bukkit.getPlayer(UUID.fromString(reporterId));
-                if (reporter != null) reporter.sendMessage("§aYour report #" + reportId + " was reviewed by staff.");
-            } catch (IllegalArgumentException ignored) {
-                getLogger().warning("Report #" + reportId + " has an invalid reporter UUID.");
-            }
+        String localStatus = reports.getString(root + ".status", "OPEN");
+        if ("CLOSED".equalsIgnoreCase(localStatus) && !"CLOSED".equals(status)) {
+            // Never reopen a report that was already resolved on the server.
+            return true;
         }
+        if ("OPEN".equals(status)) {
+            reports.set(root + ".status", "OPEN");
+        } else if ("IN_PROGRESS".equals(status)) {
+            reports.set(root + ".status", "IN_PROGRESS");
+            reports.set(root + ".assigned-to-uuid", decision.has("assigned_to_uuid")
+                    ? decision.get("assigned_to_uuid").getAsString() : "");
+            reports.set(root + ".assigned-to-name", decision.has("assigned_to_username")
+                    ? decision.get("assigned_to_username").getAsString() : "");
+        } else if ("CLOSED".equals(status)) {
+            reports.set(root + ".status", "CLOSED");
+            String closedBy = decision.has("closed_by_uuid") && !decision.get("closed_by_uuid").isJsonNull()
+                    ? decision.get("closed_by_uuid").getAsString() : "WEBSITE";
+            reports.set(root + ".closed-by", closedBy);
+            long closedAt = decision.has("closed_at") && !decision.get("closed_at").isJsonNull()
+                    ? decision.get("closed_at").getAsLong() : 0L;
+            reports.set(root + ".closed-at", closedAt > 0 ? Instant.ofEpochSecond(closedAt).toString() : Instant.now().toString());
+            reports.set(root + ".resolution", decision.has("resolution") && !decision.get("resolution").isJsonNull()
+                    ? decision.get("resolution").getAsString() : "Reviewed through website staff portal");
+            if (!"CLOSED".equalsIgnoreCase(localStatus)) {
+                log("WEBSITE STAFF", "REPORT_CLOSED", String.valueOf(reportId),
+                        reports.getString(root + ".resolution", "Reviewed through website staff portal"));
+                try {
+                    String reporterId = reports.getString(root + ".reporter-uuid", "");
+                    Player reporter = Bukkit.getPlayer(UUID.fromString(reporterId));
+                    if (reporter != null) reporter.sendMessage("§aYour report #" + reportId + " was reviewed by staff.");
+                } catch (IllegalArgumentException ignored) {
+                    getLogger().warning("Report #" + reportId + " has an invalid reporter UUID.");
+                }
+            }
+        } else {
+            return false;
+        }
+        save(reports, reportsFile);
         return true;
     }
 
