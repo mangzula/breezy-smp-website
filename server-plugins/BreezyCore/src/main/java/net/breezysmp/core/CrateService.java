@@ -25,7 +25,7 @@ public final class CrateService implements Listener, CommandExecutor {
     private File dataFile;
     private YamlConfiguration data, settings;
     private final Set<UUID> opening = new HashSet<>();
-    private static final List<String> IDS = List.of("common", "rare", "legendary");
+    private static final List<String> IDS = List.of("combat", "elite", "breeze");
     public CrateService(BreezyCorePlugin plugin) { this.plugin = plugin; }
     public void enable() {
         load();
@@ -43,6 +43,38 @@ public final class CrateService implements Listener, CommandExecutor {
         settings = YamlConfiguration.loadConfiguration(config);
         dataFile = new File(plugin.getDataFolder(), "crate-data.yml");
         data = YamlConfiguration.loadConfiguration(dataFile);
+    }
+    private NamespacedKey crateKey() { return new NamespacedKey(plugin, "crate_type"); }
+    private Material icon(String id) {
+        return switch(id) { case "combat" -> Material.RED_SHULKER_BOX; case "elite" -> Material.PURPLE_SHULKER_BOX; default -> Material.CYAN_SHULKER_BOX; };
+    }
+    private ItemStack crateItem(String id, int amount) {
+        ItemStack stack = new ItemStack(icon(id), amount);
+        var meta = stack.getItemMeta();
+        meta.setDisplayName("§r" + name(id));
+        meta.setLore(List.of("§7Place to set up a crate."));
+        meta.getPersistentDataContainer().set(crateKey(), org.bukkit.persistence.PersistentDataType.STRING, id);
+        stack.setItemMeta(meta); return stack;
+    }
+    private String itemId(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) return null;
+        String id=stack.getItemMeta().getPersistentDataContainer().get(crateKey(), org.bukkit.persistence.PersistentDataType.STRING);
+        return id != null && valid(id) ? id : null;
+    }
+    private static class MenuHolder implements InventoryHolder {
+        final String id;
+        MenuHolder(String id) { this.id=id; }
+        public Inventory getInventory() { return null; }
+    }
+    private void menu(Player p, String id) {
+        Inventory inv=Bukkit.createInventory(new MenuHolder(id),27,"§8"+name(id));
+        ItemStack preview=crateItem(id,1);
+        inv.setItem(11,preview);
+        ItemStack key=new ItemStack(Material.TRIPWIRE_HOOK);
+        var km=key.getItemMeta(); km.setDisplayName("§eOpen crate");
+        km.setLore(List.of("§7Keys: §f"+keys(p.getUniqueId(),id))); key.setItemMeta(km); inv.setItem(13,key);
+        ItemStack book=new ItemStack(Material.BOOK); var bm=book.getItemMeta(); bm.setDisplayName("§eReward chances"); book.setItemMeta(bm); inv.setItem(15,book);
+        p.openInventory(inv);
     }
     private boolean valid(String id) { return IDS.contains(id); }
     private int keys(UUID u, String id) { return Math.max(0, data.getInt("keys."+u+"."+id)); }
@@ -112,11 +144,28 @@ public final class CrateService implements Listener, CommandExecutor {
         if (e.getHand()!=EquipmentSlot.HAND || e.getAction()!=Action.RIGHT_CLICK_BLOCK || e.getClickedBlock()==null) return;
         String id=at(e.getClickedBlock()); if (id==null) return;
         e.setCancelled(true);
-        if (e.getPlayer().isSneaking()) odds(e.getPlayer(),id); else open(e.getPlayer(),id);
+        if (e.getPlayer().isSneaking()) odds(e.getPlayer(),id); else menu(e.getPlayer(),id);
+    }
+    @EventHandler(priority=EventPriority.MONITOR, ignoreCancelled=true)
+    public void place(org.bukkit.event.block.BlockPlaceEvent e) {
+        String id=itemId(e.getItemInHand()); if (id==null) return;
+        if (!e.getPlayer().hasPermission("breezycore.admin") || data.contains("locations."+id)) {
+            e.setCancelled(true); e.getPlayer().sendMessage("§cNo permission or crate already placed."); return;
+        }
+        data.set("locations."+id,loc(e.getBlockPlaced())); save();
+        e.getPlayer().sendMessage("§aCrate placed.");
     }
     @EventHandler public void protect(BlockBreakEvent e) { if (at(e.getBlock())!=null) e.setCancelled(true); }
-    @EventHandler public void click(InventoryClickEvent e) { if (e.getInventory().getHolder() instanceof OddsHolder) e.setCancelled(true); }
-    @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof OddsHolder) e.setCancelled(true); }
+    @EventHandler public void click(InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof OddsHolder) { e.setCancelled(true); return; }
+        if (e.getInventory().getHolder() instanceof MenuHolder h) {
+            e.setCancelled(true);
+            if (!(e.getWhoClicked() instanceof Player p) || e.getRawSlot()>=27) return;
+            if (e.getRawSlot()==15) odds(p,h.id);
+            if (e.getRawSlot()==13) { p.closeInventory(); open(p,h.id); }
+        }
+    }
+    @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof OddsHolder || e.getInventory().getHolder() instanceof MenuHolder) e.setCancelled(true); }
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] a) {
         if (cmd.getName().equalsIgnoreCase("crates") || a.length==0 || a[0].equalsIgnoreCase("list")) {
             for (String id:IDS) sender.sendMessage("§6"+id+" §7- "+name(id)+(sender instanceof Player p ? " §fKeys: "+keys(p.getUniqueId(),id) : ""));
@@ -125,7 +174,7 @@ public final class CrateService implements Listener, CommandExecutor {
         String sub=a[0].toLowerCase(Locale.ROOT);
         if (sub.equals("odds") || sub.equals("open")) {
             if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
-            if (a.length<2 || !valid(a[1])) { sender.sendMessage("§cUse common, rare or legendary."); return true; }
+            if (a.length<2 || !valid(a[1])) { sender.sendMessage("§cUse combat, elite or breeze."); return true; }
             if (sub.equals("odds")) odds(p,a[1]); else {
                 // Opening requires interaction with the placed crate.
                 sender.sendMessage("§eRight-click the placed crate to open it.");
@@ -133,6 +182,10 @@ public final class CrateService implements Listener, CommandExecutor {
             return true;
         }
         if (!sender.hasPermission("breezycore.admin")) { sender.sendMessage("§cNo permission."); return true; }
+        if (sub.equals("item") && a.length>=2 && valid(a[1]) && sender instanceof Player p) {
+            if (p.getInventory().firstEmpty()==-1) { sender.sendMessage("§cFree an inventory slot first."); return true; }
+            p.getInventory().addItem(crateItem(a[1],1)); sender.sendMessage("§aCrate item given."); return true;
+        }
         if (sub.equals("reload")) { settings=YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(),"crates.yml")); sender.sendMessage("§aCrate settings reloaded."); return true; }
         if (sub.equals("give") && a.length==4 && valid(a[2])) {
             Player target=Bukkit.getPlayerExact(a[1]); int amount;
@@ -148,7 +201,7 @@ public final class CrateService implements Listener, CommandExecutor {
             if (existing!=null && !existing.equals(a[1])) { sender.sendMessage("§cBlock already registered."); return true; }
             data.set("locations."+a[1],loc(b)); save(); sender.sendMessage("§aCrate registered."); return true;
         }
-        sender.sendMessage("§e/crate list | odds <id> | place <id> | remove <id> | give <player> <id> <amount> | reload");
+        sender.sendMessage("§e/crate list | item <id> | odds <id> | place <id> | remove <id> | give <player> <id> <amount> | reload");
         return true;
     }
 }
