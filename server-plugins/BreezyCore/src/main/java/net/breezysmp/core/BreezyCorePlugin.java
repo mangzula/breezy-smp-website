@@ -1052,12 +1052,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSpawnEntityExplosion(EntityExplodeEvent event) {
-        if (isSpawnSafe(event.getEntity().getLocation())) event.setCancelled(true);
+        if (isSpawnSafe(event.getEntity().getLocation())) {
+            event.setCancelled(true);
+            return;
+        }
+        // An explosion outside spawn must not damage blocks inside the protected radius.
+        event.blockList().removeIf(block -> isSpawnSafe(block.getLocation()));
     }
 
     @EventHandler
     public void onSpawnBlockExplosion(BlockExplodeEvent event) {
-        if (isSpawnSafe(event.getBlock().getLocation())) event.setCancelled(true);
+        if (isSpawnSafe(event.getBlock().getLocation())) {
+            event.setCancelled(true);
+            return;
+        }
+        // Apply the same boundary protection to block-origin explosions.
+        event.blockList().removeIf(block -> isSpawnSafe(block.getLocation()));
     }
 
     @EventHandler
