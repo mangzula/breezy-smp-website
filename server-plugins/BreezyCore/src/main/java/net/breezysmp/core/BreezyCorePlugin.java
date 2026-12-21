@@ -1960,7 +1960,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         // Bukkit YAML uses dots as path separators. Keep IDs in a single ledger key.
         if (!deliveryId.matches("[A-Za-z0-9_-]{1,128}")) return "NEEDS_MANUAL_REVIEW";
         String deliveredPath = "store-delivered." + deliveryId;
-        if (mangcoinsConfig.getBoolean(deliveredPath, false)) return "DELIVERED";
+        // Legacy ledger entries are booleans; new entries bind the ID to its payload.
+        // Check the payload before acknowledging a repeated delivery.
+        String fingerprint = delivery.get("minecraft_uuid").getAsString().replace("-", "").toLowerCase(Locale.ROOT)
+                + "|" + delivery.get("product_id").getAsString() + "|" + delivery.get("quantity").getAsString();
+        Object recorded = mangcoinsConfig.get(deliveredPath);
+        if (Boolean.TRUE.equals(recorded)) return "DELIVERED";
+        if (recorded != null) return fingerprint.equals(recorded) ? "DELIVERED" : "NEEDS_MANUAL_REVIEW";
 
         UUID uuid;
         try {
@@ -2002,7 +2008,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             } catch (NumberFormatException | ArithmeticException ex) { return "NEEDS_MANUAL_REVIEW"; }
             for (Map.Entry<String, Integer> entry : newKeys.entrySet())
                 mangcoinsConfig.set("crate-keys." + uuid + "." + entry.getKey(), entry.getValue());
-            mangcoinsConfig.set(deliveredPath, true);
+            mangcoinsConfig.set(deliveredPath, fingerprint);
             if (!saveMangcoins()) {
                 for (Map.Entry<String, Integer> entry : previousKeys.entrySet())
                     mangcoinsConfig.set("crate-keys." + uuid + "." + entry.getKey(), entry.getValue());
@@ -2034,7 +2040,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
             }
             mangcoinsConfig.set(rankPath, expiry);
-            mangcoinsConfig.set(deliveredPath, true);
+            mangcoinsConfig.set(deliveredPath, fingerprint);
             if (!saveMangcoins()) {
                 mangcoinsConfig.set(rankPath, previous);
                 mangcoinsConfig.set(deliveredPath, null);
@@ -2080,7 +2086,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
         mangcoins.put(uuid, updated);
         mangcoinsConfig.set("balances." + uuid, updated);
-        mangcoinsConfig.set(deliveredPath, true);
+        mangcoinsConfig.set(deliveredPath, fingerprint);
         if (!saveMangcoins()) {
             mangcoins.put(uuid, previous);
             mangcoinsConfig.set("balances." + uuid, previous);
