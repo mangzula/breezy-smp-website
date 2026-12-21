@@ -28,8 +28,9 @@ commands:
     aliases: [history]
     permission: breezycore.transactions
   friend:
-    description: Manage your Breezy SMP friends.
-    usage: /friend <add|accept|remove|list> [player]
+    description: Open and manage your Breezy SMP friends.
+    usage: /friend [add|accept|remove|list] [player]
+    aliases: [friends]
     permission: breezycore.friends
   settings:
     description: Open player settings.
