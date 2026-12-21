@@ -527,8 +527,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         } else {
             return false;
         }
-        save(reports, reportsFile);
-        return true;
+        return save(reports, reportsFile);
     }
 
     private boolean applyApprovedAppeal(JsonObject decision) {
