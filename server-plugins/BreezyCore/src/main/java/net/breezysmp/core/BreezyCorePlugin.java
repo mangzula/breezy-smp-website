@@ -2591,6 +2591,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             openOrdersGui(player, 0, filter);
             return true;
         }
+        if (args[0].equalsIgnoreCase("claim")) {
+            UUID uuid = player.getUniqueId();
+            List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + uuid, List.of()).stream()
+                    .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+            if (pending.isEmpty()) {
+                player.sendMessage("§7You have no pending order deliveries.");
+                return true;
+            }
+            List<ItemStack> remaining = new ArrayList<>();
+            int claimed = 0;
+            for (ItemStack item : pending) {
+                if (giveItemSafely(player, item)) claimed++;
+                else remaining.add(item);
+            }
+            orders.set("pending-items." + uuid, remaining.isEmpty() ? null : remaining);
+            saveOrders();
+            player.sendMessage("§aClaimed " + claimed + " order deliveries. §7Pending: " + remaining.size());
+            if (!remaining.isEmpty()) player.sendMessage("§7Free up inventory space and use /orders claim again.");
+            return true;
+        }
         switch (args[0].toLowerCase()) {
             case "create" -> {
                 if (!earnedMoney.contains(player.getUniqueId())) {
@@ -2701,7 +2721,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             default -> {
-                player.sendMessage("Usage: /orders [browse [material]|create <material> <quantity> <total-price>|fulfill <id>|cancel <id>]");
+                player.sendMessage("Usage: /orders [claim|browse [material]|create <material> <quantity> <total-price>|fulfill <id>|cancel <id>]");
                 return true;
             }
         }
