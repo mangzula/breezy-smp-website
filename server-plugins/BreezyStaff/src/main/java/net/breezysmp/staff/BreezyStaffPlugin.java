@@ -342,6 +342,18 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 item.addProperty("resolution", reports.getString(path + ".resolution", ""));
                 JsonObject evidence = new JsonObject();
                 evidence.addProperty("targetOnline", reports.getBoolean(path + ".evidence.target-online", false));
+                JsonObject targetLocation = new JsonObject();
+                targetLocation.addProperty("world", reports.getString(path + ".evidence.target-location.world", ""));
+                targetLocation.addProperty("x", reports.getDouble(path + ".evidence.target-location.x"));
+                targetLocation.addProperty("y", reports.getDouble(path + ".evidence.target-location.y"));
+                targetLocation.addProperty("z", reports.getDouble(path + ".evidence.target-location.z"));
+                evidence.add("targetLocation", targetLocation);
+                JsonObject reporterLocation = new JsonObject();
+                reporterLocation.addProperty("world", reports.getString(path + ".evidence.reporter-location.world", ""));
+                reporterLocation.addProperty("x", reports.getDouble(path + ".evidence.reporter-location.x"));
+                reporterLocation.addProperty("y", reports.getDouble(path + ".evidence.reporter-location.y"));
+                reporterLocation.addProperty("z", reports.getDouble(path + ".evidence.reporter-location.z"));
+                evidence.add("reporterLocation", reporterLocation);
                 JsonArray chat = new JsonArray();
                 for (String line : reports.getStringList(path + ".evidence.recent-public-chat")) chat.add(line);
                 evidence.add("recentPublicChat", chat);
