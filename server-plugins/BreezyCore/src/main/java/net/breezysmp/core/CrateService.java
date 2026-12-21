@@ -130,12 +130,21 @@ public final class CrateService implements Listener, CommandExecutor {
         long total=total(pool);
         if (total == 0) { p.sendMessage("§cNo rewards configured."); return; }
         if (pool.size()>54) { p.sendMessage("§cToo many rewards for odds menu."); return; }
-        Inventory inv = Bukkit.createInventory(new OddsHolder(), Math.max(9, ((pool.size()+8)/9)*9), "Crate odds: "+id);
-        for (ConfigurationSection r:pool) {
+        int rows = Math.max(3, (pool.size()+6)/7 + 2);
+        rows = Math.min(6, rows);
+        Inventory inv = Bukkit.createInventory(new OddsHolder(), rows*9, "Crate odds: "+id);
+        ItemStack border = new ItemStack(switch(id) { case "combat" -> Material.RED_STAINED_GLASS_PANE; case "elite" -> Material.PURPLE_STAINED_GLASS_PANE; default -> Material.CYAN_STAINED_GLASS_PANE; });
+        var borderMeta = border.getItemMeta(); borderMeta.setDisplayName(" "); border.setItemMeta(borderMeta);
+        for (int slot=0; slot<rows*9; slot++) inv.setItem(slot,border);
+        for (int i=0; i<pool.size(); i++) {
+            ConfigurationSection r=pool.get(i);
             ItemStack stack=item(r);
             var meta=stack.getItemMeta();
             meta.setLore(List.of("§7Chance: §f"+String.format(Locale.US,"%.2f",100.0*r.getInt("weight")/total)+"%"));
-            stack.setItemMeta(meta); inv.addItem(stack);
+            stack.setItemMeta(meta);
+            int row=i/7, col=i%7, count=Math.min(7,pool.size()-row*7);
+            int offset=(7-count)/2;
+            inv.setItem((row+1)*9+1+offset+col,stack);
         }
         p.openInventory(inv);
     }
