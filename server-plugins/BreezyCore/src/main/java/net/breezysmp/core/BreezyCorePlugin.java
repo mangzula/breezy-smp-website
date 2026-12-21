@@ -2741,6 +2741,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             else if (slot >= 14 && slot <= 17) quantity = Math.min(2304, quantity + steps[slot - 14]);
             else if (slot >= 27 && slot <= 30) price = price.subtract(BigDecimal.valueOf(steps[slot - 27])).max(BigDecimal.ONE);
             else if (slot >= 32 && slot <= 35) price = price.add(BigDecimal.valueOf(steps[slot - 32])).min(new BigDecimal("1000000000000"));
+            else if (slot == 31) price = price.subtract(new BigDecimal("0.01")).max(new BigDecimal("0.01"));
+            else if (slot == 40) price = price.add(new BigDecimal("0.01")).min(new BigDecimal("1000000000000"));
             else return;
             orderDrafts.put(uuid, parts[0] + "|" + quantity + "|" + price.toPlainString());
             openOrderDraftGui(player);
@@ -3113,6 +3115,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             gui.setItem(27 + i, marketButton(Material.RED_STAINED_GLASS_PANE, "§cPrice -" + steps[i]));
             gui.setItem(32 + i, marketButton(Material.LIME_STAINED_GLASS_PANE, "§aPrice +" + steps[i]));
         }
+        gui.setItem(31, marketButton(Material.RED_STAINED_GLASS_PANE, "§cPrice -0.01"));
+        gui.setItem(40, marketButton(Material.LIME_STAINED_GLASS_PANE, "§aPrice +0.01"));
         gui.setItem(22, marketButton(Material.ARROW, "§eBack to item selection"));
         gui.setItem(26, marketButton(Material.EMERALD_BLOCK, "§aConfirm order"));
         player.openInventory(gui);
