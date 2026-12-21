@@ -41,10 +41,10 @@ Keep all PRs in Draft until the code review, staging checks, and required config
 ## Deferred until exact design values are approved
 
 - Daily reward schedule, reset, streak length, and reward values.
-- Crate names, key sources, reward pools, and odds.
+- Crate names and base prices are already decided: Combat Crate ($2.99), Elite Crate ($5.99), and Breeze Crate ($7.99). Still finalize key sources, reward pools, and exact odds.
 - Custom crafting recipe ingredients and outputs.
 - /sell price table.
-- Store bundle definitions/prices and rank permission/expiry mapping.
+- Store bundle compositions are already decided: Combat (3 Combat + 1 Elite), Elite (3 Elite + 2 Breeze), and Ultimate (5 Combat + 3 Elite + 2 Breeze). Still finalize bundle prices and rank permission/expiry mapping.
 - Final balance values for any provisional cooldown settings.
 - The `/shop` design and implementation remains last, after all other systems.
 
