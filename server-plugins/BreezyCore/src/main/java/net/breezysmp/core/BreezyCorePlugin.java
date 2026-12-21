@@ -1318,6 +1318,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         // Rank products stay queued for staff review until their exact rank
         // permissions and expiry rules are approved and implemented.
         int perPack = switch (productId) {
+            case "test-combat" -> 500;
+            case "test-elite" -> 1200;
+            case "test-breeze" -> 2800;
             case "mc-starter" -> 500;
             case "mc-silver" -> 1200;
             case "mc-gold" -> 2800;
