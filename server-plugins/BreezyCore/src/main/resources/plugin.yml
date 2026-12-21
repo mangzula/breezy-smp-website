@@ -1,0 +1,21 @@
+name: BreezyCore
+version: 0.1.0
+main: net.breezysmp.core.BreezyCorePlugin
+api-version: '1.21'
+description: Native Breezy SMP economy and core gameplay systems.
+authors: [Mangzula]
+commands:
+  balance:
+    description: View your Money balance.
+    aliases: [bal]
+    usage: /balance [player]
+  pay:
+    description: Pay another player using Money.
+    usage: /pay <player> <amount>
+  baltop:
+    description: View the richest players.
+    usage: /baltop
+permissions:
+  breezycore.balance.others:
+    description: View another player's balance.
+    default: op
