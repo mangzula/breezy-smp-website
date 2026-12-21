@@ -1,0 +1,40 @@
+name: Check Cloudflare website functions
+
+on:
+  push:
+    branches:
+      - store-verified-account-delivery
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/functions/**'
+      - 'breezy-smp-netlify-sandbox-build/public/**'
+      - 'breezy-smp-netlify-sandbox-build/package.json'
+      - '.github/workflows/check-website-functions.yml'
+  pull_request:
+    paths:
+      - 'breezy-smp-netlify-sandbox-build/functions/**'
+      - 'breezy-smp-netlify-sandbox-build/public/**'
+      - 'breezy-smp-netlify-sandbox-build/package.json'
+      - '.github/workflows/check-website-functions.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Cloudflare Pages function syntax
+        working-directory: breezy-smp-netlify-sandbox-build
+        run: |
+          node --check public/app.js
+          node --check functions/_shared/paypal.js
+          node --check functions/api/paypal/create-order.js
+          node --check functions/api/paypal/capture-order.js
+          node --check functions/api/paypal/webhook.js
+          node --check functions/api/store/deliveries.js
+          node --check functions/api/store/deliveries/ack.js
+          node --check functions/api/server/player-data.js

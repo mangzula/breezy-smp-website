@@ -5,11 +5,8 @@ const products = [
   {id:"mc-diamond",name:"Diamond Mangcoins",desc:"A bigger balance for bigger plans.",price:6.99,category:"mangcoins",amount:"6,000 MC",icon:"💎",tone:"blue",tag:"POPULAR"},
   {id:"mc-mega",name:"Mega Mangcoins",desc:"The biggest Mangcoin package.",price:12.99,category:"mangcoins",amount:"13,000 MC",icon:"✦",tone:"purple",tag:"MEGA"},
   {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Permanent Breeze rank access.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
-  {id:"rank-breeze-month",name:"Breeze Rank · 30 days",desc:"One-time 30-day pass. Renew manually.",price:2.99,category:"ranks",amount:"30 days",icon:"☁",tone:"cyan"},
   {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Permanent Gust rank access.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
-  {id:"rank-gust-month",name:"Gust Rank · 30 days",desc:"One-time 30-day pass. Renew manually.",price:5.99,category:"ranks",amount:"30 days",icon:"♜",tone:"purple"},
   {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Permanent Storm rank access.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
-  {id:"rank-storm-month",name:"Storm Rank · 30 days",desc:"One-time 30-day pass. Renew manually.",price:9.99,category:"ranks",amount:"30 days",icon:"⚡",tone:"orange"},
   {id:"crate-combat",name:"Combat Crate Key",desc:"Contents and drop percentages pending live loot-table verification. Temporarily unavailable.",price:2.99,category:"crates",amount:"1 key",icon:"▣",tone:"red",available:false},
   {id:"crate-elite",name:"Elite Crate Key",desc:"Contents and drop percentages pending live loot-table verification. Temporarily unavailable.",price:5.99,category:"crates",amount:"1 key",icon:"✧",tone:"purple",available:false},
   {id:"crate-breeze",name:"Breeze Crate Key",desc:"Contents and drop percentages pending live loot-table verification. Temporarily unavailable.",price:7.99,category:"crates",amount:"1 key",icon:"☁",tone:"cyan",available:false},
@@ -142,12 +139,6 @@ async function loadPayPalSdk() {
 async function startCheckout() {
   if (checkoutStarted) return;
   if (!cart.length) return setCheckoutStatus("Your cart is empty.", "error");
-  const username = $("#minecraftUsername").value.trim();
-  if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) {
-    setCheckoutStatus("Enter a valid Minecraft Java username (3–16 letters, numbers or underscores).", "error");
-    $("#minecraftUsername").focus();
-    return;
-  }
   checkoutStarted = true;
   $("#checkoutBtn").disabled = true;
   setCheckoutStatus("Loading secure PayPal Sandbox checkout…");
@@ -159,7 +150,7 @@ async function startCheckout() {
       createOrder: async () => {
         const response = await fetch("/api/paypal/create-order", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ minecraftUsername: username, items: cartLines().map(({ product, quantity }) => ({ id: product.id, quantity })) })
+          body: JSON.stringify({ items: cartLines().map(({ product, quantity }) => ({ id: product.id, quantity })) })
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.id) throw new Error(data.error || "Could not create the Sandbox order.");
@@ -175,7 +166,7 @@ async function startCheckout() {
         if (!response.ok || !result.ok) throw new Error(result.error || "Payment could not be verified.");
         cart = [];
         renderCart();
-        setCheckoutStatus("Sandbox payment verified and recorded. No real money was charged; Minecraft delivery is not connected yet.", "success");
+        setCheckoutStatus("Sandbox payment verified and queued. No real money was charged; the BreezyCore server grant step is still being integrated, so rewards are not delivered yet.", "success");
       },
       onCancel: () => setCheckoutStatus("Checkout cancelled. Your cart is still here."),
       onError: error => {

@@ -7,11 +7,8 @@ export const CATALOG = {
   "mc-diamond": { name: "Diamond Mangcoins", price: 6.99, sku: "6,000 MC" },
   "mc-mega": { name: "Mega Mangcoins", price: 12.99, sku: "13,000 MC" },
   "rank-breeze-perm": { name: "Breeze Rank · Permanent", price: 4.99, sku: "Permanent" },
-  "rank-breeze-month": { name: "Breeze Rank · 30 days", price: 2.99, sku: "30 days · one-time payment" },
   "rank-gust-perm": { name: "Gust Rank · Permanent", price: 9.99, sku: "Permanent" },
-  "rank-gust-month": { name: "Gust Rank · 30 days", price: 5.99, sku: "30 days · one-time payment" },
   "rank-storm-perm": { name: "Storm Rank · Permanent", price: 19.99, sku: "Permanent" },
-  "rank-storm-month": { name: "Storm Rank · 30 days", price: 9.99, sku: "30 days · one-time payment" }
 };
 
 export function json(data, status = 200, extraHeaders = {}) {

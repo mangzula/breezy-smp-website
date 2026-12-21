@@ -2,15 +2,33 @@ import {
   cents, json, normalizeCart, paypalRequest, paypalStore, paypalToken, sandboxOnly
 } from "../../_shared/paypal.js";
 
+const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
+async function digest(value) {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+async function linkedAccount(request, env) {
+  if (!env.BREEZY_LINK_DB) return null;
+  const cookie = request.headers.get("Cookie") || "";
+  const token = cookie.match(/(?:^|;\s*)breezy_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+  if (!token) return null;
+  const row = await env.BREEZY_LINK_DB.prepare(
+    "SELECT minecraft_uuid, minecraft_username, expires_at FROM breezy_web_sessions WHERE token_hash = ?"
+  ).bind(await digest(token)).first();
+  if (!row || row.expires_at <= Math.floor(Date.now() / 1000)) return null;
+  const uuid = String(row.minecraft_uuid || "").replace(/-/g, "").toLowerCase();
+  if (!/^[a-f0-9]{32}$/.test(uuid) || !/^[A-Za-z0-9_]{3,16}$/.test(row.minecraft_username || "")) return null;
+  return { uuid, username: row.minecraft_username };
+}
+
 export async function onRequestPost({ request, env }) {
   if (!sandboxOnly(env)) return json({ error: "This store build only supports Sandbox checkout." }, 403);
+  if (!env.BREEZY_LINK_DB) return json({ error: "Verified BreezyLink accounts are unavailable. Store checkout is paused." }, 503);
+
+  const account = await linkedAccount(request, env).catch(() => null);
+  if (!account) return json({ error: "Log in with your linked Minecraft account before checkout." }, 401);
 
   const body = await request.json().catch(() => null);
-  const username = typeof body?.minecraftUsername === "string" ? body.minecraftUsername.trim() : "";
-  if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) {
-    return json({ error: "Enter a valid Minecraft Java username (3–16 letters, numbers or underscores)." }, 400);
-  }
-
   const cart = normalizeCart(body?.items);
   if (!cart) return json({ error: "Your cart is invalid. Refresh the page and try again." }, 400);
 
@@ -65,13 +83,15 @@ export async function onRequestPost({ request, env }) {
     const record = {
       orderId: data.id,
       reference,
-      username,
+      minecraftUuid: account.uuid,
+      username: account.username,
       items: cart.map(({ id, quantity, product }) => ({
         id, name: product.name, sku: product.sku, unitPrice: product.price, quantity
       })),
       total,
       currency: "USD",
       status: "CREATED",
+      deliveryStatus: "NOT_CONNECTED",
       environment: "sandbox",
       createdAt: new Date().toISOString()
     };
