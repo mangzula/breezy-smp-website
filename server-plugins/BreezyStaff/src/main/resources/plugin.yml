@@ -47,7 +47,7 @@ commands:
     usage: /report <player> <reason>
   reports:
     description: View open player reports.
-    usage: /reports
+    usage: /reports [page]
   reportclose:
     description: Close a reviewed player report.
     usage: /reportclose <id> [resolution]

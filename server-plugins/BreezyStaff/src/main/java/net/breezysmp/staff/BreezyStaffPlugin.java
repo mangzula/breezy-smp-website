@@ -191,7 +191,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "invsee" -> inventoryCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
             case "report" -> reportCommand(sender, args);
-            case "reports" -> reportsCommand(sender);
+            case "reports" -> reportsCommand(sender, args);
             case "reportclose" -> reportCloseCommand(sender, args);
             case "stafflogs" -> staffLogsCommand(sender, args);
             default -> false;
@@ -503,23 +503,38 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
-    private boolean reportsCommand(CommandSender sender) {
-        if (!(sender instanceof Player staff) || !hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+    private boolean reportsCommand(CommandSender sender, String[] args) {
+        if (!hasStaffPermission(sender, "reports.review")) {
             sender.sendMessage("You do not have permission to view reports."); return true;
         }
-        sender.sendMessage("§6§lOpen Breezy SMP Reports");
+        if (args.length > 1) { sender.sendMessage("Usage: /reports [page]"); return true; }
+        int page = 1;
+        if (args.length == 1) {
+            try { page = Integer.parseInt(args[0]); }
+            catch (NumberFormatException exception) { sender.sendMessage("Enter a valid page number."); return true; }
+            if (page < 1) { sender.sendMessage("Page must be 1 or greater."); return true; }
+        }
         var entries = reports.getConfigurationSection("entries");
         if (entries == null) { sender.sendMessage("§7No reports have been submitted."); return true; }
-        int shown = 0;
+        java.util.List<Integer> openIds = new java.util.ArrayList<>();
         for (String id : entries.getKeys(false)) {
+            if (!"OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) continue;
+            try { openIds.add(Integer.parseInt(id)); } catch (NumberFormatException ignored) {}
+        }
+        openIds.sort(java.util.Comparator.reverseOrder());
+        if (openIds.isEmpty()) { sender.sendMessage("§7No open reports."); return true; }
+        int pageSize = 8;
+        int pages = (openIds.size() + pageSize - 1) / pageSize;
+        if (page > pages) { sender.sendMessage("There are only " + pages + " report pages."); return true; }
+        sender.sendMessage("§6§lOpen Breezy SMP Reports §7(Page " + page + "/" + pages + ")");
+        int start = (page - 1) * pageSize;
+        for (int i = start; i < Math.min(start + pageSize, openIds.size()); i++) {
+            String id = String.valueOf(openIds.get(i));
             String root = "entries." + id;
-            if (!"OPEN".equalsIgnoreCase(reports.getString(root + ".status", "OPEN"))) continue;
             sender.sendMessage("§e#" + id + " §f" + reports.getString(root + ".reporter-name", "Unknown")
                     + " → " + reports.getString(root + ".target-name", "Unknown") + " §7— "
                     + reports.getString(root + ".reason", ""));
-            shown++;
         }
-        if (shown == 0) sender.sendMessage("§7No open reports.");
         return true;
     }
 
@@ -568,6 +583,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("You do not have permission to close reports."); return true;
         }
         if (args.length < 1) { sender.sendMessage("Usage: /reportclose <id> [resolution]"); return true; }
+        if (!args[0].matches("[0-9]{1,9}")) { sender.sendMessage("Enter a valid report ID."); return true; }
         String root = "entries." + args[0];
         if (!reports.contains(root + ".status") || !"OPEN".equalsIgnoreCase(reports.getString(root + ".status"))) {
             sender.sendMessage("That report is not open."); return true;
