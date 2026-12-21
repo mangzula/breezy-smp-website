@@ -1629,12 +1629,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String id = ahConfirm ? pendingAuctionConfirmations.get(player.getUniqueId()) : pendingOrderConfirmations.get(player.getUniqueId());
             if (id == null) { player.closeInventory(); return; }
             if (slot == 15) {
-                if (ahConfirm) openAuctionGui(player, auctionGuiPages.getOrDefault(player.getUniqueId(), 0), auctionGuiFilters.getOrDefault(player.getUniqueId(), ""));
-                else openOrdersGui(player, ordersGuiPages.getOrDefault(player.getUniqueId(), 0), ordersGuiFilters.getOrDefault(player.getUniqueId(), ""));
+                if (ahConfirm) {
+                    pendingAuctionConfirmations.remove(player.getUniqueId());
+                    openAuctionGui(player, auctionGuiPages.getOrDefault(player.getUniqueId(), 0), auctionGuiFilters.getOrDefault(player.getUniqueId(), ""));
+                } else {
+                    pendingOrderConfirmations.remove(player.getUniqueId());
+                    openOrdersGui(player, ordersGuiPages.getOrDefault(player.getUniqueId(), 0), ordersGuiFilters.getOrDefault(player.getUniqueId(), ""));
+                }
             } else if (slot == 11) {
                 player.closeInventory();
                 if (ahConfirm) player.performCommand("ah confirm " + id);
-                else player.performCommand("orders fulfill " + id);
+                else {
+                    pendingOrderConfirmations.remove(player.getUniqueId());
+                    player.performCommand("orders fulfill " + id);
+                }
             }
             return;
         }
