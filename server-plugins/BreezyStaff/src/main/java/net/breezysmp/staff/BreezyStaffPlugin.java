@@ -505,9 +505,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         for (String id : entries.getKeys(false)) {
             if ("OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) ids.add(id);
         }
-        ids.sort(Comparator.comparingInt(id -> {
-            try { return Integer.parseInt(id); } catch (NumberFormatException ex) { return Integer.MAX_VALUE; }
-        }));
+        ids.sort((left, right) -> {
+            try { return Integer.compare(Integer.parseInt(right), Integer.parseInt(left)); }
+            catch (NumberFormatException ex) { return left.compareTo(right); }
+        });
         return ids;
     }
 
@@ -552,12 +553,21 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 "§eClick to confirm."
         )));
         menu.setItem(15, menuItem(Material.ARROW, "§eBack to reports", List.of("§7Return to the open report list.")));
-        menu.setItem(4, menuItem(Material.WRITTEN_BOOK, "§fReport details", List.of(
+        List<String> details = new ArrayList<>(List.of(
                 "§7Reporter: §f" + reports.getString(root + ".reporter-name", "Unknown"),
                 "§7Target: §f" + reports.getString(root + ".target-name", "Unknown"),
                 "§7Reason: §f" + reports.getString(root + ".reason", ""),
-                "§7Created: §f" + reports.getString(root + ".created", "Unknown")
-        )));
+                "§7Created: §f" + reports.getString(root + ".created", "Unknown"),
+                "§7Target online at report: §f" + reports.getBoolean(root + ".evidence.target-online", false)
+        ));
+        List<String> evidence = reports.getStringList(root + ".evidence.recent-public-chat");
+        details.add("§6Recent public chat evidence:");
+        if (evidence.isEmpty()) details.add("§8No recent public chat captured.");
+        else for (String line : evidence.stream().limit(5).toList()) {
+            String safeLine = line.length() > 90 ? line.substring(0, 87) + "..." : line;
+            details.add("§8" + safeLine);
+        }
+        menu.setItem(4, menuItem(Material.WRITTEN_BOOK, "§fReport details", details));
         staff.openInventory(menu);
     }
 
@@ -600,6 +610,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 reports.set(root + ".resolution", "Reviewed through staff report menu");
                 save(reports, reportsFile);
                 log(staff.getName(), "REPORT_CLOSED", id, "Reviewed through staff report menu");
+                String reporterUuid = reports.getString(root + ".reporter-uuid", "");
+                try {
+                    Player reporter = Bukkit.getPlayer(UUID.fromString(reporterUuid));
+                    if (reporter != null) reporter.sendMessage("§aYour report #" + id + " was reviewed by staff.");
+                } catch (IllegalArgumentException ignored) {
+                    getLogger().warning("Report #" + id + " has an invalid reporter UUID.");
+                }
                 staff.sendMessage("§aClosed report #" + id + ".");
                 openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1));
             }
