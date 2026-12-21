@@ -464,7 +464,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             sender.sendMessage("That player must be online.");
             return true;
         }
-        String toolName = args[1].toLowerCase();
+        ItemStack tool = createBreezyTool(args[1]);
+        if (tool == null) { sender.sendMessage("Unknown Breezy tool."); return true; }
+        ItemMeta meta = tool.getItemMeta();
+        Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
+        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+        String displayName = meta.getDisplayName();
+        sender.sendMessage("Gave " + displayName + " to " + target.getName() + ".");
+        target.sendMessage("§6You received " + displayName + "§6.");
+        return true;
+    }
+
+    private ItemStack createBreezyTool(String name) {
+        String toolName = name.toLowerCase(Locale.ROOT);
         ItemStack tool;
         ItemMeta meta;
         if (toolName.equals("mangopickaxe")) {
@@ -529,17 +541,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
         } else {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoshovel, mangoaxe, mangohoe, breezesword, breezespear, breezetotem");
-            return true;
+            return null;
         }
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
         tool.setItemMeta(meta);
-        Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
-        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
-        String displayName = meta.getDisplayName();
-        sender.sendMessage("Gave " + displayName + " to " + target.getName() + ".");
-        target.sendMessage("§6You received " + displayName + "§6.");
-        return true;
+        return tool;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
