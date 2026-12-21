@@ -1221,11 +1221,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onGlobalChat(AsyncPlayerChatEvent event) {
-        if (orderDrafts.containsKey(event.getPlayer().getUniqueId())) {
-            event.setCancelled(true);
-            handleOrderDraft(event.getPlayer(), event.getMessage().trim());
-            return;
-        }
         long now = System.currentTimeMillis();
         UUID uuid = event.getPlayer().getUniqueId();
         if (!social.getBoolean("settings." + uuid + ".public-chat", true)) {
@@ -2639,7 +2634,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         gui.setItem(51, marketButton(Material.HOPPER, "§aClaim deliveries", "§7Collect fulfilled orders."));
         gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
         gui.setItem(48, marketButton(Material.CLOCK, "§bRefresh"));
-        gui.setItem(49, marketButton(Material.COMPASS, "§eSearch orders", "§7Use /orders search <item>", "§7Filter: " + (filter.isBlank() ? "None" : filter)));
+        gui.setItem(49, marketButton(Material.COMPASS, "§eFilter by item", "§7Click to choose an item."));
         gui.setItem(50, marketButton(Material.BARRIER, "§cClear search"));
         gui.setItem(52, marketButton(Material.PAPER, "§fPage " + (page + 1) + "/" + (maxPage + 1), "§7" + ids.size() + " open orders"));
         gui.setItem(53, marketButton(Material.ARROW, "§eNext page"));
@@ -2656,6 +2651,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || "§8Confirm Auction Purchase".equals(title)
                 || "§8Confirm Order Fulfillment".equals(title)
                 || title.equals("§8Configure Order")
+                || title.startsWith("§8Filter Orders")
                 || title.startsWith("§8Order Deliveries")
                 || title.startsWith("§8Order Manager")
                 || title.startsWith("§8Choose Order Item")
@@ -2675,6 +2671,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean orderMenu = "§8Breezy Buy Orders".equals(title);
         boolean ahConfirm = "§8Confirm Auction Purchase".equals(title);
         boolean orderConfirm = "§8Confirm Order Fulfillment".equals(title);
+        if (title.startsWith("§8Filter Orders")) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+            int slot = event.getRawSlot();
+            int page = orderPickerPages.getOrDefault(player.getUniqueId(), 0);
+            if (slot == 45) { openOrderFilter(player, page - 1); return; }
+            if (slot == 53) { openOrderFilter(player, page + 1); return; }
+            if (slot == 49) { openOrdersGui(player, 0, ""); return; }
+            List<Material> items = orderMaterials();
+            int index = page * 45 + slot;
+            if (slot >= 0 && slot < 45 && index < items.size())
+                openOrdersGui(player, 0, items.get(index).name());
+            return;
+        }
         if (title.equals("§8Configure Order")) {
             event.setCancelled(true);
             if (event.getClickedInventory() != event.getView().getTopInventory()) return;
@@ -2760,7 +2770,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!ah && slot == 51) { openOrderDeliveries(player, 0); return; }
         if (slot == 45) { if (ah) openAuctionGui(player, page - 1, filter); else openOrdersGui(player, page - 1, filter); return; }
         if (slot == 48) { if (ah) openAuctionGui(player, page, filter); else openOrdersGui(player, page, filter); return; }
-        if (slot == 49) { player.closeInventory(); player.sendMessage("§eSearch with §f/" + (ah ? "ah" : "orders") + " search <item>§e."); return; }
+        if (slot == 49 && !ah) { openOrderFilter(player, 0); return; }
+        if (slot == 49) { player.closeInventory(); player.sendMessage("§eSearch with §f/ah search <item>§e."); return; }
         if (slot == 50) { if (ah) openAuctionGui(player, 0, ""); else openOrdersGui(player, 0, ""); return; }
         if (slot == 53) { if (ah) openAuctionGui(player, page + 1, filter); else openOrdersGui(player, page + 1, filter); return; }
         String id = (ah ? auctionGuiEntries : ordersGuiEntries).getOrDefault(player.getUniqueId(), Map.of()).get(slot);
@@ -3028,6 +3039,21 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         player.openInventory(gui);
     }
 
+    private void openOrderFilter(Player player, int page) {
+        List<Material> items = orderMaterials();
+        page = Math.max(0, Math.min(page, Math.max(0, (items.size() - 1) / 45)));
+        orderPickerPages.put(player.getUniqueId(), page);
+        Inventory gui = Bukkit.createInventory(null, 54, "§8Filter Orders");
+        for (int i = page * 45; i < Math.min(items.size(), (page + 1) * 45); i++) {
+            Material m = items.get(i);
+            gui.setItem(i % 45, marketButton(m, "§e" + m.name().replace('_', ' '), "§7Click to filter orders."));
+        }
+        gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
+        gui.setItem(49, marketButton(Material.BARRIER, "§cBack to all orders"));
+        gui.setItem(53, marketButton(Material.ARROW, "§eNext page"));
+        player.openInventory(gui);
+    }
+
     private void openOrderDraftGui(Player player) {
         String draft = orderDrafts.get(player.getUniqueId());
         if (draft == null) return;
@@ -3123,38 +3149,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         gui.setItem(11, marketButton(Material.RED_CONCRETE, "§cCancel order"));
         gui.setItem(15, marketButton(Material.ARROW, "§eGo back"));
         player.openInventory(gui);
-    }
-
-    private boolean handleOrderDraft(Player player, String message) {
-        UUID uuid = player.getUniqueId();
-        String draft = orderDrafts.get(uuid);
-        if (draft == null) return false;
-        if (message.equalsIgnoreCase("cancel")) {
-            orderDrafts.remove(uuid);
-            player.sendMessage("§cOrder creation cancelled.");
-            return true;
-        }
-        String[] parts = draft.split("\\|", -1);
-        if (parts[1].isEmpty()) {
-            try {
-                int quantity = Integer.parseInt(message);
-                if (quantity < 1 || quantity > 2304) throw new NumberFormatException();
-                orderDrafts.put(uuid, parts[0] + "|" + quantity);
-                player.sendMessage("§eEnter the total Money price in chat, or type cancel.");
-            } catch (NumberFormatException e) { player.sendMessage("§cEnter a quantity from 1 to 2304."); }
-        } else {
-            try {
-                BigDecimal price = new BigDecimal(message).setScale(2, RoundingMode.UNNECESSARY);
-                if (price.signum() <= 0 || price.compareTo(new BigDecimal("1000000000000")) > 0) throw new NumberFormatException();
-                orderDrafts.remove(uuid);
-                Bukkit.getScheduler().runTask(this, () -> {
-                    if (!player.isOnline()) return;
-                    player.performCommand("orders create " + parts[0] + " " + parts[1] + " " + price.toPlainString());
-                    openMyOrders(player, 0);
-                });
-            } catch (NumberFormatException | ArithmeticException e) { player.sendMessage("§cEnter a positive price with up to two decimals."); }
-        }
-        return true;
     }
 
     private boolean ordersCommand(CommandSender sender, String[] args) {
