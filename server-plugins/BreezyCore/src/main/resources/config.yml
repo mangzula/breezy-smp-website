@@ -103,3 +103,11 @@ crates:
     bundle-combat: ["combat:3", "elite:1"]
     bundle-elite: ["elite:3", "breeze:2"]
     bundle-ultimate: ["combat:5", "elite:3", "breeze:2"]
+
+# Paid rank perks: explicitly approved permission nodes only.
+# Empty until the rank benefits are finalized. Staff permissions are never granted here.
+# Higher ranks retain lower-tier perks while both entitlements are active.
+rank-permissions:
+  breeze: []
+  gust: []
+  storm: []
