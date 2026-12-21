@@ -5,6 +5,11 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  announcement:
+    description: Broadcast a server-wide announcement.
+    usage: /announcement <message>
+    aliases: [annoncment, announce]
+    permission: breezycore.announcement
   mangshop:
     description: Browse custom gear for Mangcoins.
     usage: /mangshop
@@ -120,6 +125,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.announcement:
+    default: op
   breezycore.mangshop:
     default: true
   breezycore.crate:
