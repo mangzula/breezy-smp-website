@@ -16,6 +16,7 @@ Keep all PRs in Draft until the code review, staging checks, and required config
 - Use the existing `BREEZY_LINK_DB` D1 database.
 - Apply `migrations/0002_store_deliveries.sql` after PR #3 is merged.
 - Apply `migrations/0003_staff_portal.sql` after PR #9 is merged.
+- Apply `migrations/0004_player_economy.sql` after migrations 0002 and 0003 are applied; it adds private D1 storage for BreezyCore's Money/Mangcoin sync.
 - Configure `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and set the matching private value in BreezyCore `website.store-token`.
 - Configure `BREEZY_STAFF_SYNC_TOKEN` as a Cloudflare Pages secret and set the matching private value in BreezyStaff `website.staff-token`.
 - Never put either token in Git, public website JavaScript, screenshots, or Discord messages.
