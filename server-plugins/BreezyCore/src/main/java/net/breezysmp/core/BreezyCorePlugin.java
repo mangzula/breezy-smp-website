@@ -2729,6 +2729,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             else if (slot == 51) {
                 ordersCommand(player, new String[]{"claim"});
                 openOrderDeliveries(player, page);
+            } else if (slot >= 0 && slot < 45) {
+                UUID uuid = player.getUniqueId();
+                List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + uuid, List.of()).stream()
+                        .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+                int index = page * 45 + slot;
+                if (index < pending.size()) {
+                    if (giveItemSafely(player, pending.get(index))) {
+                        pending.remove(index);
+                        orders.set("pending-items." + uuid, pending.isEmpty() ? null : pending);
+                        saveOrders();
+                        player.sendMessage("§aDelivery claimed.");
+                    } else player.sendMessage("§cNot enough inventory space.");
+                    openOrderDeliveries(player, page);
+                }
             }
             return;
         }
@@ -3084,12 +3098,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         orderPickerPages.put(player.getUniqueId(), page);
         Inventory gui = Bukkit.createInventory(null, 54, "§8Order Deliveries");
         for (int i = page * 45; i < Math.min(pending.size(), (page + 1) * 45); i++) {
-            gui.setItem(i % 45, pending.get(i).clone());
+            ItemStack display = pending.get(i).clone();
+            ItemMeta meta = display.getItemMeta();
+            if (meta != null) {
+                List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
+                lore.add("§aClick to claim this delivery.");
+                meta.setLore(lore);
+                display.setItemMeta(meta);
+            }
+            gui.setItem(i % 45, display);
         }
         if (pending.isEmpty()) gui.setItem(22, marketButton(Material.GRAY_STAINED_GLASS_PANE, "§7No pending deliveries"));
         gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
         gui.setItem(49, marketButton(Material.BARRIER, "§cBack to orders"));
-        gui.setItem(51, marketButton(Material.HOPPER, "§aClaim deliveries", "§7Collect pending items into your inventory."));
+        gui.setItem(51, marketButton(Material.HOPPER, "§aClaim all deliveries", "§7Collect pending items into your inventory."));
         gui.setItem(53, marketButton(Material.ARROW, "§eNext page"));
         player.openInventory(gui);
     }
