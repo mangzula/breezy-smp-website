@@ -333,8 +333,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 item.addProperty("reason", reports.getString(path + ".reason", ""));
                 item.addProperty("status", reports.getString(path + ".status", "OPEN"));
                 item.addProperty("createdAt", reports.getString(path + ".created", ""));
-                item.addProperty("closedAt", reports.getLong(path + ".closed-at", 0L) > 0
-                        ? reports.getLong(path + ".closed-at", 0L) / 1000L : 0L);
+                long closedAt = 0L;
+                try { closedAt = Instant.parse(reports.getString(path + ".closed-at", "")).getEpochSecond(); }
+                catch (RuntimeException ignored) {}
+                item.addProperty("closedAt", closedAt);
                 item.addProperty("closedByUuid", reports.getString(path + ".closed-by", ""));
                 item.addProperty("resolution", reports.getString(path + ".resolution", ""));
                 JsonObject evidence = new JsonObject();
