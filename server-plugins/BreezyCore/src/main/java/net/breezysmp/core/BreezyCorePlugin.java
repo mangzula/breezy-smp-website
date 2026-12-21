@@ -1293,6 +1293,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return dx * dx + dz * dz <= 200.0 * 200.0;
     }
 
+    private int storeHomeLimit(UUID uuid) {
+        int limit = 3;
+        long now = System.currentTimeMillis();
+        for (String tier : List.of("breeze", "gust", "storm")) {
+            long expiry = mangcoinsConfig.getLong("store-ranks." + uuid + "." + tier, 0L);
+            if (expiry == -1L || expiry > now)
+                limit = Math.max(limit, Math.min(100, getConfig().getInt("rank-home-limits." + tier, 3)));
+        }
+        return limit;
+    }
+
     private boolean setHomeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (args.length > 1) { player.sendMessage("Usage: /sethome [name]"); return true; }
@@ -1303,7 +1314,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ConfigurationSection section = homes.getConfigurationSection(root);
         if (section == null || !section.contains(name)) {
             int count = section == null ? 0 : section.getKeys(false).size();
-            if (count >= 3) { player.sendMessage("You have reached the default limit of 3 homes."); return true; }
+            int limit = storeHomeLimit(player.getUniqueId());
+            if (count >= limit) { player.sendMessage("You have reached your limit of " + limit + " homes."); return true; }
         }
         Location loc = player.getLocation();
         String home = root + "." + name;
