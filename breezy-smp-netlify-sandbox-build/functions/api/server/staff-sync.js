@@ -15,7 +15,10 @@ export async function onRequestPost({ request, env }) {
   const reports = Array.isArray(body.reports) ? body.reports.slice(0, 500) : [];
   const audit = Array.isArray(body.audit) ? body.audit.slice(-500) : [];
   const db = env.BREEZY_LINK_DB;
-  const statements = [db.prepare("DELETE FROM breezy_staff_roles")];
+  const statements = [
+    db.prepare("DELETE FROM breezy_staff_roles"),
+    db.prepare("UPDATE breezy_staff_bans SET status='REVOKED'")
+  ];
 
   for (const item of staff) {
     if (!uuidPattern.test(text(item?.uuid, 40)) || !["OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER"].includes(item?.role)) continue;
