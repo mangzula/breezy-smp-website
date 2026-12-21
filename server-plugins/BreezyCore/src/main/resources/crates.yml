@@ -5,7 +5,7 @@ crates:
     name: "Combat Crate"
     rewards:
       golden_apples: {material: GOLDEN_APPLE, amount: 8, weight: 25}
-      arrows: {material: ARROW, amount: 64, weight: 20}
+      diamond_sword: {material: DIAMOND_SWORD, amount: 1, weight: 20}
       ender_pearls: {material: ENDER_PEARL, amount: 16, weight: 15}
       experience: {material: EXPERIENCE_BOTTLE, amount: 32, weight: 15}
       diamonds: {material: DIAMOND, amount: 8, weight: 10}
