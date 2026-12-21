@@ -1,0 +1,77 @@
+import { json } from "../../_lib/community.js";
+
+async function authorized(request, env) {
+  const expected = env.BREEZY_STAFF_SYNC_TOKEN || "";
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  if (!expected || !supplied) return false;
+  const encoder = new TextEncoder();
+  const hashes = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+    crypto.subtle.digest("SHA-256", encoder.encode(supplied))
+  ]);
+  const left = new Uint8Array(hashes[0]);
+  const right = new Uint8Array(hashes[1]);
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+const uuidPattern = /^[a-f0-9]{8}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{12}$/i;
+const text = (value, max = 1000) => typeof value === "string" ? value.slice(0, max) : "";
+
+export async function onRequestPost({ request, env }) {
+  if (!await authorized(request, env)) return json({ error: "Unauthorized." }, 401);
+  if (!env.BREEZY_LINK_DB) return json({ error: "Staff database is unavailable." }, 503);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") return json({ error: "Invalid sync payload." }, 400);
+
+  const staff = Array.isArray(body.staff) ? body.staff.slice(0, 100) : [];
+  const bans = Array.isArray(body.bans) ? body.bans.slice(0, 500) : [];
+  const reports = Array.isArray(body.reports) ? body.reports.slice(0, 500) : [];
+  const audit = Array.isArray(body.audit) ? body.audit.slice(-500) : [];
+  const db = env.BREEZY_LINK_DB;
+  const statements = [db.prepare("DELETE FROM breezy_staff_roles")];
+
+  for (const item of staff) {
+    if (!uuidPattern.test(text(item?.uuid, 40)) || !["OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER"].includes(item?.role)) continue;
+    statements.push(db.prepare(
+      "INSERT INTO breezy_staff_roles (minecraft_uuid, username, role, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(minecraft_uuid) DO UPDATE SET username=excluded.username, role=excluded.role, updated_at=excluded.updated_at"
+    ).bind(text(item.uuid, 40).toLowerCase(), text(item.username, 16), item.role, Math.floor(Date.now() / 1000)));
+  }
+
+  for (const item of bans) {
+    if (!text(item?.punishmentId, 180) || !uuidPattern.test(text(item?.uuid, 40))) continue;
+    const status = ["ACTIVE", "REVOKED", "EXPIRED", "APPEAL_APPROVED"].includes(item.status) ? item.status : "ACTIVE";
+    statements.push(db.prepare(
+      "INSERT INTO breezy_staff_bans (punishment_id, minecraft_uuid, username, reason, actor_uuid, issued_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(punishment_id) DO UPDATE SET minecraft_uuid=excluded.minecraft_uuid, username=excluded.username, reason=excluded.reason, actor_uuid=excluded.actor_uuid, issued_at=excluded.issued_at, expires_at=excluded.expires_at, status=excluded.status"
+    ).bind(text(item.punishmentId, 180), text(item.uuid, 40).toLowerCase(), text(item.username, 16), text(item.reason, 500),
+      text(item.actorUuid, 40), Number(item.issuedAt) || Math.floor(Date.now() / 1000),
+      Math.max(0, Number(item.expiresAt) || 0), status));
+  }
+
+  for (const item of reports) {
+    const id = Number(item?.id);
+    if (!Number.isInteger(id) || id < 1 || !uuidPattern.test(text(item?.reporterUuid, 40)) || !uuidPattern.test(text(item?.targetUuid, 40))) continue;
+    statements.push(db.prepare(
+      "INSERT INTO breezy_staff_reports (report_id, reporter_uuid, reporter_username, target_uuid, target_username, reason, status, created_at, evidence_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(report_id) DO UPDATE SET reporter_uuid=excluded.reporter_uuid, reporter_username=excluded.reporter_username, target_uuid=excluded.target_uuid, target_username=excluded.target_username, reason=excluded.reason, created_at=excluded.created_at, evidence_json=excluded.evidence_json"
+    ).bind(id, text(item.reporterUuid, 40).toLowerCase(), text(item.reporterUsername, 16),
+      text(item.targetUuid, 40).toLowerCase(), text(item.targetUsername, 16), text(item.reason, 500),
+      "OPEN", text(item.createdAt, 80), JSON.stringify(item.evidence && typeof item.evidence === "object" ? item.evidence : {})));
+  }
+
+  for (const item of audit) {
+    const id = Number(item?.id);
+    if (!Number.isInteger(id) || id < 1) continue;
+    statements.push(db.prepare(
+      "INSERT OR IGNORE INTO breezy_staff_audit (entry_id, created_at, actor, action, target, details) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(id, text(item.time, 80), text(item.actor, 64), text(item.action, 80), text(item.target, 64), text(item.details, 500)));
+  }
+
+  try {
+    for (let i = 0; i < statements.length; i += 80) {
+      await db.batch(statements.slice(i, i + 80));
+    }
+    return json({ ok: true, staff: staff.length, bans: bans.length, reports: reports.length, audit: audit.length });
+  } catch (error) {
+    console.error("BreezyStaff sync failed", error);
+    return json({ error: "Could not synchronize staff data." }, 503);
+  }
+}
