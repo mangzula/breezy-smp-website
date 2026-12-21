@@ -354,6 +354,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
+            case "rank" -> rankCommand(sender);
             case "daily" -> dailyCommand(sender);
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
@@ -1976,6 +1977,37 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return "DELIVERED";
         }
 
+        // Paid rank entitlements are independent of staff permissions.
+        if (productId.startsWith("rank-")) {
+            String[] parts = productId.split("-");
+            if (parts.length != 3 || !List.of("breeze", "gust", "storm").contains(parts[1])
+                    || !List.of("month", "perm").contains(parts[2])) return "NEEDS_MANUAL_REVIEW";
+            String rankPath = "store-ranks." + uuid + "." + parts[1];
+            Object previous = mangcoinsConfig.get(rankPath);
+            long oldExpiry = mangcoinsConfig.getLong(rankPath, 0L);
+            long expiry = oldExpiry;
+            if (oldExpiry != -1L) {
+                if (parts[2].equals("perm")) expiry = -1L;
+                else {
+                    try {
+                        long duration = Math.multiplyExact(30L * 24 * 60 * 60 * 1000, quantity);
+                        expiry = Math.addExact(Math.max(System.currentTimeMillis(), oldExpiry), duration);
+                    } catch (ArithmeticException ex) { return "NEEDS_MANUAL_REVIEW"; }
+                }
+            }
+            mangcoinsConfig.set(rankPath, expiry);
+            mangcoinsConfig.set(deliveredPath, true);
+            if (!saveMangcoins()) {
+                mangcoinsConfig.set(rankPath, previous);
+                mangcoinsConfig.set(deliveredPath, null);
+                return "NEEDS_MANUAL_REVIEW";
+            }
+            Player online = Bukkit.getPlayer(uuid);
+            if (online != null) online.sendMessage("§6Store rank delivered: " + parts[1] + ". Use /rank to view.");
+            getLogger().info("Delivered rank " + productId + " for " + uuid);
+            return "DELIVERED";
+        }
+
         // Only Mangcoin products are mapped to automatic grants at this stage.
         // Rank products stay queued for staff review until their exact rank
         // permissions and expiry rules are approved and implemented.
@@ -2038,6 +2070,24 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         } catch (Exception exception) {
             getLogger().warning("Could not acknowledge a store delivery; the local Mangcoin ledger prevents duplicate grants.");
         }
+    }
+
+    private boolean rankCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        for (String tier : List.of("storm", "gust", "breeze")) {
+            long expiry = mangcoinsConfig.getLong("store-ranks." + player.getUniqueId() + "." + tier, 0L);
+            if (expiry == -1L || expiry > now) {
+                sender.sendMessage("§6Your store rank: " + tier
+                        + (expiry == -1L ? " §7(Permanent)" : " §7(Expires " + Instant.ofEpochMilli(expiry) + ")"));
+                return true;
+            }
+        }
+        sender.sendMessage("§7Your store rank: Member");
+        return true;
     }
 
     private boolean mangcoinsCommand(CommandSender sender) {
