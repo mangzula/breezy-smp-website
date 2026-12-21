@@ -249,7 +249,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         };
     }
 
-    private boolean canModerateTarget(Player actor, UUID targetId) {
+    private boolean hasStaffPermission(CommandSender sender, String permission) {
+        return !(sender instanceof Player player) || hasStaffPermission(player.getUniqueId(), permission);
+    }
+
+    private boolean canModerateTarget(CommandSender sender, UUID targetId) {
+        if (!(sender instanceof Player actor)) return true; // Server console is trusted.
         if (actor.getUniqueId().equals(targetId)) {
             actor.sendMessage("§cYou cannot use staff moderation actions on yourself.");
             return false;
@@ -287,7 +292,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
 
     private boolean banCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.ban")) {
+        if (!hasStaffPermission(sender, "moderation.ban")) {
             sender.sendMessage("You do not have permission to ban players.");
             return true;
         }
@@ -305,13 +310,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         save(punishments, punishmentsFile);
         Player online = Bukkit.getPlayer(target.getUniqueId());
         if (online != null) online.kickPlayer("§cYou are banned from Breezy SMP.\n§7Reason: " + reason);
-        log(actor.getName(), "BAN", args[0], reason + " | expires=" + expires);
+        log(sender.getName(), "BAN", args[0], reason + " | expires=" + expires);
         sender.sendMessage("Banned " + args[0] + ".");
         return true;
     }
 
     private boolean unbanCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.unban")) {
+        if (!hasStaffPermission(sender, "moderation.unban")) {
             sender.sendMessage("You do not have permission to unban players."); return true;
         }
         if (args.length != 1) { sender.sendMessage("Usage: /unban <player>"); return true; }
@@ -319,13 +324,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (!canModerateTarget(actor, target.getUniqueId())) return true;
         punishments.set("bans." + target.getUniqueId(), null);
         save(punishments, punishmentsFile);
-        log(actor.getName(), "UNBAN", args[0], "");
+        log(sender.getName(), "UNBAN", args[0], "");
         sender.sendMessage("Unbanned " + args[0] + ".");
         return true;
     }
 
     private boolean kickCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.kick")) {
+        if (!hasStaffPermission(sender, "moderation.kick")) {
             sender.sendMessage("You do not have permission to kick players."); return true;
         }
         if (args.length < 2) { sender.sendMessage("Usage: /kick <player> <reason>"); return true; }
@@ -334,13 +339,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (!canModerateTarget(actor, target.getUniqueId())) return true;
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
         target.kickPlayer("§cYou were kicked.\n§7Reason: " + reason);
-        log(actor.getName(), "KICK", target.getName(), reason);
+        log(sender.getName(), "KICK", target.getName(), reason);
         sender.sendMessage("Kicked " + target.getName() + ".");
         return true;
     }
 
     private boolean warnCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.warn")) {
+        if (!hasStaffPermission(sender, "moderation.warn")) {
             sender.sendMessage("You do not have permission to warn players."); return true;
         }
         if (args.length < 2) { sender.sendMessage("Usage: /warn <player> <reason>"); return true; }
@@ -355,13 +360,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         save(punishments, punishmentsFile);
         Player online = Bukkit.getPlayer(target.getUniqueId());
         if (online != null) online.sendMessage("§cYou have been warned: §f" + reason);
-        log(actor.getName(), "WARN", args[0], reason);
+        log(sender.getName(), "WARN", args[0], reason);
         sender.sendMessage("Warned " + args[0] + ".");
         return true;
     }
 
     private boolean muteCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.mute")) {
+        if (!hasStaffPermission(sender, "moderation.mute")) {
             sender.sendMessage("You do not have permission to mute players."); return true;
         }
         if (args.length < 3) { sender.sendMessage("Usage: /mute <player> <duration> <reason>"); return true; }
@@ -375,13 +380,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         punishments.set(root + ".expires", expires);
         punishments.set(root + ".reason", reason);
         save(punishments, punishmentsFile);
-        log(actor.getName(), "MUTE", args[0], reason + " | expires=" + expires);
+        log(sender.getName(), "MUTE", args[0], reason + " | expires=" + expires);
         sender.sendMessage("Muted " + args[0] + ".");
         return true;
     }
 
     private boolean unmuteCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.mute")) {
+        if (!hasStaffPermission(sender, "moderation.mute")) {
             sender.sendMessage("You do not have permission to unmute players."); return true;
         }
         if (args.length != 1) { sender.sendMessage("Usage: /unmute <player>"); return true; }
@@ -389,7 +394,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (!canModerateTarget(actor, target.getUniqueId())) return true;
         punishments.set("mutes." + target.getUniqueId(), null);
         save(punishments, punishmentsFile);
-        log(actor.getName(), "UNMUTE", args[0], "");
+        log(sender.getName(), "UNMUTE", args[0], "");
         sender.sendMessage("Unmuted " + args[0] + ".");
         return true;
     }
