@@ -715,7 +715,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         if (isSpawnSafe(player.getLocation())) return;
-        if (!useAbilityCooldown(player, "wind-warden", 120_000L)) return;
         double range = getConfig().getDouble("abilities.wind-warden-range", 8.0);
         int pushed = 0;
         for (Player target : Bukkit.getOnlinePlayers()) {
