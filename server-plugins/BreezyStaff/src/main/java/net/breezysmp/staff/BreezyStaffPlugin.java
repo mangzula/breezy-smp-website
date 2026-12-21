@@ -249,6 +249,20 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         };
     }
 
+    private boolean canModerateTarget(Player actor, UUID targetId) {
+        if (actor.getUniqueId().equals(targetId)) {
+            actor.sendMessage("§cYou cannot use staff moderation actions on yourself.");
+            return false;
+        }
+        int actorPriority = rolePriority(role(actor.getUniqueId()));
+        int targetPriority = rolePriority(role(targetId));
+        if (targetPriority >= actorPriority) {
+            actor.sendMessage("§cYou cannot moderate a player with an equal or higher staff role.");
+            return false;
+        }
+        return true;
+    }
+
     private boolean staffChat(CommandSender sender, String[] args) {
         if (!(sender instanceof Player actor)) {
             sender.sendMessage("This command can only be used in-game.");
@@ -279,6 +293,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         long expires;
         try { expires = parseDuration(args[1]); }
         catch (RuntimeException ex) { sender.sendMessage("Invalid duration. Use 30m, 2h, 7d, or perm."); return true; }
@@ -301,6 +316,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length != 1) { sender.sendMessage("Usage: /unban <player>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         punishments.set("bans." + target.getUniqueId(), null);
         save(punishments, punishmentsFile);
         log(actor.getName(), "UNBAN", args[0], "");
@@ -315,6 +331,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length < 2) { sender.sendMessage("Usage: /kick <player> <reason>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
         target.kickPlayer("§cYou were kicked.\n§7Reason: " + reason);
         log(actor.getName(), "KICK", target.getName(), reason);
@@ -328,6 +345,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 2) { sender.sendMessage("Usage: /warn <player> <reason>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
         int count = punishments.getInt("warnings." + target.getUniqueId() + ".count", 0) + 1;
         punishments.set("warnings." + target.getUniqueId() + ".count", count);
@@ -348,6 +366,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 3) { sender.sendMessage("Usage: /mute <player> <duration> <reason>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         long expires;
         try { expires = parseDuration(args[1]); }
         catch (RuntimeException ex) { sender.sendMessage("Use a duration like 30m, 2h, or 7d."); return true; }
@@ -367,6 +386,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length != 1) { sender.sendMessage("Usage: /unmute <player>"); return true; }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         punishments.set("mutes." + target.getUniqueId(), null);
         save(punishments, punishmentsFile);
         log(actor.getName(), "UNMUTE", args[0], "");
@@ -381,6 +401,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /freeze <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         if (frozen.remove(target.getUniqueId())) {
             target.sendMessage("§aYou have been unfrozen by staff.");
             sender.sendMessage("Unfroze " + target.getName() + ".");
@@ -402,6 +423,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /invsee <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         actor.openInventory(target.getInventory());
         log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened player inventory");
         return true;
@@ -414,6 +436,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /stafftp <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (!canModerateTarget(actor, target.getUniqueId())) return true;
         actor.teleport(target.getLocation());
         log(actor.getName(), "STAFF_TELEPORT", target.getName(), "Teleported to player");
         sender.sendMessage("Teleported to " + target.getName() + ".");
