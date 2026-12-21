@@ -525,6 +525,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 player.sendMessage("§7Aim at a player outside spawn to use Frost Trap.");
                 return;
             }
+            if (!useAbilityCooldown(player, "frost-trap", 45_000L)) return;
             target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 255, false, true, true));
             target.getWorld().spawnParticle(Particle.BLOCK, target.getLocation().add(0, 1, 0),
                     45, 0.45, 0.75, 0.45, Material.ICE.createBlockData());
@@ -536,8 +537,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     target.sendMessage("§bFrost Trap released. Slowness remains briefly.");
                 }
             }, 60L);
-            if (!useAbilityCooldown(player, "frost-trap", 45_000L)) return;
         } else {
+            if (!useAbilityCooldown(player, "wind-surge", 30_000L)) return;
             double range = getConfig().getDouble("abilities.wind-surge-range", 8.0);
             int hit = 0;
             for (Player target : Bukkit.getOnlinePlayers()) {
@@ -553,7 +554,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, false, true, true));
             player.sendMessage("§bWind Surge hit " + hit + " nearby player(s). Speed II granted for 5 seconds.");
-            if (!useAbilityCooldown(player, "wind-surge", 30_000L)) return;
         }
     }
 
