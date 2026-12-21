@@ -169,7 +169,7 @@ async function startCheckout() {
         if (!response.ok || !result.ok) throw new Error(result.error || "Payment could not be verified.");
         cart = [];
         renderCart();
-        setCheckoutStatus("Sandbox payment verified and recorded. No real money was charged; Minecraft delivery is not connected yet.", "success");
+        setCheckoutStatus("Sandbox payment verified and queued. No real money was charged; the BreezyCore server grant step is still being integrated, so rewards are not delivered yet.", "success");
       },
       onCancel: () => setCheckoutStatus("Checkout cancelled. Your cart is still here."),
       onError: error => {
