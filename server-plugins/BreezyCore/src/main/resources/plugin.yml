@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  crate:
+    description: Browse and open crates.
+    usage: /crate [give <player> <common|rare|legendary> <amount>]
+    permission: breezycore.crate
   daily:
     description: Claim your daily reward.
     usage: /daily
@@ -23,8 +27,8 @@ commands:
     usage: /pay <player> <amount>
     permission: breezycore.pay
   sell:
-    description: Sell all eligible inventory items.
-    usage: /sell all
+    description: Open the sell menu.
+    usage: /sell
     permission: breezycore.sell
   transactions:
     description: View your recent transactions.
@@ -107,6 +111,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.crate:
+    default: true
   breezycore.daily:
     default: true
   breezycore.admin:
