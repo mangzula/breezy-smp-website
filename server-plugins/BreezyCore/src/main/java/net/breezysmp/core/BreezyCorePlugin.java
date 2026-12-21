@@ -2380,11 +2380,34 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack item = new ItemStack(Material.ENDER_CHEST);
         ItemMeta meta = item.getItemMeta();
         String name = type.substring(0, 1).toUpperCase(Locale.ROOT) + type.substring(1);
+        meta.setItemModel(new NamespacedKey("breezy", type + "_crate"));
         meta.setDisplayName("§6§l" + name + " Crate");
         meta.setLore(List.of("§7Place to create a " + name + " Crate.", "§eRight-click to view rewards."));
         meta.getPersistentDataContainer().set(crateBlockKey(), PersistentDataType.STRING, type);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private void spawnCrateVisual(Block block, String type) {
+        removeCrateVisual(block);
+        Location center = block.getLocation().add(0.5, 0.5, 0.5);
+        ItemStack visual = new ItemStack(Material.PAPER);
+        ItemMeta meta = visual.getItemMeta();
+        meta.setItemModel(new NamespacedKey("breezy", type + "_crate"));
+        visual.setItemMeta(meta);
+        block.getWorld().spawn(center, org.bukkit.entity.ItemDisplay.class, display -> {
+            display.setItemStack(visual);
+            display.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.NONE);
+            display.setPersistent(true);
+            display.addScoreboardTag("breezy_crate_visual");
+        });
+    }
+
+    private void removeCrateVisual(Block block) {
+        Location center = block.getLocation().add(0.5, 0.5, 0.5);
+        for (org.bukkit.entity.Entity entity : block.getWorld().getNearbyEntities(center, 0.1, 0.1, 0.1)) {
+            if (entity instanceof org.bukkit.entity.ItemDisplay && entity.getScoreboardTags().contains("breezy_crate_visual")) entity.remove();
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -2396,6 +2419,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (event.getBlockPlaced().getState() instanceof TileState state) {
             state.getPersistentDataContainer().set(crateBlockKey(), PersistentDataType.STRING, type);
             state.update(true, false);
+            spawnCrateVisual(event.getBlockPlaced(), type);
             event.getPlayer().sendMessage("§aPlaced " + type + " crate.");
         }
     }
@@ -2422,6 +2446,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             event.setCancelled(true);
             return;
         }
+        removeCrateVisual(event.getBlock());
         event.setDropItems(false);
         event.setExpToDrop(0);
         event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation(), crateBlockItem(type));
