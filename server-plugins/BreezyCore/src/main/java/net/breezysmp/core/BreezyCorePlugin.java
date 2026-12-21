@@ -1943,6 +1943,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int quantity = delivery.get("quantity").getAsInt();
         if (quantity < 1 || quantity > 10) return "NEEDS_MANUAL_REVIEW";
 
+        // Explicit catalog mapping; unknown products stay in manual review.
+        String keyType = getConfig().getString("crates.store-products." + productId, "");
+        if (crateId(keyType)) {
+            String keyPath = "crate-keys." + uuid + "." + keyType;
+            int old = crateKeys(uuid, keyType);
+            int updated;
+            try { updated = Math.addExact(old, quantity); }
+            catch (ArithmeticException ex) { return "NEEDS_MANUAL_REVIEW"; }
+            mangcoinsConfig.set(keyPath, updated);
+            mangcoinsConfig.set(deliveredPath, true);
+            if (!saveMangcoins()) {
+                mangcoinsConfig.set(keyPath, old);
+                mangcoinsConfig.set(deliveredPath, null);
+                return "NEEDS_MANUAL_REVIEW";
+            }
+            Player online = Bukkit.getPlayer(uuid);
+            if (online != null) online.sendMessage("§6Store purchase delivered: +" + quantity + " " + keyType + " crate keys.");
+            return "DELIVERED";
+        }
+
         // Only Mangcoin products are mapped to automatic grants at this stage.
         // Rank products stay queued for staff review until their exact rank
         // permissions and expiry rules are approved and implemented.
