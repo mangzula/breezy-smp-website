@@ -1,23 +1,37 @@
 # Breezy SMP server plugins
 
-This workspace contains the server-side Java plugins. It is separate from the Cloudflare website runtime even though it currently lives in the same Git repository.
+Java source workspace for the Paper server plugins. The website remains in the Cloudflare Pages project; these modules are built separately and are not deployed by Cloudflare.
 
-## Target
-- Paper 1.21.11
-- Build JDK: Java 25
-- Bytecode release: Java 21 for Paper compatibility
-- Gradle multi-project build
+## Build target
+- Server: Paper 1.21.11
+- Build/runtime JDK: Java 25
+- Plugin bytecode: Java 21 (`--release 21`) for Paper compatibility
+- Gradle: 9.2.1
 
-## Modules
-- **BreezyCore** — native Money economy and core gameplay systems. It must not depend on EssentialsX or Vault for economy.
-- **BreezyStaff** — independent role and permission database. Role data is not stored in BreezyCore.
+## BreezyCore
+Native Money economy and core gameplay systems. It does not depend on EssentialsX or Vault for economy.
 
-## Current foundation
-- BreezyCore: persistent YAML accounts, $0 default balance, balance, pay, and baltop commands.
-- Player payments have no configured tax or transfer cap and require the sender to have earned Money first.
-- BreezyStaff: persistent YAML role assignments, Member default, configurable Owner UUID, Co-Owner role, and staffrole command.
-- Website store delivery is planned inside BreezyCore and must remain in PayPal Sandbox until end-to-end delivery and duplicate protection are tested.
-- The shop command is intentionally deferred until all other systems are complete.
+Implemented source foundations include:
+- Money balances persisted by Minecraft UUID; new players start at $0.
+- `/money`, `/pay`, `/baltop`, `/sell all`, and `/transactions`.
+- `/ah` listings and `/orders` buy orders with persistence and confirmation flows.
+- Homes, spawn, teleport requests, friends, settings, private messages, and ignore controls.
+- Mangcoins and the Mango/Breeze custom tool foundations.
+- Website player-data sync and a leased store-delivery client.
 
-## Important production work still required
-This is an initial source foundation, not a release. Before production use, add and test the remaining economy/gameplay commands, audit all permissions and role hierarchy, integrate BreezyLink and BreezyStats, implement store delivery with idempotency, and test persistence/restart behavior on the actual Paper server. Do not install this build on the live server yet.
+Money spending is gated on the player having earned Money. The earned flag is persisted separately from the balance, so receiving a payment alone does not unlock spending.
+
+## BreezyStaff
+Independent staff role, moderation, reports, and audit storage. It does not store role data in BreezyCore. Configured roles include Owner, Co-Owner, Admin, Moderator, Helper, and Member.
+
+## Store delivery boundary
+- The plugin client uses the authenticated `/api/store/deliveries` queue and acknowledgement endpoint.
+- Mangcoin catalog products have explicit server-side grant mappings and a durable local delivery ledger.
+- Rank products are acknowledged as `NEEDS_MANUAL_REVIEW` until their exact permission groups and expiry behavior are approved and implemented. They are never silently granted as Mangcoins.
+- The matching website endpoints and D1 migration are currently on the separate `store-verified-account-delivery` branch/PR. They must be reviewed and merged, and the D1 migration plus `BREEZY_STORE_DELIVERY_TOKEN` must be configured before delivery can work.
+- PayPal remains Sandbox-only. Do not enable Live payments.
+
+## Release status
+This is a development build, not a live-server release. The CI workflow compiles and packages both JARs, but a successful compile is not proof of runtime compatibility. Before installation, test on a staging Paper 1.21.11 / Java 25 server, verify persistence across restarts, audit all permission paths, and complete the Sandbox delivery tests. Do not install these builds on the live server yet.
+
+The `/shop` design and implementation remain deferred until the other systems are complete.
