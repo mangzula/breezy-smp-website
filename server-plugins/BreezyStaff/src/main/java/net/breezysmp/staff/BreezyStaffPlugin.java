@@ -101,8 +101,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         event.disallow(PlayerLoginEvent.Result.KICK_BANNED, "§cYou are banned from Breezy SMP.\n§7Reason: " + reason);
     }
 
-    @EventHandler
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
     public void onChat(AsyncPlayerChatEvent event) {
+        if (event.isCancelled()) return;
         Player speaker = event.getPlayer();
         String root = "mutes." + speaker.getUniqueId();
         long now = System.currentTimeMillis();
@@ -120,10 +121,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (muted) {
             event.setCancelled(true);
             speaker.sendMessage("§cYou are muted on Breezy SMP.");
-            return;
         }
+    }
 
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void captureRecentPublicChat(AsyncPlayerChatEvent event) {
         // AsyncPlayerChatEvent is public chat only; private messages are never captured here.
+        Player speaker = event.getPlayer();
+        long now = System.currentTimeMillis();
         ConcurrentLinkedDeque<PublicChatLine> lines = recentPublicChat.computeIfAbsent(
                 speaker.getUniqueId(), ignored -> new ConcurrentLinkedDeque<>());
         lines.addLast(new PublicChatLine(now, event.getMessage()));
