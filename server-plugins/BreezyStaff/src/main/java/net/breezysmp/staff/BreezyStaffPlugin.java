@@ -314,7 +314,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         for (Map.Entry<UUID, String> entry : roleMap.entrySet()) {
             String role = entry.getValue();
-            if (!Set.of("OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "HELPER").contains(role)) continue;
+            if (!Set.of("OWNER", "CO_OWNER", "ADMIN", "MODERATOR", "JR_MOD", "SR_MOD", "HELPER").contains(role)) continue;
             JsonObject item = new JsonObject();
             item.addProperty("uuid", entry.getKey().toString());
             OfflinePlayer offline = Bukkit.getOfflinePlayer(entry.getKey());
@@ -568,8 +568,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private void updateTabName(Player player) {
         String role = role(player.getUniqueId());
         String prefix = switch (role) {
-            case "OWNER" -> "§4[OWNER] ";
-            case "CO_OWNER" -> "§c[CO-OWNER] ";
+            case "OWNER", "CO_OWNER" -> "§7[MEMBER] ";
+            case "SR_MOD" -> "§2[SR MOD] ";
+            case "JR_MOD" -> "§a[JR MOD] ";
             case "ADMIN" -> "§c[ADMIN] ";
             case "MODERATOR" -> "§2[MOD] ";
             case "HELPER" -> "§a[HELPER] ";
@@ -585,7 +586,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return true;
         }
         if (args.length != 2) {
-            sender.sendMessage("Usage: /staffrole <player> <OWNER|CO_OWNER|ADMIN|MODERATOR|HELPER|MEMBER>");
+            sender.sendMessage("Usage: /staffrole <player> <OWNER|CO_OWNER|ADMIN|SR_MOD|MODERATOR|JR_MOD|HELPER|MEMBER>");
             return true;
         }
         String requested = args[1].toUpperCase();
@@ -617,7 +618,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "OWNER" -> 100;
             case "CO_OWNER" -> 90;
             case "ADMIN" -> 80;
+            case "SR_MOD" -> 70;
             case "MODERATOR" -> 60;
+            case "JR_MOD" -> 50;
             case "HELPER" -> 40;
             default -> 0;
         };
