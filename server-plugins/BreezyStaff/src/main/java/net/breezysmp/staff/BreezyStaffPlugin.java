@@ -158,13 +158,20 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private void log(String actor, String action, String target, String details) {
+        int next = Math.max(1, audit.getInt("next-id", 1));
         var existing = audit.getConfigurationSection("entries");
-        int next = existing == null ? 0 : existing.getKeys(false).size();
+        if (existing != null) {
+            for (String key : existing.getKeys(false)) {
+                try { next = Math.max(next, Integer.parseInt(key) + 1); }
+                catch (NumberFormatException ignored) {}
+            }
+        }
         audit.set("entries." + next + ".time", Instant.now().toString());
         audit.set("entries." + next + ".actor", actor);
         audit.set("entries." + next + ".action", action);
         audit.set("entries." + next + ".target", target);
         audit.set("entries." + next + ".details", details);
+        audit.set("next-id", next + 1);
         save(audit, auditFile);
     }
 
@@ -186,6 +193,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender);
             case "reportclose" -> reportCloseCommand(sender, args);
+            case "stafflogs" -> staffLogsCommand(sender, args);
             default -> false;
         };
     }
@@ -515,6 +523,45 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+
+    private boolean staffLogsCommand(CommandSender sender, String[] args) {
+        if (!hasStaffPermission(sender, "staff.audit.view")) {
+            sender.sendMessage("You do not have permission to view staff audit logs."); return true;
+        }
+        int page = 1;
+        if (args.length > 1) { sender.sendMessage("Usage: /stafflogs [page]"); return true; }
+        if (args.length == 1) {
+            try { page = Integer.parseInt(args[0]); }
+            catch (NumberFormatException exception) { sender.sendMessage("Enter a valid page number."); return true; }
+            if (page < 1) { sender.sendMessage("Page must be 1 or greater."); return true; }
+        }
+        var entries = audit.getConfigurationSection("entries");
+        if (entries == null || entries.getKeys(false).isEmpty()) {
+            sender.sendMessage("§7No staff audit entries have been recorded."); return true;
+        }
+        java.util.List<Integer> ids = new java.util.ArrayList<>();
+        for (String key : entries.getKeys(false)) {
+            try { ids.add(Integer.parseInt(key)); } catch (NumberFormatException ignored) {}
+        }
+        ids.sort(java.util.Comparator.reverseOrder());
+        int pageSize = 8;
+        int pages = Math.max(1, (ids.size() + pageSize - 1) / pageSize);
+        if (page > pages) { sender.sendMessage("There are only " + pages + " audit pages."); return true; }
+        sender.sendMessage("§6§lBreezyStaff Audit §7(Page " + page + "/" + pages + ")");
+        int start = (page - 1) * pageSize;
+        for (int i = start; i < Math.min(start + pageSize, ids.size()); i++) {
+            String root = "entries." + ids.get(i);
+            String time = audit.getString(root + ".time", "Unknown time");
+            String actor = audit.getString(root + ".actor", "Unknown");
+            String action = audit.getString(root + ".action", "UNKNOWN");
+            String target = audit.getString(root + ".target", "Unknown");
+            String details = audit.getString(root + ".details", "");
+            if (details.length() > 100) details = details.substring(0, 97) + "...";
+            sender.sendMessage("§e#" + ids.get(i) + " §7" + time + " §f" + actor + " §8» §c" + action
+                    + " §7→ §f" + target + (details.isBlank() ? "" : " §8— §7" + details));
+        }
+        return true;
+    }
 
     private boolean reportCloseCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player staff) || !hasStaffPermission(staff.getUniqueId(), "reports.review")) {

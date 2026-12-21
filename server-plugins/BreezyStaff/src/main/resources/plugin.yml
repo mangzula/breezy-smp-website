@@ -51,3 +51,6 @@ commands:
   reportclose:
     description: Close a reviewed player report.
     usage: /reportclose <id> [resolution]
+  stafflogs:
+    description: View the BreezyStaff audit log.
+    usage: /stafflogs [page]
