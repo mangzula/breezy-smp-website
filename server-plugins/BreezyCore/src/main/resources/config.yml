@@ -30,3 +30,25 @@ abilities:
   wind-warden-range: 8.0
   wind-warden-strength: 2.5
   wind-warden-lift: 0.8
+
+# Mango Shovel Treasure Finder. Chance values are independent per eligible natural-terrain dig.
+treasure-finder:
+  enabled: true
+  cooldown-seconds: 30
+  natural-blocks: [DIRT, GRAVEL, SAND, STONE]
+  chances:
+    diamonds: 2
+    gold: 5
+    emeralds: 3
+    chest: 1
+  # Format: MATERIAL:minimum-amount:maximum-amount
+  chest-loot:
+    - "DIAMOND_BLOCK:1:2"
+    - "HEART_OF_THE_SEA:1:1"
+    - "NETHERITE_INGOT:2:4"
+    - "ANCIENT_DEBRIS:4:8"
+    - "ENCHANTED_GOLDEN_APPLE:1:1"
+    - "TOTEM_OF_UNDYING:1:1"
+    - "CONDUIT:1:1"
+    - "SHULKER_SHELL:2:4"
+    - "DIAMOND:8:16"
