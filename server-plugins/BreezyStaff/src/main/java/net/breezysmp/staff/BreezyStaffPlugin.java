@@ -2,6 +2,7 @@ package net.breezysmp.staff;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Location;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -21,6 +22,9 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedDeque;
 
 public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.event.Listener {
     private YamlConfiguration users;
@@ -33,6 +37,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private YamlConfiguration punishments;
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
+    private record PublicChatLine(long timestamp, String message) {}
+    private final Map<UUID, ConcurrentLinkedDeque<PublicChatLine>> recentPublicChat = new ConcurrentHashMap<>();
 
     @Override
     public void onEnable() {
@@ -97,18 +103,33 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
     @EventHandler
     public void onChat(AsyncPlayerChatEvent event) {
-        String root = "mutes." + event.getPlayer().getUniqueId();
-        long expires;
+        Player speaker = event.getPlayer();
+        String root = "mutes." + speaker.getUniqueId();
+        long now = System.currentTimeMillis();
+        boolean muted = false;
         synchronized (punishments) {
-            if (!punishments.contains(root)) return;
-            expires = punishments.getLong(root + ".expires", 0L);
+            if (punishments.contains(root)) {
+                long expires = punishments.getLong(root + ".expires", 0L);
+                if (expires == 0L || expires > now) muted = true;
+                else {
+                    punishments.set(root, null);
+                    save(punishments, punishmentsFile);
+                }
+            }
         }
-        if (expires > 0 && expires <= System.currentTimeMillis()) {
-            synchronized (punishments) { punishments.set(root, null); save(punishments, punishmentsFile); }
+        if (muted) {
+            event.setCancelled(true);
+            speaker.sendMessage("§cYou are muted on Breezy SMP.");
             return;
         }
-        event.setCancelled(true);
-        event.getPlayer().sendMessage("§cYou are muted on Breezy SMP.");
+
+        // AsyncPlayerChatEvent is public chat only; private messages are never captured here.
+        ConcurrentLinkedDeque<PublicChatLine> lines = recentPublicChat.computeIfAbsent(
+                speaker.getUniqueId(), ignored -> new ConcurrentLinkedDeque<>());
+        lines.addLast(new PublicChatLine(now, event.getMessage()));
+        while (lines.size() > 20) lines.pollFirst();
+        long cutoff = now - 5 * 60_000L;
+        while (!lines.isEmpty() && lines.peekFirst().timestamp() < cutoff) lines.pollFirst();
     }
 
     @EventHandler
@@ -193,6 +214,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender, args);
             case "reportclose" -> reportCloseCommand(sender, args);
+            case "reportview" -> reportViewCommand(sender, args);
             case "stafflogs" -> staffLogsCommand(sender, args);
             default -> false;
         };
@@ -490,6 +512,33 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         reports.set(root + ".reason", reason);
         reports.set(root + ".status", "OPEN");
         reports.set(root + ".created", Instant.now().toString());
+        Player reportedPlayer = Bukkit.getPlayer(target.getUniqueId());
+        Location targetLocation = reportedPlayer == null ? null : reportedPlayer.getLocation();
+        Location reporterLocation = reporter.getLocation();
+        reports.set(root + ".evidence.target-online", reportedPlayer != null);
+        if (targetLocation != null && targetLocation.getWorld() != null) {
+            reports.set(root + ".evidence.target-location.world", targetLocation.getWorld().getName());
+            reports.set(root + ".evidence.target-location.x", targetLocation.getX());
+            reports.set(root + ".evidence.target-location.y", targetLocation.getY());
+            reports.set(root + ".evidence.target-location.z", targetLocation.getZ());
+        }
+        if (reporterLocation.getWorld() != null) {
+            reports.set(root + ".evidence.reporter-location.world", reporterLocation.getWorld().getName());
+            reports.set(root + ".evidence.reporter-location.x", reporterLocation.getX());
+            reports.set(root + ".evidence.reporter-location.y", reporterLocation.getY());
+            reports.set(root + ".evidence.reporter-location.z", reporterLocation.getZ());
+        }
+        java.util.List<String> chatEvidence = new java.util.ArrayList<>();
+        ConcurrentLinkedDeque<PublicChatLine> recent = recentPublicChat.get(target.getUniqueId());
+        if (recent != null) {
+            long cutoff = now - 5 * 60_000L;
+            for (PublicChatLine line : recent) {
+                if (line.timestamp() >= cutoff && chatEvidence.size() < 10) {
+                    chatEvidence.add(Instant.ofEpochMilli(line.timestamp()) + " " + args[0] + ": " + line.message());
+                }
+            }
+        }
+        reports.set(root + ".evidence.recent-public-chat", chatEvidence);
         reports.set(cooldownPath, now);
         reports.set("next-id", id + 1);
         save(reports, reportsFile);
@@ -575,6 +624,42 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("§e#" + ids.get(i) + " §7" + time + " §f" + actor + " §8» §c" + action
                     + " §7→ §f" + target + (details.isBlank() ? "" : " §8— §7" + details));
         }
+        return true;
+    }
+
+    private boolean reportViewCommand(CommandSender sender, String[] args) {
+        if (!hasStaffPermission(sender, "reports.review")) {
+            sender.sendMessage("You do not have permission to view reports."); return true;
+        }
+        if (args.length != 1 || !args[0].matches("[0-9]{1,9}")) {
+            sender.sendMessage("Usage: /reportview <id>"); return true;
+        }
+        String root = "entries." + args[0];
+        if (!reports.contains(root + ".status")) {
+            sender.sendMessage("That report does not exist."); return true;
+        }
+        sender.sendMessage("§6§lBreezy SMP Report #" + args[0]);
+        sender.sendMessage("§7Status: §f" + reports.getString(root + ".status", "OPEN"));
+        sender.sendMessage("§7Reporter: §f" + reports.getString(root + ".reporter-name", "Unknown")
+                + " §8(" + reports.getString(root + ".reporter-uuid", "Unknown") + ")");
+        sender.sendMessage("§7Target: §f" + reports.getString(root + ".target-name", "Unknown")
+                + " §8(" + reports.getString(root + ".target-uuid", "Unknown") + ")");
+        sender.sendMessage("§7Reason: §f" + reports.getString(root + ".reason", ""));
+        sender.sendMessage("§7Submitted: §f" + reports.getString(root + ".created", "Unknown"));
+        if (reports.getBoolean(root + ".evidence.target-online", false)) {
+            sender.sendMessage("§7Target location: §f" + reports.getString(root + ".evidence.target-location.world", "Unknown")
+                    + " " + reports.getDouble(root + ".evidence.target-location.x") + ", "
+                    + reports.getDouble(root + ".evidence.target-location.y") + ", "
+                    + reports.getDouble(root + ".evidence.target-location.z"));
+        } else sender.sendMessage("§7Target location: §fTarget was offline when reported.");
+        sender.sendMessage("§7Reporter location: §f" + reports.getString(root + ".evidence.reporter-location.world", "Unknown")
+                + " " + reports.getDouble(root + ".evidence.reporter-location.x") + ", "
+                + reports.getDouble(root + ".evidence.reporter-location.y") + ", "
+                + reports.getDouble(root + ".evidence.reporter-location.z"));
+        sender.sendMessage("§6Recent public chat (up to 5 minutes; private messages are not collected):");
+        java.util.List<String> chat = reports.getStringList(root + ".evidence.recent-public-chat");
+        if (chat.isEmpty()) sender.sendMessage("§7No recent public chat was captured.");
+        else for (String line : chat) sender.sendMessage("§8• §7" + line);
         return true;
     }
 
