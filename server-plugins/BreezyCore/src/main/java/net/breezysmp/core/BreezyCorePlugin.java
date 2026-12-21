@@ -470,7 +470,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onSpawnerSilkTouchBreak(BlockBreakEvent event) {
         if (event.getBlock().getType() != Material.SPAWNER) return;
         Player player = event.getPlayer();
@@ -527,7 +527,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         catch (IOException exception) { getLogger().severe("Could not save placed terrain tracking: " + exception.getMessage()); }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onMangoShovelTreasure(BlockBreakEvent event) {
         if (event.isCancelled() || !getConfig().getBoolean("treasure-finder.enabled", true)) return;
         Block block = event.getBlock();

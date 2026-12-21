@@ -669,7 +669,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean reportCloseCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player staff) || !hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+        if (!hasStaffPermission(sender, "reports.review")) {
             sender.sendMessage("You do not have permission to close reports."); return true;
         }
         if (args.length < 1) { sender.sendMessage("Usage: /reportclose <id> [resolution]"); return true; }
@@ -679,12 +679,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("That report is not open."); return true;
         }
         String resolution = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)) : "Reviewed by staff";
+        String actorId = sender instanceof Player staff ? staff.getUniqueId().toString() : "CONSOLE";
         reports.set(root + ".status", "CLOSED");
-        reports.set(root + ".closed-by", staff.getUniqueId().toString());
+        reports.set(root + ".closed-by", actorId);
         reports.set(root + ".closed-at", Instant.now().toString());
         reports.set(root + ".resolution", resolution);
         save(reports, reportsFile);
-        log(staff.getName(), "REPORT_CLOSED", args[0], resolution);
+        log(sender.getName(), "REPORT_CLOSED", args[0], resolution);
         String reporterUuid = reports.getString(root + ".reporter-uuid", "");
         try {
             Player reporter = Bukkit.getPlayer(UUID.fromString(reporterUuid));
