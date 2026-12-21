@@ -24,6 +24,10 @@ import org.bukkit.Material;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
@@ -186,12 +190,23 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return System.currentTimeMillis() + Math.multiplyExact(amount, multiplier);
     }
 
-    private void save(YamlConfiguration yaml, File file) {
-        if (yaml == null || file == null) return;
+    private boolean save(YamlConfiguration yaml, File file) {
+        if (yaml == null || file == null) return false;
+        Path destination = file.toPath();
+        Path temporary = destination.resolveSibling(destination.getFileName() + ".tmp");
         try {
-            yaml.save(file);
+            Files.createDirectories(destination.getParent());
+            Files.writeString(temporary, yaml.saveToString(), StandardCharsets.UTF_8);
+            try {
+                Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException ignored) {
+                Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (IOException exception) {
+            try { Files.deleteIfExists(temporary); } catch (IOException ignored) {}
             getLogger().severe("Could not save " + file.getName() + ": " + exception.getMessage());
+            return false;
         }
     }
 
@@ -534,8 +549,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             getLogger().warning("Approved appeal #" + appealId + " does not match the player's current ban; leaving it for manual review.");
             return false;
         }
+        var banSection = punishments.getConfigurationSection(path);
+        if (banSection == null) return false;
+        Map<String, Object> previousBan = new java.util.LinkedHashMap<>(banSection.getValues(false));
         punishments.set(path, null);
-        save(punishments, punishmentsFile);
+        if (!save(punishments, punishmentsFile)) {
+            punishments.createSection(path, previousBan);
+            return false;
+        }
         log("WEBSITE STAFF", "APPEAL_APPROVED", decision.has("player_username")
                 ? decision.get("player_username").getAsString() : uuid.toString(), "Appeal #" + appealId);
         return true;
