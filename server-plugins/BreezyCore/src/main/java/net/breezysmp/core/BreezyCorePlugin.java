@@ -115,9 +115,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private NamespacedKey toolExpiryKey;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
 
+    private CrateService crates;
+
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        crates = new CrateService(this);
+        crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
@@ -150,6 +154,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (crates != null) crates.save();
         saveBalances();
         saveTransactions();
         saveAuctions();
