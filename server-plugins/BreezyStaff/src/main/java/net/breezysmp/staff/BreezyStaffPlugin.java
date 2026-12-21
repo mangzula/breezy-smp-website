@@ -177,6 +177,45 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
     }
 
+
+    // Advisory only: ore counts are not proof of cheating.
+    private final Map<UUID, java.util.ArrayDeque<Long>> diamondBreaks = new java.util.HashMap<>();
+    private final Map<UUID, Long> lastOreAlert = new java.util.HashMap<>();
+
+    @EventHandler(ignoreCancelled = true)
+    public void onOreBreak(org.bukkit.event.block.BlockBreakEvent event) {
+        if (!getConfig().getBoolean("alerts.ore.enabled", true)) return;
+        org.bukkit.Material material = event.getBlock().getType();
+        if (material != Material.DIAMOND_ORE && material != Material.DEEPSLATE_DIAMOND_ORE) return;
+        Player player = event.getPlayer();
+        if (player.getGameMode() != org.bukkit.GameMode.SURVIVAL) return;
+        UUID id = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        long window = Math.max(30, getConfig().getLong("alerts.ore.window-seconds", 300)) * 1000L;
+        int threshold = Math.max(2, getConfig().getInt("alerts.ore.threshold", 12));
+        var hits = diamondBreaks.computeIfAbsent(id, ignored -> new java.util.ArrayDeque<>());
+        while (!hits.isEmpty() && hits.peekFirst() < now - window) hits.removeFirst();
+        hits.addLast(now);
+        if (hits.size() >= threshold && now - lastOreAlert.getOrDefault(id, 0L) >= window) {
+            lastOreAlert.put(id, now);
+            String detail = hits.size() + " diamond ore blocks in " + (window / 1000) + "s";
+            String message = "§6[Staff Alert] §f" + player.getName() + " §7— " + detail
+                    + " §e(review, not proof)";
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (hasStaffPermission(viewer.getUniqueId(), "staff.alerts")) viewer.sendMessage(message);
+            }
+            getLogger().info("[Staff Alert] " + player.getName() + " — " + detail);
+            log("BreezyStaff", "ORE_ALERT", player.getName(), detail);
+        }
+    }
+
+    @EventHandler
+    public void clearOreTracking(PlayerQuitEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        diamondBreaks.remove(id);
+        lastOreAlert.remove(id);
+    }
+
     private long parseDuration(String input) {
         if (input.equalsIgnoreCase("perm") || input.equalsIgnoreCase("permanent")) return 0L;
         if (input.length() < 2) throw new IllegalArgumentException("Invalid duration");
