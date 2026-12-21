@@ -76,6 +76,14 @@ Set `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and configure the
 
 PR #6 contains the BreezyCore client for this protocol: it polls the queue, validates an explicit product allowlist, grants Mangcoin products through a durable local idempotency ledger, and acknowledges only after the local commit. Automatic delivery still requires PR #3 and PR #6 to be merged in dependency order, migration 0002 applied, the shared server-only token configured, and end-to-end Sandbox staging tests. The five mapped Mangcoin products are auto-granted; rank products remain manual review until exact permission/expiry rules are approved. Crate keys and bundles stay excluded until their reward pools and odds are finalized.
 
+## BreezyStaff appeals and staff portal
+
+The private staff portal uses the existing BreezyLink session and the independent BreezyStaff role database. Apply `migrations/0003_staff_portal.sql` to the same `BREEZY_LINK_DB` D1 database after the store-delivery migration.
+
+Configure `BREEZY_STAFF_SYNC_TOKEN` as a Cloudflare Pages secret and set the exact same high-entropy value in the private BreezyStaff plugin config at `website.staff-token`. Keep it out of Git and browser code. BreezyStaff syncs staff roles, bans, reports, and audit entries to the portal; approved ban appeals and web-closed reports are polled back and applied only when the local punishment/report IDs match.
+
+The public `/appeals.html` page requires a linked Minecraft account and supports appeal submission plus private status/history viewing. The private `/staff.html` dashboard checks staff role permissions on every API request: Helpers and above can review, assign, investigate, and resolve reports; Admins and above can review appeals and manual store deliveries; only Owner/Co-Owner can view the combined audit log. There is no public staff application form; staff are selected directly by management. Do not publish or share the staff sync token.
+
 ## Player economy sync
 
 BreezyCore periodically sends batches of up to 200 player economy records to POST /api/server/player-data. The endpoint validates UUIDs, Java usernames, non-negative Money values, and Mangcoin balances, then upserts them into the private breezy_player_economy table. This data is stored in D1 and is not exposed through a public API.
