@@ -2800,7 +2800,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (ahConfirm) player.performCommand("ah confirm " + id);
                 else {
                     pendingOrderConfirmations.remove(player.getUniqueId());
-                    player.performCommand("orders fulfill " + id);
+                    ordersCommand(player, new String[]{"fulfill", id});
                 }
             }
             return;
