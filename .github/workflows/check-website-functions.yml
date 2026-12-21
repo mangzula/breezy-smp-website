@@ -31,6 +31,9 @@ jobs:
         working-directory: breezy-smp-netlify-sandbox-build
         run: |
           node --check public/app.js
+          node --check public/appeals.js
+          node --check public/staff.js
+          node --check functions/_lib/staff-auth.js
           node --check functions/_shared/paypal.js
           node --check functions/api/paypal/create-order.js
           node --check functions/api/paypal/capture-order.js

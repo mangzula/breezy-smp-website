@@ -1,24 +1,12 @@
 import { json } from "../../_lib/community.js";
+import { serverAuthorized } from "../../_lib/staff-auth.js";
 
-async function authorized(request, env) {
-  const expected = env.BREEZY_STAFF_SYNC_TOKEN || "";
-  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
-  if (!expected || !supplied) return false;
-  const encoder = new TextEncoder();
-  const hashes = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
-    crypto.subtle.digest("SHA-256", encoder.encode(supplied))
-  ]);
-  const left = new Uint8Array(hashes[0]);
-  const right = new Uint8Array(hashes[1]);
-  return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
+async 
 const uuidPattern = /^[a-f0-9]{8}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{12}$/i;
 const text = (value, max = 1000) => typeof value === "string" ? value.slice(0, max) : "";
 
 export async function onRequestPost({ request, env }) {
-  if (!await authorized(request, env)) return json({ error: "Unauthorized." }, 401);
+  if (!await serverAuthorized(request, env)) return json({ error: "Unauthorized." }, 401);
   if (!env.BREEZY_LINK_DB) return json({ error: "Staff database is unavailable." }, 503);
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return json({ error: "Invalid sync payload." }, 400);
