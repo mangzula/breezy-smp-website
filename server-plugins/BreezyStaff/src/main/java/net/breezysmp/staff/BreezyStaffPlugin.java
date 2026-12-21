@@ -1305,7 +1305,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String ban = "bans." + id;
         String mute = "mutes." + id;
         String warnings = "warnings." + id;
-        long now = System.currentTimeMillis() / 1000L;
+        long now = System.currentTimeMillis();
         long banExpiry = punishments.getLong(ban + ".expires", -1);
         long muteExpiry = punishments.getLong(mute + ".expires", -1);
         boolean banned = banExpiry == 0 || banExpiry > now;
