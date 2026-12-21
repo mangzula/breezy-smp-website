@@ -50,3 +50,12 @@ Keep all PRs in Draft until the code review, staging checks, and required config
 - `/shop` is canceled. Do not implement or require it for release.
 
 Only after the staging gate passes should the production JARs, Cloudflare migrations/secrets, and store integration be enabled.
+
+## Approved design decisions (2026-12-21)
+
+- Paid rank home limits: Breeze 5, Gust 10, Storm 15; Member 3. Permanent rank purchases.
+- Keep the seven-day daily reward draft and existing /sell prices and ability cooldowns. Daily reset is midnight UTC per existing draft; enable only after staging.
+- Crates: improve reward quality and variety; finalize balanced reward tables and displayed odds before enabling sales. Keep custom Mango/Breeze tools out of crates.
+- Free keys: support playtime, daily rewards, and server events. Exact schedules, key tiers, and event grant rules still need implementation and testing; do not claim these are live.
+- Bundle pricing proposal (not yet approved): Combat $12.99, Elite $28.99, Ultimate $49.99. Individual totals are $14.96, $33.96, $59.94 respectively. Keep PayPal Sandbox.
+- Rank permission perks beyond home limits remain unspecified. Never grant staff permissions to paid ranks. Permanent SKU must be the only rank duration offered in the store.
