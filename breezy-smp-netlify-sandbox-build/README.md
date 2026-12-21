@@ -52,8 +52,9 @@ Cloudflare Pages Functions provide:
 - `GET /api/server/status`: live public Minecraft status for `breezysmp.net`.
 - `GET /api/server/registered-stats`: public registered-player total.
 - `POST /api/server/registered-stats`: authenticated stats update using `x-breezy-stats-token`.
+- `POST /api/server/player-data`: authenticated batch sync of Minecraft UUID, username, Money, and Mangcoins using `BREEZY_STORE_DELIVERY_TOKEN`.
 - `GET /api/paypal/config`: exposes only the Sandbox client ID and currency.
-- `POST /api/paypal/create-order`: validates username and product IDs/prices server-side, then creates a Sandbox order.
+- `POST /api/paypal/create-order`: requires an active BreezyLink session, resolves the Minecraft account server-side, validates product IDs/prices, then creates a Sandbox order.
 - `POST /api/paypal/capture-order`: verifies the completed Sandbox capture against the stored order and inserts idempotent delivery rows into D1.
 - `GET /api/store/deliveries`: authenticated server-only polling endpoint; leases pending rows for 90 seconds.
 - `POST /api/store/deliveries/ack`: authenticated server-only acknowledgement after the plugin commits a delivery locally.
@@ -74,6 +75,12 @@ Run the command from the Pages base directory, replacing the placeholder with th
 Set `BREEZY_STORE_DELIVERY_TOKEN` as a Cloudflare Pages secret and configure the exact same high-entropy value only in the private BreezyCore server config. The website poll endpoint leases up to 50 rows for 90 seconds; a failed plugin process can retry after the lease expires. The plugin must acknowledge only after its durable local transaction commits. Stable delivery IDs are unique in D1 so capture retries cannot enqueue duplicate rows.
 
 The current BreezyCore source is not yet integrated with this protocol. The current checkout catalog contains Mangcoins and rank products; crate keys/bundles remain excluded. Do not map those IDs to rewards until the corresponding BreezyCore grant handlers and product policy are explicitly implemented.
+
+## Player economy sync
+
+BreezyCore periodically sends batches of up to 200 player economy records to POST /api/server/player-data. The endpoint validates UUIDs, Java usernames, non-negative Money values, and Mangcoin balances, then upserts them into the private breezy_player_economy table. This data is stored in D1 and is not exposed through a public API.
+
+After migrations 0002_store_deliveries.sql and 0003_staff_portal.sql have been applied, apply migrations/0004_player_economy.sql to the same BREEZY_LINK_DB database. The player-data endpoint uses the same server-only BREEZY_STORE_DELIVERY_TOKEN as the store delivery queue; keep it private in Cloudflare and BreezyCore config.
 
 ## BreezyStats setup
 
