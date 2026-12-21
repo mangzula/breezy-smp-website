@@ -3133,8 +3133,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     player.sendMessage("Enter a whole-number quantity and a price with up to two decimals.");
                     return true;
                 }
-                if (quantity < 1 || quantity > 2304 || price.signum() <= 0) {
-                    player.sendMessage("Quantity must be 1–2304 and total price must be positive.");
+                if (quantity < 1 || quantity > 2304 || price.signum() <= 0 || price.compareTo(new BigDecimal("1000000000000")) > 0) {
+                    player.sendMessage("Quantity must be 1–2304 and total price must be positive and at most 1 trillion.");
                     return true;
                 }
                 int id = orders.getInt("next-id", 1);
@@ -3219,7 +3219,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             default -> {
-                player.sendMessage("Usage: /orders [claim|browse [material]|create <material> <quantity> <total-price>|fulfill <id>|cancel <id>]");
+                player.sendMessage("Usage: /orders [pending|claim|browse [material]|create <material> <quantity> <total-price>|fulfill <id>|cancel <id>]");
                 return true;
             }
         }
