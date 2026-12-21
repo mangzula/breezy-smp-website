@@ -528,7 +528,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onMangoShovelTreasure(BlockBreakEvent event) {
-        if (event.isCancelled()) return;
+        if (event.isCancelled() || !getConfig().getBoolean("treasure-finder.enabled", true)) return;
         Block block = event.getBlock();
         String key = treasureBlockKey(block);
         if (placedBlocks.contains(key)) {
@@ -550,10 +550,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (isSpawnSafe(block.getLocation())) return;
 
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        boolean diamonds = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.diamonds", 2);
-        boolean gold = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.gold", 5);
-        boolean emeralds = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.emeralds", 3);
-        boolean chest = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.chest", 1);
+        boolean diamonds = rollTreasureChance(random, "diamonds", 2);
+        boolean gold = rollTreasureChance(random, "gold", 5);
+        boolean emeralds = rollTreasureChance(random, "emeralds", 3);
+        boolean chest = rollTreasureChance(random, "chest", 1);
         if (!diamonds && !gold && !emeralds && !chest) return;
         if (!useAbilityCooldown(player, "treasure-finder", getConfig().getLong("treasure-finder.cooldown-seconds", 30L) * 1000L)) return;
 
@@ -566,6 +566,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             Bukkit.getScheduler().runTask(this, () -> createHiddenTreasureChest(location, owner));
             player.sendMessage("§6✦ A hidden treasure chest was uncovered!");
         }
+    }
+
+    private boolean rollTreasureChance(ThreadLocalRandom random, String reward, int fallback) {
+        int chance = Math.max(0, Math.min(100, getConfig().getInt("treasure-finder.chances." + reward, fallback)));
+        return random.nextInt(100) < chance;
     }
 
     private void giveTreasureItem(Player player, ItemStack item) {
