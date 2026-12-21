@@ -2374,7 +2374,70 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    private NamespacedKey crateBlockKey() { return new NamespacedKey(this, "crate_type"); }
+
+    private ItemStack crateBlockItem(String type) {
+        ItemStack item = new ItemStack(Material.ENDER_CHEST);
+        ItemMeta meta = item.getItemMeta();
+        String name = type.substring(0, 1).toUpperCase(Locale.ROOT) + type.substring(1);
+        meta.setDisplayName("§6§l" + name + " Crate");
+        meta.setLore(List.of("§7Place to create a " + name + " Crate.", "§eRight-click to view rewards."));
+        meta.getPersistentDataContainer().set(crateBlockKey(), PersistentDataType.STRING, type);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCratePlace(BlockPlaceEvent event) {
+        ItemStack item = event.getItemInHand();
+        if (item.getType() != Material.ENDER_CHEST || !item.hasItemMeta()) return;
+        String type = item.getItemMeta().getPersistentDataContainer().get(crateBlockKey(), PersistentDataType.STRING);
+        if (type == null || !crateId(type)) return;
+        if (event.getBlockPlaced().getState() instanceof TileState state) {
+            state.getPersistentDataContainer().set(crateBlockKey(), PersistentDataType.STRING, type);
+            state.update(true, false);
+            event.getPlayer().sendMessage("§aPlaced " + type + " crate.");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onCrateInteract(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || event.getClickedBlock() == null || event.getClickedBlock().getType() != Material.ENDER_CHEST) return;
+        if (!(event.getClickedBlock().getState() instanceof TileState state)) return;
+        String type = state.getPersistentDataContainer().get(crateBlockKey(), PersistentDataType.STRING);
+        if (type == null || !crateId(type)) return;
+        event.setCancelled(true);
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(this, () -> openCratePreview(player, type));
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCrateBreak(BlockBreakEvent event) {
+        if (event.getBlock().getType() != Material.ENDER_CHEST
+                || !(event.getBlock().getState() instanceof TileState state)) return;
+        String type = state.getPersistentDataContainer().get(crateBlockKey(), PersistentDataType.STRING);
+        if (type == null || !crateId(type)) return;
+        if (!event.getPlayer().hasPermission("breezycore.admin")) {
+            event.setCancelled(true);
+            return;
+        }
+        event.setDropItems(false);
+        event.setExpToDrop(0);
+        event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation(), crateBlockItem(type));
+    }
+
     private boolean crateCommand(CommandSender sender, String[] args) {
+        if (args.length == 2 && args[0].equalsIgnoreCase("item")) {
+            if (!sender.hasPermission("breezycore.admin")) return true;
+            if (!(sender instanceof Player player)) { sender.sendMessage("Players only."); return true; }
+            String type = args[1].toLowerCase(Locale.ROOT);
+            if (!crateId(type)) { player.sendMessage("§cUse combat, elite or breeze."); return true; }
+            Map<Integer, ItemStack> left = player.getInventory().addItem(crateBlockItem(type));
+            for (ItemStack item : left.values()) player.getWorld().dropItemNaturally(player.getLocation(), item);
+            player.sendMessage("§aReceived " + type + " crate block.");
+            return true;
+        }
         if (args.length == 4 && args[0].equalsIgnoreCase("give")) {
             if (!sender.hasPermission("breezycore.admin")) return true;
             Player target = Bukkit.getPlayerExact(args[1]);
