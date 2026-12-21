@@ -21,8 +21,8 @@ export async function onRequestPost({ request, env }) {
     const key = `orders/${orderId}`;
     const record = await store.get(key, "json");
     if (!record) return json({ error: "This order was not created by the Breezy SMP store." }, 404);
-    if (record.status === "COMPLETED") {
-      return json({ ok: true, status: "COMPLETED", message: "This Sandbox order was already recorded." });
+    if (record.status === "COMPLETED" && record.deliveryStatus === "QUEUED") {
+      return json({ ok: true, status: "COMPLETED", deliveryStatus: "QUEUED", message: "This Sandbox order was already verified and queued." });
     }
 
     const token = await paypalToken(env);
@@ -58,21 +58,45 @@ export async function onRequestPost({ request, env }) {
       return json({ error: "PayPal did not return a verified completed payment for this exact order." }, 409);
     }
 
+    if (!env.BREEZY_LINK_DB) {
+      return json({ error: "Payment was verified, but delivery storage is unavailable. Contact store support; do not pay again." }, 503);
+    }
+
+    const deliveries = record.items.map(item => ({
+      deliveryId: `${capture.id}:${item.id}`,
+      captureId: capture.id,
+      orderId,
+      orderReference: record.reference,
+      minecraftUuid: record.minecraftUuid,
+      minecraftUsername: record.username,
+      productId: item.id,
+      quantity: item.quantity
+    }));
+
+    // Stable delivery IDs make this safe to repeat if the KV write or HTTP response fails.
+    await env.BREEZY_LINK_DB.batch(deliveries.map(item =>
+      env.BREEZY_LINK_DB.prepare(
+        "INSERT OR IGNORE INTO breezy_store_deliveries (delivery_id, capture_id, order_id, order_reference, minecraft_uuid, minecraft_username, product_id, quantity, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)"
+      ).bind(item.deliveryId, item.captureId, item.orderId, item.orderReference,
+        item.minecraftUuid, item.minecraftUsername, item.productId, item.quantity, Math.floor(Date.now() / 1000))
+    ));
+
     const updated = {
       ...record,
       status: "COMPLETED",
       captureId: capture.id,
       payerId: order.payer?.payer_id || null,
       completedAt: new Date().toISOString(),
-      deliveryStatus: "NOT_CONNECTED"
+      deliveryStatus: "QUEUED"
     };
     await store.put(key, JSON.stringify(updated));
 
     return json({
       ok: true,
       status: "COMPLETED",
+      deliveryStatus: "QUEUED",
       orderReference: record.reference,
-      message: "Sandbox payment verified and recorded. Minecraft delivery is not connected yet."
+      message: "Sandbox payment verified and queued for server delivery."
     });
   } catch (error) {
     console.error("Capture order error", error);
