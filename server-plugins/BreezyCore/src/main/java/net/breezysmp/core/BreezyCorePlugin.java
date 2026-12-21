@@ -369,6 +369,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "crate" -> crateCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
+            case "mangshop" -> mangshopCommand(sender);
             case "mangcoins" -> mangcoinsCommand(sender);
             case "orders" -> ordersCommand(sender, args);
             case "sethome" -> setHomeCommand(sender, args);
@@ -2165,6 +2166,69 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!hasRank) sender.sendMessage("§7Member (no active store rank)");
         sender.sendMessage("§7Home limit: §f" + storeHomeLimit(player.getUniqueId()));
         return true;
+    }
+
+    private static final List<String> MANGSHOP_TOOLS = List.of(
+            "mangopickaxe", "mangoshovel", "mangoaxe", "mangohoe", "breezesword", "breezespear", "breezetotem");
+
+    private boolean mangshopCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        openMangshop(player);
+        return true;
+    }
+
+    private void openMangshop(Player player) {
+        Inventory inv = Bukkit.createInventory(null, 27, "§8Mangshop");
+        for (int i = 0; i < MANGSHOP_TOOLS.size(); i++) {
+            String id = MANGSHOP_TOOLS.get(i);
+            ItemStack item = createBreezyTool(id);
+            if (item == null) continue;
+            ItemMeta meta = item.getItemMeta();
+            List<String> lore = new ArrayList<>(meta.getLore() == null ? List.of() : meta.getLore());
+            int price = getConfig().getInt("mangshop.prices." + id, 0);
+            lore.add(price > 0 ? "§6Price: " + price + " Mangcoins" : "§cNot for sale yet");
+            meta.setLore(lore);
+            item.setItemMeta(meta);
+            inv.setItem(10 + i, item);
+        }
+        player.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onMangshopClick(InventoryClickEvent event) {
+        if (!"§8Mangshop".equals(event.getView().getTitle())) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player) ||
+                event.getClickedInventory() != event.getView().getTopInventory() ||
+                !event.isLeftClick()) return;
+        int index = event.getRawSlot() - 10;
+        if (index < 0 || index >= MANGSHOP_TOOLS.size()) return;
+        String id = MANGSHOP_TOOLS.get(index);
+        Inventory original = event.getView().getTopInventory();
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (!player.isOnline() || player.getOpenInventory().getTopInventory() != original) return;
+            int price = getConfig().getInt("mangshop.prices." + id, 0);
+            if (price <= 0) { player.sendMessage("§cThis item is not for sale yet."); return; }
+            UUID uuid = player.getUniqueId();
+            int balance = mangcoins.getOrDefault(uuid, 0);
+            if (balance < price) { player.sendMessage("§cNot enough Mangcoins."); return; }
+            if (player.getInventory().firstEmpty() < 0) { player.sendMessage("§cFree an inventory slot first."); return; }
+            ItemStack item = createBreezyTool(id);
+            if (item == null) return;
+            mangcoins.put(uuid, balance - price);
+            if (!saveMangcoins()) {
+                mangcoins.put(uuid, balance);
+                player.sendMessage("§cPurchase failed. Try again later.");
+                return;
+            }
+            player.getInventory().addItem(item);
+            player.sendMessage("§aPurchased for " + price + " Mangcoins.");
+        });
+    }
+
+    @EventHandler
+    public void onMangshopDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if ("§8Mangshop".equals(event.getView().getTitle())) event.setCancelled(true);
     }
 
     private boolean mangcoinsCommand(CommandSender sender) {
