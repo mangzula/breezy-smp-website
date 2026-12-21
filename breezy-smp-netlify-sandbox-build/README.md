@@ -52,8 +52,9 @@ Cloudflare Pages Functions provide:
 - `GET /api/server/status`: live public Minecraft status for `breezysmp.net`.
 - `GET /api/server/registered-stats`: public registered-player total.
 - `POST /api/server/registered-stats`: authenticated stats update using `x-breezy-stats-token`.
+- `POST /api/server/player-data`: authenticated batch sync of Minecraft UUID, username, Money, and Mangcoins using `BREEZY_STORE_DELIVERY_TOKEN`.
 - `GET /api/paypal/config`: exposes only the Sandbox client ID and currency.
-- `POST /api/paypal/create-order`: validates username and product IDs/prices server-side, then creates a Sandbox order.
+- `POST /api/paypal/create-order`: requires an active BreezyLink session, resolves the Minecraft account server-side, validates product IDs/prices, then creates a Sandbox order.
 - `POST /api/paypal/capture-order`: verifies the completed Sandbox capture against the stored order and inserts idempotent delivery rows into D1.
 - `GET /api/store/deliveries`: authenticated server-only polling endpoint; leases pending rows for 90 seconds.
 - `POST /api/store/deliveries/ack`: authenticated server-only acknowledgement after the plugin commits a delivery locally.
@@ -82,6 +83,12 @@ The private staff portal uses the existing BreezyLink session and the independen
 Configure `BREEZY_STAFF_SYNC_TOKEN` as a Cloudflare Pages secret and set the exact same high-entropy value in the private BreezyStaff plugin config at `website.staff-token`. Keep it out of Git and browser code. BreezyStaff syncs staff roles, bans, reports, and audit entries to the portal; approved ban appeals and web-closed reports are polled back and applied only when the local punishment/report IDs match.
 
 The public `/appeals.html` page requires a linked Minecraft account and supports appeal submission plus private status/history viewing. The private `/staff.html` dashboard checks staff role permissions on every API request: Helpers and above can review, assign, investigate, and resolve reports; Admins and above can review appeals and manual store deliveries; only Owner/Co-Owner can view the combined audit log. There is no public staff application form; staff are selected directly by management. Do not publish or share the staff sync token.
+
+## Player economy sync
+
+BreezyCore periodically sends batches of up to 200 player economy records to POST /api/server/player-data. The endpoint validates UUIDs, Java usernames, non-negative Money values, and Mangcoin balances, then upserts them into the private breezy_player_economy table. This data is stored in D1 and is not exposed through a public API.
+
+After migrations 0002_store_deliveries.sql and 0003_staff_portal.sql have been applied, apply migrations/0004_player_economy.sql to the same BREEZY_LINK_DB database. The player-data endpoint uses the same server-only BREEZY_STORE_DELIVERY_TOKEN as the store delivery queue; keep it private in Cloudflare and BreezyCore config.
 
 ## BreezyStats setup
 
