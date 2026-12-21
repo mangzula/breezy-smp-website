@@ -1515,6 +1515,165 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return section;
     }
 
+    private ItemStack marketButton(Material material, String name, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(name);
+            meta.setLore(List.of(lore));
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    private void openAuctionGui(Player player, int page, String filter) {
+        expireAuctions();
+        Inventory gui = Bukkit.createInventory(null, 54, "§8Breezy Auction House");
+        Map<Integer, String> slots = new HashMap<>();
+        ConfigurationSection listings = auctionListings();
+        List<String> ids = new ArrayList<>(listings.getKeys(false));
+        ids.removeIf(id -> {
+            ItemStack item = auctions.getItemStack("listings." + id + ".item");
+            return item == null || (!filter.isBlank() && !item.getType().name().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)));
+        });
+        ids.sort((a, b) -> Long.compare(auctions.getLong("listings." + b + ".created"), auctions.getLong("listings." + a + ".created")));
+        int maxPage = Math.max(0, (ids.size() - 1) / 45);
+        page = Math.max(0, Math.min(page, maxPage));
+        auctionGuiPages.put(player.getUniqueId(), page);
+        auctionGuiFilters.put(player.getUniqueId(), filter);
+        int start = page * 45;
+        for (int i = start; i < Math.min(start + 45, ids.size()); i++) {
+            String id = ids.get(i), root = "listings." + id;
+            ItemStack display = auctions.getItemStack(root + ".item").clone();
+            ItemMeta meta = display.getItemMeta();
+            if (meta != null) {
+                List<String> lore = meta.hasLore() ? new ArrayList<>(meta.getLore()) : new ArrayList<>();
+                lore.add("§7Price: §a" + format(money(auctions.getString(root + ".price", "0"))));
+                lore.add("§7Seller: §f" + auctions.getString(root + ".seller-name", "Unknown"));
+                lore.add("§7Expires in: §f" + Math.max(0, (auctions.getLong(root + ".expires") - System.currentTimeMillis()) / 3600000L) + "h");
+                lore.add("§eClick to view purchase options");
+                meta.setLore(lore);
+                display.setItemMeta(meta);
+            }
+            int slot = i - start;
+            gui.setItem(slot, display);
+            slots.put(slot, id);
+        }
+        gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
+        gui.setItem(48, marketButton(Material.CLOCK, "§bRefresh"));
+        gui.setItem(49, marketButton(Material.COMPASS, "§eSearch auctions", "§7Use /ah search <item>", "§7Filter: " + (filter.isBlank() ? "None" : filter)));
+        gui.setItem(50, marketButton(Material.BARRIER, "§cClear search"));
+        gui.setItem(52, marketButton(Material.PAPER, "§fPage " + (page + 1) + "/" + (maxPage + 1), "§7" + ids.size() + " active listings"));
+        gui.setItem(53, marketButton(Material.ARROW, "§eNext page"));
+        if (ids.isEmpty()) gui.setItem(22, marketButton(Material.GRAY_STAINED_GLASS_PANE, "§7No listings found"));
+        auctionGuiEntries.put(player.getUniqueId(), slots);
+        player.openInventory(gui);
+    }
+
+    private void openOrdersGui(Player player, int page, String filter) {
+        expireOrders();
+        Inventory gui = Bukkit.createInventory(null, 54, "§8Breezy Buy Orders");
+        Map<Integer, String> slots = new HashMap<>();
+        ConfigurationSection entries = orders.getConfigurationSection("entries");
+        List<String> ids = entries == null ? new ArrayList<>() : new ArrayList<>(entries.getKeys(false));
+        ids.removeIf(id -> !filter.isBlank() && !orders.getString("entries." + id + ".material", "").toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)));
+        ids.sort((a, b) -> Long.compare(orders.getLong("entries." + b + ".created"), orders.getLong("entries." + a + ".created")));
+        int maxPage = Math.max(0, (ids.size() - 1) / 45);
+        page = Math.max(0, Math.min(page, maxPage));
+        ordersGuiPages.put(player.getUniqueId(), page);
+        ordersGuiFilters.put(player.getUniqueId(), filter);
+        int start = page * 45;
+        for (int i = start; i < Math.min(start + 45, ids.size()); i++) {
+            String id = ids.get(i), root = "entries." + id;
+            Material material = Material.matchMaterial(orders.getString(root + ".material", ""));
+            if (material == null || !material.isItem()) continue;
+            ItemStack display = new ItemStack(material, Math.min(64, Math.max(1, orders.getInt(root + ".amount", 1))));
+            ItemMeta meta = display.getItemMeta();
+            if (meta != null) {
+                meta.setDisplayName("§e" + orders.getString(root + ".material", "Item").replace('_', ' '));
+                meta.setLore(List.of("§7Requested: §f" + orders.getInt(root + ".amount") + "x",
+                        "§7Total payment: §a" + format(money(orders.getString(root + ".price", "0"))),
+                        "§7Buyer: §f" + orders.getString(root + ".buyer-name", "Unknown"),
+                        "§7Expires in: §f" + Math.max(0, (orders.getLong(root + ".expires") - System.currentTimeMillis()) / 3600000L) + "h",
+                        "§eClick to view fulfillment options"));
+                display.setItemMeta(meta);
+            }
+            int slot = i - start;
+            gui.setItem(slot, display);
+            slots.put(slot, id);
+        }
+        gui.setItem(45, marketButton(Material.ARROW, "§ePrevious page"));
+        gui.setItem(48, marketButton(Material.CLOCK, "§bRefresh"));
+        gui.setItem(49, marketButton(Material.COMPASS, "§eSearch orders", "§7Use /orders search <item>", "§7Filter: " + (filter.isBlank() ? "None" : filter)));
+        gui.setItem(50, marketButton(Material.BARRIER, "§cClear search"));
+        gui.setItem(52, marketButton(Material.PAPER, "§fPage " + (page + 1) + "/" + (maxPage + 1), "§7" + ids.size() + " open orders"));
+        gui.setItem(53, marketButton(Material.ARROW, "§eNext page"));
+        if (ids.isEmpty()) gui.setItem(22, marketButton(Material.GRAY_STAINED_GLASS_PANE, "§7No orders found"));
+        ordersGuiEntries.put(player.getUniqueId(), slots);
+        player.openInventory(gui);
+    }
+
+    @EventHandler
+    public void onMarketGuiClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        String title = event.getView().getTitle();
+        boolean ah = "§8Breezy Auction House".equals(title);
+        boolean orderMenu = "§8Breezy Buy Orders".equals(title);
+        boolean ahConfirm = "§8Confirm Auction Purchase".equals(title);
+        boolean orderConfirm = "§8Confirm Order Fulfillment".equals(title);
+        if (!ah && !orderMenu && !ahConfirm && !orderConfirm) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        if (ahConfirm || orderConfirm) {
+            String id = ahConfirm ? pendingAuctionConfirmations.get(player.getUniqueId()) : pendingOrderConfirmations.get(player.getUniqueId());
+            if (id == null) { player.closeInventory(); return; }
+            if (slot == 15) {
+                if (ahConfirm) openAuctionGui(player, auctionGuiPages.getOrDefault(player.getUniqueId(), 0), auctionGuiFilters.getOrDefault(player.getUniqueId(), ""));
+                else openOrdersGui(player, ordersGuiPages.getOrDefault(player.getUniqueId(), 0), ordersGuiFilters.getOrDefault(player.getUniqueId(), ""));
+            } else if (slot == 11) {
+                player.closeInventory();
+                if (ahConfirm) player.performCommand("ah confirm " + id);
+                else player.performCommand("orders fulfill " + id);
+            }
+            return;
+        }
+        int page = ah ? auctionGuiPages.getOrDefault(player.getUniqueId(), 0) : ordersGuiPages.getOrDefault(player.getUniqueId(), 0);
+        String filter = ah ? auctionGuiFilters.getOrDefault(player.getUniqueId(), "") : ordersGuiFilters.getOrDefault(player.getUniqueId(), "");
+        if (slot == 45) { if (ah) openAuctionGui(player, page - 1, filter); else openOrdersGui(player, page - 1, filter); return; }
+        if (slot == 48) { if (ah) openAuctionGui(player, page, filter); else openOrdersGui(player, page, filter); return; }
+        if (slot == 49) { player.closeInventory(); player.sendMessage("§eSearch with §f/" + (ah ? "ah" : "orders") + " search <item>§e."); return; }
+        if (slot == 50) { if (ah) openAuctionGui(player, 0, ""); else openOrdersGui(player, 0, ""); return; }
+        if (slot == 53) { if (ah) openAuctionGui(player, page + 1, filter); else openOrdersGui(player, page + 1, filter); return; }
+        String id = (ah ? auctionGuiEntries : ordersGuiEntries).getOrDefault(player.getUniqueId(), Map.of()).get(slot);
+        if (id == null) return;
+        if (ah) {
+            String root = "listings." + id;
+            ItemStack item = auctions.getItemStack(root + ".item");
+            if (item == null) { openAuctionGui(player, page, filter); return; }
+            Inventory confirm = Bukkit.createInventory(null, 27, "§8Confirm Auction Purchase");
+            confirm.setItem(11, marketButton(Material.LIME_CONCRETE, "§aConfirm purchase"));
+            confirm.setItem(15, marketButton(Material.RED_CONCRETE, "§cGo back"));
+            confirm.setItem(13, item.clone());
+            ItemMeta meta = confirm.getItem(13).getItemMeta();
+            if (meta != null) { meta.setLore(List.of("§7Price: §a" + format(money(auctions.getString(root + ".price", "0"))), "§7Seller: §f" + auctions.getString(root + ".seller-name", "Unknown"), "§8Listing #" + id)); confirm.getItem(13).setItemMeta(meta); }
+            pendingAuctionConfirmations.put(player.getUniqueId(), id);
+            player.openInventory(confirm);
+        } else {
+            String root = "entries." + id;
+            Material material = Material.matchMaterial(orders.getString(root + ".material", ""));
+            if (!orders.contains(root + ".buyer") || material == null) { openOrdersGui(player, page, filter); return; }
+            Inventory confirm = Bukkit.createInventory(null, 27, "§8Confirm Order Fulfillment");
+            confirm.setItem(11, marketButton(Material.LIME_CONCRETE, "§aConfirm fulfillment"));
+            confirm.setItem(15, marketButton(Material.RED_CONCRETE, "§cGo back"));
+            confirm.setItem(13, new ItemStack(material, Math.min(64, Math.max(1, orders.getInt(root + ".amount", 1)))));
+            ItemMeta meta = confirm.getItem(13).getItemMeta();
+            if (meta != null) { meta.setLore(List.of("§7Quantity: §f" + orders.getInt(root + ".amount"), "§7Payment: §a" + format(money(orders.getString(root + ".price", "0"))), "§7Buyer: §f" + orders.getString(root + ".buyer-name", "Unknown"), "§8Order #" + id)); confirm.getItem(13).setItemMeta(meta); }
+            pendingOrderConfirmations.put(player.getUniqueId(), id);
+            player.openInventory(confirm);
+        }
+    }
+
     private boolean auctionCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("This command can only be used in-game.");
