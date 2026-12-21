@@ -15,6 +15,12 @@ import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerCommandSendEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.Material;
 
 import java.io.File;
 import java.io.IOException;
@@ -50,6 +56,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private final Set<UUID> vanished = new HashSet<>();
     private record PublicChatLine(long timestamp, String message) {}
     private final Map<UUID, ConcurrentLinkedDeque<PublicChatLine>> recentPublicChat = new ConcurrentHashMap<>();
+    private final Map<UUID, Integer> reportPages = new ConcurrentHashMap<>();
     private final HttpClient staffHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private final Gson staffGson = new Gson();
     private final AtomicBoolean staffSyncRunning = new AtomicBoolean(false);
@@ -852,22 +859,19 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             catch (NumberFormatException exception) { sender.sendMessage("Enter a valid page number."); return true; }
             if (page < 1) { sender.sendMessage("Page must be 1 or greater."); return true; }
         }
-        var entries = reports.getConfigurationSection("entries");
-        if (entries == null) { sender.sendMessage("§7No reports have been submitted."); return true; }
-        java.util.List<Integer> openIds = new java.util.ArrayList<>();
-        for (String id : entries.getKeys(false)) {
-            if (!"OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) continue;
-            try { openIds.add(Integer.parseInt(id)); } catch (NumberFormatException ignored) {}
+        if (sender instanceof Player staff) {
+            openReportsMenu(staff, page);
+            return true;
         }
-        openIds.sort(java.util.Comparator.reverseOrder());
-        if (openIds.isEmpty()) { sender.sendMessage("§7No open reports."); return true; }
+        List<Integer> ids = openReportIds();
+        if (ids.isEmpty()) { sender.sendMessage("§7No open reports."); return true; }
         int pageSize = 8;
-        int pages = (openIds.size() + pageSize - 1) / pageSize;
+        int pages = (ids.size() + pageSize - 1) / pageSize;
         if (page > pages) { sender.sendMessage("There are only " + pages + " report pages."); return true; }
         sender.sendMessage("§6§lOpen Breezy SMP Reports §7(Page " + page + "/" + pages + ")");
         int start = (page - 1) * pageSize;
-        for (int i = start; i < Math.min(start + pageSize, openIds.size()); i++) {
-            String id = String.valueOf(openIds.get(i));
+        for (int i = start; i < Math.min(start + pageSize, ids.size()); i++) {
+            String id = String.valueOf(ids.get(i));
             String root = "entries." + id;
             sender.sendMessage("§e#" + id + " §f" + reports.getString(root + ".reporter-name", "Unknown")
                     + " → " + reports.getString(root + ".target-name", "Unknown") + " §7— "
@@ -876,6 +880,145 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+    private List<Integer> openReportIds() {
+        List<Integer> ids = new ArrayList<>();
+        var entries = reports.getConfigurationSection("entries");
+        if (entries == null) return ids;
+        for (String id : entries.getKeys(false)) {
+            if (!"OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) continue;
+            try { ids.add(Integer.parseInt(id)); } catch (NumberFormatException ignored) {}
+        }
+        ids.sort(java.util.Comparator.reverseOrder());
+        return ids;
+    }
+
+    private ItemStack reportMenuItem(Material material, String name, List<String> lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        meta.setLore(lore);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private String reportLoreText(String value, int maximum) {
+        if (value == null || value.isBlank()) return "Not available";
+        return value.length() > maximum ? value.substring(0, maximum - 3) + "..." : value;
+    }
+
+    private void openReportsMenu(Player staff, int page) {
+        List<Integer> ids = openReportIds();
+        int pageSize = 45;
+        int maxPage = Math.max(1, (ids.size() + pageSize - 1) / pageSize);
+        int safePage = Math.min(Math.max(1, page), maxPage);
+        reportPages.put(staff.getUniqueId(), safePage);
+        Inventory menu = Bukkit.createInventory(null, 54, "§cBreezy SMP Reports");
+        int start = (safePage - 1) * pageSize;
+        for (int index = start; index < Math.min(start + pageSize, ids.size()); index++) {
+            String id = String.valueOf(ids.get(index));
+            String root = "entries." + id;
+            menu.setItem(index - start, reportMenuItem(Material.PAPER, "§eReport #" + id, List.of(
+                    "§7From: §f" + reportLoreText(reports.getString(root + ".reporter-name", "Unknown"), 30),
+                    "§7About: §f" + reportLoreText(reports.getString(root + ".target-name", "Unknown"), 30),
+                    "§7Reason: §f" + reportLoreText(reports.getString(root + ".reason", "No reason supplied"), 65),
+                    "§8Click to review"
+            )));
+        }
+        menu.setItem(45, reportMenuItem(Material.ARROW, "§ePrevious page", List.of("§7Page " + safePage + " of " + maxPage)));
+        menu.setItem(49, reportMenuItem(Material.BOOK, "§fOpen reports: §e" + ids.size(),
+                List.of("§7Select a report to review it.")));
+        menu.setItem(53, reportMenuItem(Material.ARROW, "§eNext page", List.of("§7Page " + safePage + " of " + maxPage)));
+        staff.openInventory(menu);
+    }
+
+    private void openReportDetail(Player staff, String id) {
+        String root = "entries." + id;
+        if (!reports.contains(root + ".status") || !"OPEN".equalsIgnoreCase(reports.getString(root + ".status"))) {
+            staff.sendMessage("§cThat report is no longer open.");
+            openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1));
+            return;
+        }
+        Inventory menu = Bukkit.createInventory(null, 27, "§cReport #" + id);
+        menu.setItem(11, reportMenuItem(Material.BARRIER, "§cClose report", List.of(
+                "§7Mark this report as reviewed.",
+                "§eClick to confirm."
+        )));
+        menu.setItem(15, reportMenuItem(Material.ARROW, "§eBack to reports", List.of("§7Return to the open report list.")));
+        List<String> details = new ArrayList<>(List.of(
+                "§7Reporter: §f" + reports.getString(root + ".reporter-name", "Unknown"),
+                "§7Target: §f" + reports.getString(root + ".target-name", "Unknown"),
+                "§7Reason: §f" + reportLoreText(reports.getString(root + ".reason", ""), 100),
+                "§7Created: §f" + reports.getString(root + ".created", "Unknown"),
+                "§7Target online: §f" + reports.getBoolean(root + ".evidence.target-online", false)
+        ));
+        String world = reports.getString(root + ".evidence.target-location.world", "");
+        if (!world.isBlank()) {
+            details.add("§7Target location: §f" + world + " "
+                    + reports.getDouble(root + ".evidence.target-location.x") + ", "
+                    + reports.getDouble(root + ".evidence.target-location.y") + ", "
+                    + reports.getDouble(root + ".evidence.target-location.z"));
+        }
+        details.add("§6Recent public chat:");
+        List<String> chat = reports.getStringList(root + ".evidence.recent-public-chat");
+        if (chat.isEmpty()) details.add("§8No recent public chat captured.");
+        else for (String line : chat.stream().limit(5).toList()) {
+            details.add("§8" + reportLoreText(line, 90));
+        }
+        menu.setItem(4, reportMenuItem(Material.WRITTEN_BOOK, "§fReport details", details));
+        staff.openInventory(menu);
+    }
+
+    private void openReportCloseConfirm(Player staff, String id) {
+        Inventory menu = Bukkit.createInventory(null, 27, "§4Close #" + id + "?");
+        menu.setItem(11, reportMenuItem(Material.GREEN_WOOL, "§aConfirm close", List.of(
+                "§7This marks the report as reviewed.",
+                "§cThis cannot be undone from this menu."
+        )));
+        menu.setItem(15, reportMenuItem(Material.RED_WOOL, "§cCancel", List.of("§7Return to report details.")));
+        staff.openInventory(menu);
+    }
+
+    @EventHandler
+    public void onReportMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player staff)) return;
+        String title = event.getView().getTitle();
+        if (!title.equals("§cBreezy SMP Reports") && !title.startsWith("§cReport #") && !title.startsWith("§4Close #")) return;
+        event.setCancelled(true);
+        if (!hasStaffPermission(staff.getUniqueId(), "reports.review")) {
+            staff.closeInventory();
+            staff.sendMessage("§cYou no longer have permission to review reports.");
+            return;
+        }
+        if (event.getClickedInventory() == null || event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        if (title.startsWith("§4Close #")) {
+            String id = title.substring("§4Close #".length(), title.length() - 1);
+            if (slot == 15) { openReportDetail(staff, id); return; }
+            if (slot == 11) {
+                reportCloseCommand(staff, new String[]{id, "Reviewed through in-game report menu"});
+                openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1));
+            }
+            return;
+        }
+        if (title.equals("§cBreezy SMP Reports")) {
+            if (slot == 45) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1) - 1); return; }
+            if (slot == 53) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1) + 1); return; }
+            ItemStack clicked = event.getCurrentItem();
+            if (clicked == null || clicked.getType() != Material.PAPER || !clicked.hasItemMeta()) return;
+            String name = clicked.getItemMeta().getDisplayName();
+            if (name == null || !name.startsWith("§eReport #")) return;
+            openReportDetail(staff, name.substring("§eReport #".length()));
+            return;
+        }
+        String id = title.substring("§cReport #".length());
+        if (slot == 15) { openReportsMenu(staff, reportPages.getOrDefault(staff.getUniqueId(), 1)); return; }
+        if (slot == 11) openReportCloseConfirm(staff, id);
+    }
+
+    @EventHandler
+    public void onStaffPlayerQuit(PlayerQuitEvent event) {
+        reportPages.remove(event.getPlayer().getUniqueId());
+    }
 
     private boolean staffLogsCommand(CommandSender sender, String[] args) {
         if (!hasStaffPermission(sender, "staff.audit.view")) {
