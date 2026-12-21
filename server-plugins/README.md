@@ -16,8 +16,8 @@ Implemented source foundations include:
 - `/money`, `/pay`, `/baltop`, `/sell all`, and `/transactions`.
 - `/ah` listings and `/orders` buy orders with persistence and confirmation flows.
 - Homes, spawn, teleport requests, friends, settings, private messages, and ignore controls.
-- Mangcoins and Mango/Breeze tools: 3x3 Mango Pickaxe, connected-tree Mango Axe, 3x3 farming Mango Hoe, natural-terrain Mango Shovel Treasure Finder, Breeze Sword, Breeze Spear, and Breeze Totem.
-- Breeze Sword and Spear cooldowns are configurable and persist across relogs/restarts (45s and 30s are provisional balance defaults for staging); the consumable Breeze Totem activates when popped without a separate cooldown. The 200-block spawn safe zone blocks building/breaking and custom-tool area effects.
+- Mangcoins and Mango/Breeze tools: 3x3 Mango Pickaxe, connected-tree Mango Axe, 3x3 farming Mango Hoe, natural-terrain Mango Shovel Treasure Finder (independent per-dig rolls; no cooldown), Breeze Sword, Breeze Spear, and Breeze Totem.
+- Breeze Sword and Spear cooldowns are configurable and persist across relogs/restarts (45s and 30s are provisional balance defaults for staging); the consumable Breeze Totem activates when popped without a separate cooldown. The 200-block spawn safe zone blocks building/breaking and custom-tool area effects. Player-placed terrain markers are stored compactly in chunk persistent data, avoiding a full YAML write on every block placement.
 - Website player-data sync and a leased store-delivery client.
 
 Money spending is gated on the player having earned Money. The earned flag is persisted separately from the balance, so receiving a payment alone does not unlock spending.
@@ -25,7 +25,7 @@ Money spending is gated on the player having earned Money. The earned flag is pe
 ## BreezyStaff
 Independent staff role, moderation, reports, and audit storage. It does not store role data in BreezyCore. Configured roles include Owner, Co-Owner, Admin, Moderator, Helper, and Member.
 
-Available staff commands include /staffrole, /staffchat, /vanish, /ban, /unban, /kick, /warn, /mute, /unmute, /freeze, /invsee, /stafftp, /report, /reports [page], /reportclose, and /stafflogs [page]. Report submissions have a short anti-spam cooldown, are UUID-linked, and are written to the staff audit log. Closing a report notifies the reporter if they are online. The audit and report lists are paginated.
+Available staff commands include /staffrole, /staffchat, /vanish, /ban, /unban, /kick, /warn, /mute, /unmute, /freeze, /invsee, /stafftp, /report, /reports [page], /reportclose, and /stafflogs [page]. Report submissions have a short anti-spam cooldown, are UUID-linked, and are written to the staff audit log. `/reports [page]` opens a paginated in-game review GUI with report details and a close-confirmation step. Closing a report notifies the reporter if they are online. The audit and report lists are paginated.
 
 BreezyStaff can synchronize roles, bans, reports, and audit records with the private Cloudflare staff portal. It also polls approved ban appeals and website-closed reports, applying decisions on the server thread only when the local punishment/report identifier matches. Configure `website.api-base-url` and the private `website.staff-token` in BreezyStaff `config.yml`; the matching `BREEZY_STAFF_SYNC_TOKEN` must be configured as a Cloudflare Pages secret. Never commit or share the token. Apply the staff portal D1 migration after the store-delivery migration.
 
