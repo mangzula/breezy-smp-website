@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  daily:
+    description: Claim your daily reward.
+    usage: /daily
+    permission: breezycore.daily
   breezygive:
     description: Give a development Breezy tool.
     usage: /breezygive <online-player> <mangopickaxe|mangoshovel|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
@@ -99,6 +103,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.daily:
+    default: true
   breezycore.admin:
     default: op
   breezycore.money:
