@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS breezy_staff_reports (
   assigned_to_uuid TEXT,
   assigned_to_username TEXT,
   investigation_note TEXT,
+  server_synced_status TEXT,
   applied_at INTEGER
 );
 
