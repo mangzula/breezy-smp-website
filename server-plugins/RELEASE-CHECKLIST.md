@@ -57,5 +57,5 @@ Only after the staging gate passes should the production JARs, Cloudflare migrat
 - Keep the seven-day daily reward draft and existing /sell prices and ability cooldowns. Daily reset is midnight UTC per existing draft; enable only after staging.
 - Crates: improve reward quality and variety; finalize balanced reward tables and displayed odds before enabling sales. Keep custom Mango/Breeze tools out of crates.
 - Free keys: support playtime, daily rewards, and server events. Exact schedules, key tiers, and event grant rules still need implementation and testing; do not claim these are live.
-- Bundle pricing proposal (not yet approved): Combat $12.99, Elite $28.99, Ultimate $49.99. Individual totals are $14.96, $33.96, $59.94 respectively. Keep PayPal Sandbox.
+- Bundle pricing proposal (not yet approved): Combat $12.99, Elite $29.99, Ultimate $43.99. Individual totals are $14.96, $33.95, $48.90 respectively. Keep PayPal Sandbox.
 - Rank permission perks beyond home limits remain unspecified. Never grant staff permissions to paid ranks. Permanent SKU must be the only rank duration offered in the store.
