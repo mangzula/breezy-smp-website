@@ -2393,8 +2393,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String path = "crate-keys." + id + "." + type;
         mangcoinsConfig.set(path, keys - 1);
         if (!saveMangcoins()) { mangcoinsConfig.set(path, keys); player.sendMessage("§cCould not save your key. Try again later."); return; }
-        for (ItemStack leftover : player.getInventory().addItem(reward).values())
-            player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+        if (!giveItemSafely(player, reward)) {
+            List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + id, List.of()).stream()
+                    .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+            pending.add(reward.clone());
+            orders.set("pending-items." + id, pending);
+            saveOrders();
+            player.sendMessage("§eInventory full. Claim your crate reward in /orders deliveries.");
+        }
         player.sendMessage("§aCrate reward: " + reward.getAmount() + "x " + reward.getType().name());
         Bukkit.getScheduler().runTask(this, () -> openCratePreview(player, type));
     }
