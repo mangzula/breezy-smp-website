@@ -1168,7 +1168,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean staffNoteCommand(CommandSender sender, String[] args) {
-        if (!hasStaffPermission(sender, "staff.audit.view")) {
+        if (!hasStaffPermission(sender, "staff.notes")) {
             sender.sendMessage("You do not have permission to view or add staff notes."); return true;
         }
         if (args.length < 2) {
