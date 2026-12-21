@@ -111,3 +111,10 @@ rank-permissions:
   breeze: []
   gust: []
   storm: []
+
+# Home limits per active paid rank. Defaults remain 3 until perks are approved.
+# Existing homes are retained after expiry; creating new homes respects the current limit.
+rank-home-limits:
+  breeze: 3
+  gust: 3
+  storm: 3
