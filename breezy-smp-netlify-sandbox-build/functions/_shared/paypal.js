@@ -1,6 +1,9 @@
 export const PAYPAL_API = "https://api-m.sandbox.paypal.com";
 
 export const CATALOG = {
+  "test-combat": { name: "Combat Sandbox Test", price: 2.99, sku: "500 MC" },
+  "test-elite": { name: "Elite Sandbox Test", price: 5.99, sku: "1,200 MC" },
+  "test-breeze": { name: "Breeze Sandbox Test", price: 7.99, sku: "2,800 MC" },
   "mc-starter": { name: "Starter Mangcoins", price: 0.99, sku: "500 MC" },
   "mc-silver": { name: "Silver Mangcoins", price: 1.99, sku: "1,200 MC" },
   "mc-gold": { name: "Gold Mangcoins", price: 3.99, sku: "2,800 MC" },
