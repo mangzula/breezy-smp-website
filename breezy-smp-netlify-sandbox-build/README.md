@@ -81,7 +81,7 @@ The private staff portal uses the existing BreezyLink session and the independen
 
 Configure `BREEZY_STAFF_SYNC_TOKEN` as a Cloudflare Pages secret and set the exact same high-entropy value in the private BreezyStaff plugin config at `website.staff-token`. Keep it out of Git and browser code. BreezyStaff syncs staff roles, bans, reports, and audit entries to the portal; approved ban appeals and web-closed reports are polled back and applied only when the local punishment/report IDs match.
 
-The public `/appeals.html` page requires a linked Minecraft account. The private `/staff.html` dashboard checks staff role permissions on every API request: Helpers and above can review reports, Admins and above can review ban appeals, and only Owner/Co-Owner can view the combined audit log. Do not publish or share the staff sync token.
+The public `/appeals.html` page requires a linked Minecraft account and supports appeal submission plus private status/history viewing. The private `/staff.html` dashboard checks staff role permissions on every API request: Helpers and above can review, assign, investigate, and resolve reports; Admins and above can review appeals and manual store deliveries; only Owner/Co-Owner can view the combined audit log. There is no public staff application form; staff are selected directly by management. Do not publish or share the staff sync token.
 
 ## BreezyStats setup
 
