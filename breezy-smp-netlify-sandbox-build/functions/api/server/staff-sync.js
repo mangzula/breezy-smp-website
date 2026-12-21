@@ -42,13 +42,16 @@ export async function onRequestPost({ request, env }) {
   const statements = [];
 
   for (const item of bans) {
-    if (!text(item?.punishmentId, 180) || !uuidPattern.test(text(item?.uuid, 40))) continue;
+    const punishmentId = text(item?.punishmentId, 180);
+    const banUuid = text(item?.uuid, 40);
+    if (!punishmentId || !uuidPattern.test(banUuid)) {
+      return json({ error: "Staff sync contains an invalid ban entry; no snapshot changes were applied." }, 400);
+    }
     const status = ["ACTIVE", "REVOKED", "EXPIRED", "APPEAL_APPROVED"].includes(item.status) ? item.status : "ACTIVE";
-    const punishmentId = text(item.punishmentId, 180);
     banIds.push(punishmentId);
     banStatements.push(db.prepare(
       "INSERT INTO breezy_staff_bans (punishment_id, minecraft_uuid, username, reason, actor_uuid, issued_at, expires_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(punishment_id) DO UPDATE SET minecraft_uuid=excluded.minecraft_uuid, username=excluded.username, reason=excluded.reason, actor_uuid=excluded.actor_uuid, issued_at=excluded.issued_at, expires_at=excluded.expires_at, status=excluded.status"
-    ).bind(text(item.punishmentId, 180), text(item.uuid, 40).toLowerCase(), text(item.username, 16), text(item.reason, 500),
+    ).bind(punishmentId, banUuid.toLowerCase(), text(item.username, 16), text(item.reason, 500),
       text(item.actorUuid, 40), Number(item.issuedAt) || Math.floor(Date.now() / 1000),
       Math.max(0, Number(item.expiresAt) || 0), status));
   }
