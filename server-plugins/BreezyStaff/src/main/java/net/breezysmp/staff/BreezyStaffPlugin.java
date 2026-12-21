@@ -316,7 +316,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 long expiresAt = expiresMillis > 0 ? expiresMillis / 1000L : 0L;
                 String status = expiresMillis > 0 && expiresMillis <= System.currentTimeMillis() ? "EXPIRED" : "ACTIVE";
                 JsonObject item = new JsonObject();
-                item.addProperty("punishmentId", uuid + ":" + issuedAt);
+                item.addProperty("punishmentId", punishments.getString(path + ".punishment-id", uuid + ":" + issuedAt));
                 item.addProperty("uuid", uuid.toString());
                 OfflinePlayer offline = Bukkit.getOfflinePlayer(uuid);
                 item.addProperty("username", offline.getName() == null ? key : offline.getName());
@@ -507,7 +507,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         } catch (IllegalArgumentException exception) { return false; }
         String path = "bans." + uuid;
         long issuedAt = punishments.getLong(path + ".issued-at", 0L);
-        if (!punishments.contains(path) || !punishmentId.equals(uuid + ":" + issuedAt)) {
+        String currentPunishmentId = punishments.getString(path + ".punishment-id", uuid + ":" + issuedAt);
+        if (!punishments.contains(path) || !punishmentId.equals(currentPunishmentId)) {
             getLogger().warning("Approved appeal #" + appealId + " does not match the player's current ban; leaving it for manual review.");
             return false;
         }
@@ -633,6 +634,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String root = "bans." + target.getUniqueId();
         punishments.set(root + ".expires", expires);
         punishments.set(root + ".issued-at", System.currentTimeMillis() / 1000L);
+        punishments.set(root + ".punishment-id", UUID.randomUUID().toString());
         punishments.set(root + ".reason", reason);
         punishments.set(root + ".actor", sender instanceof Player staffActor ? staffActor.getUniqueId().toString() : "CONSOLE");
         save(punishments, punishmentsFile);
