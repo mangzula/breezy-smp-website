@@ -999,7 +999,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
         tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
         requester.sendMessage("Teleport request sent to " + target.getName() + ".");
-        target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        if (social.getBoolean("settings." + target.getUniqueId() + ".tpa-alerts", true))
+            target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
         return true;
     }
 
@@ -1256,9 +1257,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             labels = new String[]{"Public Chat", "Private Messages"};
             materials = new Material[]{Material.OAK_SIGN, Material.WRITABLE_BOOK};
         } else if (page == 1) {
-            keys = new String[]{"friend-alerts", "request-alerts", "payment-alerts"};
-            labels = new String[]{"Friend Join Alerts", "Friend Request Alerts", "Payment Alerts"};
-            materials = new Material[]{Material.PLAYER_HEAD, Material.PAPER, Material.GOLD_INGOT};
+            keys = new String[]{"friend-alerts", "request-alerts", "payment-alerts", "auction-alerts", "tpa-alerts", "order-alerts"};
+            labels = new String[]{"Friend Join Alerts", "Friend Request Alerts", "Payment Alerts", "Auction Sold Alerts", "TPA Request Alerts", "Buy Order Alerts"};
+            materials = new Material[]{Material.PLAYER_HEAD, Material.PAPER, Material.GOLD_INGOT, Material.CHEST, Material.ENDER_PEARL, Material.BARREL};
         } else if (page == 2) {
             keys = new String[]{"allow-tpa", "allow-pay"};
             labels = new String[]{"Accept TPA Requests", "Accept Payments"};
@@ -1268,7 +1269,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             labels = new String[]{"Scoreboard", "Show Money", "Show Mangcoins", "Show Players", "Show Ping"};
             materials = new Material[]{Material.PAINTING, Material.GOLD_INGOT, Material.SUNFLOWER, Material.PLAYER_HEAD, Material.CLOCK};
         }
-        int[] slots = {20, 22, 24, 29, 31};
+        int[] slots = {20, 22, 24, 29, 31, 33};
         for (int i = 0; i < keys.length; i++) {
             boolean enabled = social.getBoolean(base + keys[i], true);
             inventory.setItem(slots[i], settingItem(enabled ? Material.LIME_DYE : Material.GRAY_DYE,
@@ -2046,7 +2047,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id);
                 player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + format(price) + ".");
                 Player sellerOnline = Bukkit.getPlayer(seller);
-                if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + format(price) + ".");
+                if (sellerOnline != null && social.getBoolean("settings." + seller + ".auction-alerts", true))
+                    sellerOnline.sendMessage("Your auction #" + id + " sold for " + format(price) + ".");
                 return true;
             }
             case "cancel" -> {
@@ -2247,7 +2249,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 saveOrders();
                 recordTransaction("ORDER_FULFILL", buyer, player.getUniqueId(), price, "Buy order #" + id);
                 player.sendMessage("Fulfilled order #" + id + " and received " + format(price) + ".");
-                if (onlineBuyer != null) onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
+                if (onlineBuyer != null && social.getBoolean("settings." + buyer + ".order-alerts", true))
+                    onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
                 return true;
             }
             case "cancel" -> {
