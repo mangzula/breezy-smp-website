@@ -207,12 +207,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         refreshStoreRank(event.getPlayer());
         claimPendingReturns(event.getPlayer());
+        // Keep deliveries queued until the player chooses to claim them in /orders.
         List<?> pendingOrderItems = orders.getList("pending-items." + uuid, List.of());
         if (!pendingOrderItems.isEmpty()) {
-            List<ItemStack> remaining = new ArrayList<>();
-            for (Object value : pendingOrderItems) if (!(value instanceof ItemStack item) || !giveItemSafely(event.getPlayer(), item)) { if (value instanceof ItemStack item) remaining.add(item); }
-            orders.set("pending-items." + uuid, remaining.isEmpty() ? null : remaining);
-            saveOrders();
+            event.getPlayer().sendMessage("§eYou have pending order deliveries. Open /orders and use the deliveries button.");
         }
         expireAuctions();
         expireOrders();
@@ -3190,7 +3188,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (args[0].equalsIgnoreCase("pending")) {
             List<?> pending = orders.getList("pending-items." + player.getUniqueId(), List.of());
             player.sendMessage("§7Pending deliveries: §f" + pending.size());
-            if (!pending.isEmpty()) player.sendMessage("§7Use /orders claim to collect items when you have inventory space.");
+            if (!pending.isEmpty()) player.sendMessage("§7Open /orders and use the deliveries button to collect items.");
             return true;
         }
         if (args[0].equalsIgnoreCase("claim")) {
@@ -3210,7 +3208,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             orders.set("pending-items." + uuid, remaining.isEmpty() ? null : remaining);
             saveOrders();
             player.sendMessage("§aClaimed " + claimed + " order deliveries. §7Pending: " + remaining.size());
-            if (!remaining.isEmpty()) player.sendMessage("§7Free up inventory space and use /orders claim again.");
+            if (!remaining.isEmpty()) player.sendMessage("§7Free up inventory space and claim the remaining deliveries in /orders.");
             return true;
         }
         switch (args[0].toLowerCase()) {
