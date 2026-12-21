@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - store-verified-account-delivery
+      - breezy-staff-appeals-portal
     paths:
       - 'breezy-smp-netlify-sandbox-build/functions/**'
       - 'breezy-smp-netlify-sandbox-build/public/**'
