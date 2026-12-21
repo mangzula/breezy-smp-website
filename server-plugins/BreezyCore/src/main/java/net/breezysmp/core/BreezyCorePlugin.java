@@ -3154,10 +3154,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             openOrderDraftGui(player);
             return;
         }
+        if (title.startsWith("§8Manage Order Cancel ")) {
+            String id = title.substring("§8Manage Order Cancel ".length());
+            if (slot == 11) { ordersCommand(player, new String[]{"cancel", id}); openMyOrders(player, page); }
+            else if (slot == 15) openMyOrders(player, page);
+            return;
+        }
         if (title.startsWith("§8Manage Order ")) {
             String id = title.substring("§8Manage Order ".length());
-            if (slot == 11) { player.performCommand("orders cancel " + id); openMyOrders(player, page); }
-            else if (slot == 15) openMyOrders(player, page);
+            if (slot == 11) {
+                Inventory confirm = Bukkit.createInventory(null, 27, "§8Manage Order Cancel " + id);
+                confirm.setItem(11, marketButton(Material.LIME_CONCRETE, "§aConfirm cancellation", "§7Cancel this buy order."));
+                confirm.setItem(15, marketButton(Material.RED_CONCRETE, "§cKeep order"));
+                player.openInventory(confirm);
+            } else if (slot == 15) openMyOrders(player, page);
             return;
         }
         if (slot == 45) { openMyOrders(player, page - 1); return; }
