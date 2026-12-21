@@ -88,7 +88,7 @@ This is a staging-only checklist. Do not install these development JARs on the p
 - /shop is canceled; it is not a release requirement.
 - Daily rewards are implemented with Money and items, but disabled pending approval. The schedule, reset, streak length, and exact reward values still need final values.
 - Crate names and base prices are fixed: Combat Crate ($2.99), Elite Crate ($5.99), and Breeze Crate ($7.99). Keys come from gameplay and the store and are non-tradable; the three crates are at spawn, with no opening animation, duplicates allowed, no rare Mango/Breeze tools, and rare-win messages only to the winner. Exact gameplay key sources, reward pools, and odds still need approval.
-- Custom crafting is enabled, recipes are viewable in-game, and recipes are fixed in BreezyCore; exact ingredients and outputs still need final values.
+- Custom Mango/Breeze gear is not craftable. Players obtain it only through /ah and /mangshop; do not add crafting recipes.
 - The `/sell` price table still needs exact values.
 - Store bundle compositions are fixed: Combat (3 Combat + 1 Elite), Elite (3 Elite + 2 Breeze), and Ultimate (5 Combat + 3 Elite + 2 Breeze); bundle prices still need approval.
 - Rank permission/expiry rules still need exact values; do not invent any of these remaining values.
