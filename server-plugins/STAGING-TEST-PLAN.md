@@ -28,11 +28,12 @@ This is a staging-only checklist. Do not install these development JARs on the p
 - Test listing creation, self-cancellation, offline seller handling, expiry, and item return.
 - Test buy-order creation and fulfillment charging at fulfillment time rather than reserving funds at creation.
 - Confirm spawners cannot be sold, auctioned, or used in buy orders.
-- Confirm menu clicks cannot move or duplicate displayed items.
+- Confirm menu clicks and drags cannot move or duplicate displayed items.
 
 ## 4. Friends and settings
 
 - Test friend requests, accept/decline, removal confirmation, online/offline friend lists, and UUID-backed persistence.
+- Confirm Friends and Settings menus block both clicks and drag transfers that could move displayed items.
 - Test friend join/request notifications and each notification/privacy toggle.
 - Test Chat, Notifications, Privacy, and Scoreboard settings categories.
 - Restart and confirm all settings remain saved.
@@ -63,8 +64,10 @@ This is a staging-only checklist. Do not install these development JARs on the p
 - Confirm lower-ranked staff cannot moderate equal- or higher-ranked staff.
 - Test staff chat, vanish, moderation actions, report submission, and audit logging.
 - Open /reports, review report details, and test the close-confirmation flow.
+- Confirm report list, detail, and close-confirmation inventories block both clicks and drag transfers.
 - Confirm report evidence includes only the configured public-chat context and does not collect private messages.
 - Verify staff portal role sync, report assignment/investigation/resolution sync, ban appeal approval application, and acknowledgement retries.
+- Simulate a local save failure and verify approved appeals/reports are not acknowledged until the decision is durably saved.
 - Confirm only Owner/Co-Owner can view the combined audit log.
 
 ## 8. Website and store
