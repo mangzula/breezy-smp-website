@@ -295,6 +295,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "unmute" -> unmuteCommand(sender, args);
             case "freeze" -> freezeCommand(sender, args);
             case "invsee" -> inventoryCommand(sender, args);
+            case "endersee" -> enderSeeCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender, args);
@@ -867,6 +868,19 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+
+    private boolean enderSeeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.inventory")) {
+            sender.sendMessage("You do not have permission to inspect ender chests."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("Usage: /endersee <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        if (!canModerateTarget(sender, target.getUniqueId())) return true;
+        actor.openInventory(target.getEnderChest());
+        log(actor.getName(), "ENDERCHEST_INSPECT", target.getName(), "Opened player ender chest");
+        return true;
+    }
 
     private boolean inventoryCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.inventory")) {
