@@ -51,6 +51,10 @@ This is a staging-only checklist. Do not install these development JARs on the p
 
 ## 6. Custom utility tools
 
+- Open `/mangshop` and verify all seven gear prices match the configured Mangcoin prices.
+- Test purchases with sufficient and insufficient Mangcoins and a full inventory; verify balance and item delivery.
+- Verify purchased gear can be listed on `/ah` and cannot be crafted.
+
 - Verify current utility-tool identity and 24-hour expiry; defer the future max-netherite exception until that set is defined.
 - Test the Mango Hoe's right-click farming behavior without allowing it to bypass spawn protection.
 - Test the Mango Shovel's independent treasure chances only on eligible natural terrain.
