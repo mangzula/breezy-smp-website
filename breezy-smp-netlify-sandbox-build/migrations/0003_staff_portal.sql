@@ -52,7 +52,8 @@ CREATE TABLE IF NOT EXISTS breezy_staff_reports (
   evidence_json TEXT NOT NULL DEFAULT '{}',
   closed_at INTEGER,
   closed_by_uuid TEXT,
-  resolution TEXT
+  resolution TEXT,
+  applied_at INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS idx_breezy_staff_reports_status
