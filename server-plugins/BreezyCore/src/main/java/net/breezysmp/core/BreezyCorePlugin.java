@@ -138,6 +138,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
     private NamespacedKey treasureOwnerKey;
+    private NamespacedKey placedTerrainChunkKey;
     private final Map<String, Long> abilityCooldowns = new HashMap<>();
 
     @Override
@@ -146,6 +147,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         toolIdKey = new NamespacedKey(this, "breezy_tool");
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
         treasureOwnerKey = new NamespacedKey(this, "breezy_treasure_owner");
+        placedTerrainChunkKey = new NamespacedKey(this, "breezy_placed_natural_terrain");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
         if (!isEnabled()) return;
@@ -506,9 +508,29 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onTrackPlacedTreasureTerrain(BlockPlaceEvent event) {
-        if (!isTreasureTerrain(event.getBlockPlaced().getType())) return;
-        placedBlocks.set(treasureBlockKey(event.getBlockPlaced()), true);
-        savePlacedBlocks();
+        Block block = event.getBlockPlaced();
+        if (!isTreasureTerrain(block.getType())) return;
+        org.bukkit.persistence.PersistentDataContainer data = block.getChunk().getPersistentDataContainer();
+        Set<String> positions = new HashSet<>();
+        String stored = data.get(placedTerrainChunkKey, PersistentDataType.STRING);
+        if (stored != null && !stored.isBlank()) positions.addAll(List.of(stored.split(",")));
+        positions.add(chunkLocalBlockKey(block));
+        data.set(placedTerrainChunkKey, PersistentDataType.STRING, String.join(",", positions));
+    }
+
+    private String chunkLocalBlockKey(Block block) {
+        return (block.getX() & 15) + ":" + block.getY() + ":" + (block.getZ() & 15);
+    }
+
+    private boolean removeChunkPlacedTerrain(Block block) {
+        org.bukkit.persistence.PersistentDataContainer data = block.getChunk().getPersistentDataContainer();
+        String stored = data.get(placedTerrainChunkKey, PersistentDataType.STRING);
+        if (stored == null || stored.isBlank()) return false;
+        Set<String> positions = new HashSet<>(List.of(stored.split(",")));
+        if (!positions.remove(chunkLocalBlockKey(block))) return false;
+        if (positions.isEmpty()) data.remove(placedTerrainChunkKey);
+        else data.set(placedTerrainChunkKey, PersistentDataType.STRING, String.join(",", positions));
+        return true;
     }
 
     private boolean isTreasureTerrain(Material material) {
@@ -534,9 +556,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String key = treasureBlockKey(block);
         if (placedBlocks.contains(key)) {
             placedBlocks.set(key, null);
-            savePlacedBlocks();
+            savePlacedBlocks(); // Legacy markers from earlier plugin builds.
             return;
         }
+        if (removeChunkPlacedTerrain(block)) return;
         Player player = event.getPlayer();
         ItemStack tool = player.getInventory().getItemInMainHand();
         if (tool.getType() != Material.NETHERITE_SHOVEL || !tool.hasItemMeta()
