@@ -363,7 +363,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
             case "rank" -> rankCommand(sender);
-            case "daily" -> dailyCommand(sender);
+            case "daily" -> dailyCommand(sender, args);
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
             case "baltop" -> baltopCommand(sender);
@@ -397,8 +397,25 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
     // Daily rewards are opt-in until the final reward schedule is approved.
-    private boolean dailyCommand(CommandSender sender) {
+    private boolean dailyCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("Players only."); return true; }
+        if (args.length > 0) {
+            if (args.length != 1 || !args[0].equalsIgnoreCase("status")) {
+                player.sendMessage("§eUsage: /daily [status]"); return true;
+            }
+            File file = new File(getDataFolder(), "daily.yml");
+            YamlConfiguration data = YamlConfiguration.loadConfiguration(file);
+            String key = "players." + player.getUniqueId();
+            long today = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toEpochDay();
+            long last = data.getLong(key + ".day", Long.MIN_VALUE);
+            int streak = Math.max(0, data.getInt(key + ".streak"));
+            boolean enabled = getConfig().getBoolean("daily.enabled", false);
+            player.sendMessage("§6§lDaily rewards §7| " + (enabled ? "§aEnabled" : "§cDisabled"));
+            player.sendMessage("§7Current streak: §f" + (last >= today - 1 ? streak : 0));
+            player.sendMessage("§7Claim: " + (!enabled ? "§cUnavailable" : last >= today ? "§eAlready claimed today" : "§aAvailable"));
+            player.sendMessage("§7Daily reset: §f00:00 UTC");
+            return true;
+        }
         if (!getConfig().getBoolean("daily.enabled", false)) {
             player.sendMessage("§cDaily rewards are not available yet."); return true;
         }
