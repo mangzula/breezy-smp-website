@@ -119,13 +119,13 @@ rank-home-limits:
   gust: 3
   storm: 3
 
-# Mangshop prices in Mangcoins. Zero disables sale until approved.
+# Mangshop prices in Mangcoins. Zero disables sale.
 mangshop:
   prices:
-    mangopickaxe: 0
-    mangoshovel: 0
-    mangoaxe: 0
-    mangohoe: 0
-    breezesword: 0
-    breezespear: 0
-    breezetotem: 0
+    mangopickaxe: 125
+    mangoshovel: 60
+    mangoaxe: 100
+    mangohoe: 40
+    breezesword: 175
+    breezespear: 200
+    breezetotem: 150
