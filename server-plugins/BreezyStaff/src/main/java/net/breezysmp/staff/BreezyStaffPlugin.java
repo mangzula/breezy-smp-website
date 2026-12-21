@@ -589,7 +589,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("Usage: /staffrole <player> <OWNER|CO_OWNER|ADMIN|SR_MOD|MODERATOR|JR_MOD|HELPER|MEMBER>");
             return true;
         }
-        String requested = args[1].toUpperCase();
+        String requested = args[1].toUpperCase(java.util.Locale.ROOT);
+        requested = switch (requested) {
+            case "MOD" -> "MODERATOR";
+            case "JRMOD" -> "JR_MOD";
+            case "SRMOD" -> "SR_MOD";
+            case "COOWNER" -> "CO_OWNER";
+            default -> requested;
+        };
         if (!getConfig().isConfigurationSection("roles." + requested)) {
             sender.sendMessage("Unknown role.");
             return true;
