@@ -63,6 +63,9 @@ export async function onRequestPost({ request, env }) {
     ).bind(me.uuid.toLowerCase(), me.username, ban.punishment_id, reason, now).run();
     return json({ ok: true, appealId: result.meta?.last_row_id || null });
   } catch (error) {
+    if (String(error?.message || error).toLowerCase().includes("unique")) {
+      return json({ error: "An appeal for this ban is already being processed." }, 409);
+    }
     console.error("Appeal submission failed", error);
     return json({ error: "Could not submit your appeal." }, 503);
   }

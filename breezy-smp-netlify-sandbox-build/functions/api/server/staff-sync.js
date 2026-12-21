@@ -37,11 +37,13 @@ export async function onRequestPost({ request, env }) {
   for (const item of reports) {
     const id = Number(item?.id);
     if (!Number.isInteger(id) || id < 1 || !uuidPattern.test(text(item?.reporterUuid, 40)) || !uuidPattern.test(text(item?.targetUuid, 40))) continue;
+    const status = item.status === "CLOSED" ? "CLOSED" : "OPEN";
     statements.push(db.prepare(
-      "INSERT INTO breezy_staff_reports (report_id, reporter_uuid, reporter_username, target_uuid, target_username, reason, status, created_at, evidence_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(report_id) DO UPDATE SET reporter_uuid=excluded.reporter_uuid, reporter_username=excluded.reporter_username, target_uuid=excluded.target_uuid, target_username=excluded.target_username, reason=excluded.reason, created_at=excluded.created_at, evidence_json=excluded.evidence_json"
+      "INSERT INTO breezy_staff_reports (report_id, reporter_uuid, reporter_username, target_uuid, target_username, reason, status, created_at, evidence_json, closed_at, closed_by_uuid, resolution) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(report_id) DO UPDATE SET reporter_uuid=excluded.reporter_uuid, reporter_username=excluded.reporter_username, target_uuid=excluded.target_uuid, target_username=excluded.target_username, reason=excluded.reason, created_at=excluded.created_at, evidence_json=excluded.evidence_json, status=CASE WHEN breezy_staff_reports.status='OPEN' AND excluded.status='CLOSED' THEN 'CLOSED' ELSE breezy_staff_reports.status END, closed_at=COALESCE(excluded.closed_at,breezy_staff_reports.closed_at), closed_by_uuid=COALESCE(excluded.closed_by_uuid,breezy_staff_reports.closed_by_uuid), resolution=COALESCE(excluded.resolution,breezy_staff_reports.resolution)"
     ).bind(id, text(item.reporterUuid, 40).toLowerCase(), text(item.reporterUsername, 16),
       text(item.targetUuid, 40).toLowerCase(), text(item.targetUsername, 16), text(item.reason, 500),
-      "OPEN", text(item.createdAt, 80), JSON.stringify(item.evidence && typeof item.evidence === "object" ? item.evidence : {})));
+      status, text(item.createdAt, 80), JSON.stringify(item.evidence && typeof item.evidence === "object" ? item.evidence : {}),
+      Number(item.closedAt) || null, text(item.closedByUuid, 40) || null, text(item.resolution, 500) || null));
   }
 
   for (const item of audit) {

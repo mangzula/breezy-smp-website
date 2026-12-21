@@ -79,3 +79,8 @@ CREATE TABLE IF NOT EXISTS breezy_staff_web_audit (
 
 CREATE INDEX IF NOT EXISTS idx_breezy_staff_web_audit_created
   ON breezy_staff_web_audit(created_at DESC);
+
+-- Prevent duplicate open or approved appeals for the same ban during concurrent submissions.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_breezy_ban_appeals_one_active
+  ON breezy_ban_appeals(player_uuid, punishment_id)
+  WHERE status IN ('OPEN', 'APPROVED');
