@@ -20,6 +20,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
@@ -608,14 +609,37 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         chest.update(true, false);
     }
 
+    private String hiddenTreasureOwner(org.bukkit.inventory.Inventory inventory) {
+        org.bukkit.inventory.InventoryHolder holder = inventory.getHolder();
+        if (holder instanceof Chest chest) {
+            return chest.getPersistentDataContainer().get(treasureOwnerKey, PersistentDataType.STRING);
+        }
+        if (holder instanceof org.bukkit.block.DoubleChest doubleChest) {
+            if (doubleChest.getLeftSide() instanceof Chest left) {
+                String owner = left.getPersistentDataContainer().get(treasureOwnerKey, PersistentDataType.STRING);
+                if (owner != null) return owner;
+            }
+            if (doubleChest.getRightSide() instanceof Chest right) {
+                return right.getPersistentDataContainer().get(treasureOwnerKey, PersistentDataType.STRING);
+            }
+        }
+        return null;
+    }
+
     @EventHandler
     public void onHiddenTreasureOpen(InventoryOpenEvent event) {
         if (!(event.getPlayer() instanceof Player player)) return;
-        if (!(event.getInventory().getHolder() instanceof Chest chest)) return;
-        String owner = chest.getPersistentDataContainer().get(treasureOwnerKey, PersistentDataType.STRING);
+        String owner = hiddenTreasureOwner(event.getInventory());
         if (owner != null && !owner.equals(player.getUniqueId().toString())) {
             event.setCancelled(true);
             player.sendMessage("§cThis hidden treasure belongs to another player.");
+        }
+    }
+
+    @EventHandler
+    public void onHiddenTreasureHopperMove(InventoryMoveItemEvent event) {
+        if (hiddenTreasureOwner(event.getSource()) != null || hiddenTreasureOwner(event.getDestination()) != null) {
+            event.setCancelled(true);
         }
     }
 
