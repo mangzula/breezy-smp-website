@@ -1246,7 +1246,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
         UUID uuid;
         try {
-            uuid = UUID.fromString(delivery.get("minecraft_uuid").getAsString());
+            String rawUuid = delivery.get("minecraft_uuid").getAsString().replace("-", "").toLowerCase(Locale.ROOT);
+            if (!rawUuid.matches("[0-9a-f]{32}")) return "NEEDS_MANUAL_REVIEW";
+            String canonicalUuid = rawUuid.substring(0, 8) + "-"
+                    + rawUuid.substring(8, 12) + "-"
+                    + rawUuid.substring(12, 16) + "-"
+                    + rawUuid.substring(16, 20) + "-"
+                    + rawUuid.substring(20, 32);
+            uuid = UUID.fromString(canonicalUuid);
         } catch (IllegalArgumentException exception) {
             return "NEEDS_MANUAL_REVIEW";
         }
