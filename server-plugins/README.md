@@ -25,6 +25,10 @@ Money spending is gated on the player having earned Money. The earned flag is pe
 ## BreezyStaff
 Independent staff role, moderation, reports, and audit storage. It does not store role data in BreezyCore. Configured roles include Owner, Co-Owner, Admin, Moderator, Helper, and Member.
 
+Available staff commands include /staffrole, /staffchat, /vanish, /ban, /unban, /kick, /warn, /mute, /unmute, /freeze, /invsee, /stafftp, /report, /reports [page], /reportclose, and /stafflogs [page]. Report submissions have a short anti-spam cooldown, are UUID-linked, and are written to the staff audit log. Closing a report notifies the reporter if they are online. The audit and report lists are paginated.
+
+In-game moderation respects the staff role hierarchy: a staff member cannot moderate themselves or an equal/higher-ranked staff member. Trusted server-console moderation commands are also supported. Only Owner/Co-Owner currently have the wildcard permission needed to manage roles and view the full audit log. Add verified Owner and Co-Owner UUIDs to config.yml before relying on staff commands; those UUIDs are intentionally not guessed or prefilled.
+
 ## Store delivery boundary
 - The plugin client uses the authenticated `/api/store/deliveries` queue and acknowledgement endpoint.
 - Mangcoin catalog products have explicit server-side grant mappings and a durable local delivery ledger.
