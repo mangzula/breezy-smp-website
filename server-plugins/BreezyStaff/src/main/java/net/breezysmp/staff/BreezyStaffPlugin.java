@@ -264,6 +264,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "stafflogs" -> staffLogsCommand(sender, args);
             case "history" -> historyCommand(sender, args);
             case "staff" -> staffMenuCommand(sender, args);
+            case "staffnote" -> staffNoteCommand(sender, args);
             default -> false;
         };
     }
@@ -1164,6 +1165,52 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (selected.getName() == null) return;
         player.closeInventory();
         historyCommand(player, new String[]{selected.getName()});
+    }
+
+    private boolean staffNoteCommand(CommandSender sender, String[] args) {
+        if (!hasStaffPermission(sender, "staff.audit.view")) {
+            sender.sendMessage("You do not have permission to view or add staff notes."); return true;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("Usage: /staffnote <player> <list|add> [note or page]"); return true;
+        }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        UUID id = target.getUniqueId();
+        String root = "staff-notes." + id;
+        if (args[1].equalsIgnoreCase("add")) {
+            if (args.length < 3) { sender.sendMessage("Usage: /staffnote <player> add <note>"); return true; }
+            String note = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
+            if (note.length() > 500) { sender.sendMessage("Note must be 500 characters or fewer."); return true; }
+            int n = punishments.getInt(root + ".count", 0) + 1;
+            String entry = root + ".entries." + n;
+            punishments.set(entry + ".note", note);
+            punishments.set(entry + ".actor", sender.getName());
+            punishments.set(entry + ".time", Instant.now().toString());
+            punishments.set(root + ".count", n);
+            save(punishments, punishmentsFile);
+            log(sender.getName(), "STAFF_NOTE", id.toString(), note);
+            sender.sendMessage("§aStaff note added."); return true;
+        }
+        if (!args[1].equalsIgnoreCase("list") || args.length > 3) {
+            sender.sendMessage("Usage: /staffnote <player> <list|add> [note or page]"); return true;
+        }
+        int page = 1;
+        if (args.length == 3) {
+            try { page = Integer.parseInt(args[2]); }
+            catch (NumberFormatException ex) { sender.sendMessage("Invalid page."); return true; }
+        }
+        int count = punishments.getInt(root + ".count", 0);
+        int pages = Math.max(1, (count + 4) / 5);
+        if (page < 1 || page > pages) { sender.sendMessage("Invalid page. Total pages: " + pages); return true; }
+        sender.sendMessage("§cStaff notes for " + args[0] + " §7(" + page + "/" + pages + ")");
+        if (count == 0) sender.sendMessage("§7No notes.");
+        for (int n = count - (page - 1) * 5; n > Math.max(0, count - page * 5); n--) {
+            String entry = root + ".entries." + n;
+            sender.sendMessage("§7#" + n + " " + punishments.getString(entry + ".actor", "Unknown")
+                    + " §8| §7" + punishments.getString(entry + ".time", "") + " §f"
+                    + punishments.getString(entry + ".note", ""));
+        }
+        return true;
     }
 
     private boolean historyCommand(CommandSender sender, String[] args) {
