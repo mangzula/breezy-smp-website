@@ -411,7 +411,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(Material.NETHERITE_SWORD);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Sword");
-            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Frost Trap", "§7Freeze 3s + Slowness 5s", "§8Cooldown: 45 seconds", "§8Expires 24 hours after issue"));
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Frost Trap", "§7Freeze 3s + Slowness 5s", "§8Cooldown: " + Math.max(0, getConfig().getInt("abilities.frost-trap-cooldown-seconds", 45)) + " seconds", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_sword");
@@ -419,7 +419,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(Material.TOTEM_OF_UNDYING);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Totem");
-            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Cooldown: 2 minutes", "§8Expires 24 hours after issue"));
+            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("vanishing_curse")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_totem");
@@ -428,7 +428,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(spearType == null ? Material.TRIDENT : spearType);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Spear");
-            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Wind Surge", "§7Knock back nearby players", "§7Gain Speed II for 5s", "§8Cooldown: 30 seconds", "§8Expires 24 hours after issue"));
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Wind Surge", "§7Knock back nearby players", "§7Gain Speed II for 5s", "§8Cooldown: " + Math.max(0, getConfig().getInt("abilities.wind-surge-cooldown-seconds", 30)) + " seconds", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_spear");
@@ -467,8 +467,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         tool.setItemMeta(meta);
         Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
         for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
-        sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
-        target.sendMessage("§6You received a Mango Pickaxe.");
+        String displayName = meta.getDisplayName();
+        sender.sendMessage("Gave " + displayName + " to " + target.getName() + ".");
+        target.sendMessage("§6You received " + displayName + "§6.");
         return true;
     }
 
