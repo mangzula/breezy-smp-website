@@ -377,6 +377,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
+            case "announcement" -> announcementCommand(sender, args);
             case "rank" -> rankCommand(sender);
             case "daily" -> dailyCommand(sender, args);
             case "money" -> moneyCommand(sender);
@@ -411,6 +412,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+    private boolean announcementCommand(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("breezycore.announcement")) {
+            sender.sendMessage("§cYou do not have permission to announce.");
+            return true;
+        }
+        if (args.length == 0) {
+            sender.sendMessage("§eUsage: /announcement <message>");
+            return true;
+        }
+        String message = String.join(" ", args).trim();
+        if (message.isEmpty() || message.length() > 500) {
+            sender.sendMessage("§cAnnouncement must be between 1 and 500 characters.");
+            return true;
+        }
+        String formatted = "§c§lBREEZY SMP §8» §f" + message;
+        Bukkit.broadcastMessage(formatted);
+        getLogger().info("Announcement by " + sender.getName() + ": " + message);
+        return true;
+    }
 
     // Daily rewards are opt-in until the final reward schedule is approved.
     private boolean dailyCommand(CommandSender sender, String[] args) {
