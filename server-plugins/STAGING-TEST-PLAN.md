@@ -85,4 +85,8 @@ This is a staging-only checklist. Do not install these development JARs on the p
 - No production installation until the full staging checklist passes.
 - No PayPal Live payments without explicit approval.
 - Do not implement /shop until the other systems are finished.
-- Daily reward schedule/reset/streak and reward amounts, crate names/key sources/reward pools/odds, custom crafting recipe ingredients, sell prices, store bundle definitions/prices, and rank permission/expiry rules still need the exact values the owner wants; do not invent them.
+- Daily reward schedule/reset/streak and reward amounts still need exact values.
+- Crate names and base prices are fixed: Combat Crate ($2.99), Elite Crate ($5.99), and Breeze Crate ($7.99); key sources, reward pools, and exact odds still need approval.
+- Custom crafting recipe ingredients/outputs and the `/sell` price table still need exact values.
+- Store bundle compositions are fixed: Combat (3 Combat + 1 Elite), Elite (3 Elite + 2 Breeze), and Ultimate (5 Combat + 3 Elite + 2 Breeze); bundle prices still need approval.
+- Rank permission/expiry rules still need exact values; do not invent any of these remaining values.
