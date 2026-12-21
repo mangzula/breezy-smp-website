@@ -53,3 +53,11 @@ treasure-finder:
     - "CONDUIT:1:1"
     - "SHULKER_SHELL:2:4"
     - "DIAMOND:8:16"
+
+# Daily reward schedule: disabled until the final rewards are approved.
+# UTC reset at midnight; consecutive days advance through the list, then repeat.
+# Each entry is a map: {money: "0.00", items: ["DIAMOND:1"]}.
+# Missing a day resets the streak. Item counts must fit one stack per entry.
+daily:
+  enabled: false
+  rewards: []
