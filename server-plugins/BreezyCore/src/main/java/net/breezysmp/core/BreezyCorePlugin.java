@@ -2655,6 +2655,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || "§8Breezy Buy Orders".equals(title)
                 || "§8Confirm Auction Purchase".equals(title)
                 || "§8Confirm Order Fulfillment".equals(title)
+                || title.equals("§8Configure Order")
                 || title.startsWith("§8Order Deliveries")
                 || title.startsWith("§8Order Manager")
                 || title.startsWith("§8Choose Order Item")
@@ -2674,6 +2675,39 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean orderMenu = "§8Breezy Buy Orders".equals(title);
         boolean ahConfirm = "§8Confirm Auction Purchase".equals(title);
         boolean orderConfirm = "§8Confirm Order Fulfillment".equals(title);
+        if (title.equals("§8Configure Order")) {
+            event.setCancelled(true);
+            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+            UUID uuid = player.getUniqueId();
+            String draft = orderDrafts.get(uuid);
+            if (draft == null) { openOrdersGui(player, 0, ""); return; }
+            String[] parts = draft.split("\\|", -1);
+            if (parts.length != 3) { orderDrafts.remove(uuid); openOrdersGui(player, 0, ""); return; }
+            int slot = event.getRawSlot();
+            if (slot == 22) {
+                orderDrafts.remove(uuid);
+                openOrderPicker(player, 0);
+                return;
+            }
+            if (slot == 26) {
+                orderDrafts.remove(uuid);
+                player.closeInventory();
+                ordersCommand(player, new String[]{"create", parts[0], parts[1], parts[2]});
+                openOrdersGui(player, 0, "");
+                return;
+            }
+            int quantity = Integer.parseInt(parts[1]);
+            BigDecimal price = new BigDecimal(parts[2]);
+            int[] steps = {1, 16, 64, 256};
+            if (slot >= 9 && slot <= 12) quantity = Math.max(1, quantity - steps[slot - 9]);
+            else if (slot >= 14 && slot <= 17) quantity = Math.min(2304, quantity + steps[slot - 14]);
+            else if (slot >= 27 && slot <= 30) price = price.subtract(BigDecimal.valueOf(steps[slot - 27])).max(BigDecimal.ONE);
+            else if (slot >= 32 && slot <= 35) price = price.add(BigDecimal.valueOf(steps[slot - 32])).min(new BigDecimal("1000000000000"));
+            else return;
+            orderDrafts.put(uuid, parts[0] + "|" + quantity + "|" + price.toPlainString());
+            openOrderDraftGui(player);
+            return;
+        }
         if (title.startsWith("§8Order Deliveries")) {
             event.setCancelled(true);
             if (event.getClickedInventory() != event.getView().getTopInventory()) return;
@@ -2994,6 +3028,28 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         player.openInventory(gui);
     }
 
+    private void openOrderDraftGui(Player player) {
+        String draft = orderDrafts.get(player.getUniqueId());
+        if (draft == null) return;
+        String[] parts = draft.split("\\|", -1);
+        if (parts.length != 3) return;
+        Material material = Material.matchMaterial(parts[0]);
+        if (material == null) return;
+        Inventory gui = Bukkit.createInventory(null, 45, "§8Configure Order");
+        gui.setItem(4, marketButton(material, "§e" + parts[0].replace('_', ' '),
+                "§7Quantity: §f" + parts[1], "§7Total price: §a" + format(new BigDecimal(parts[2]))));
+        int[] steps = {1, 16, 64, 256};
+        for (int i = 0; i < steps.length; i++) {
+            gui.setItem(9 + i, marketButton(Material.RED_STAINED_GLASS_PANE, "§cQuantity -" + steps[i]));
+            gui.setItem(14 + i, marketButton(Material.LIME_STAINED_GLASS_PANE, "§aQuantity +" + steps[i]));
+            gui.setItem(27 + i, marketButton(Material.RED_STAINED_GLASS_PANE, "§cPrice -" + steps[i]));
+            gui.setItem(32 + i, marketButton(Material.LIME_STAINED_GLASS_PANE, "§aPrice +" + steps[i]));
+        }
+        gui.setItem(22, marketButton(Material.ARROW, "§eBack to item selection"));
+        gui.setItem(26, marketButton(Material.EMERALD_BLOCK, "§aConfirm order"));
+        player.openInventory(gui);
+    }
+
     private void openOrderDeliveries(Player player, int page) {
         List<ItemStack> pending = orders.getList("pending-items." + player.getUniqueId(), List.of()).stream()
                 .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList();
@@ -3048,9 +3104,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (slot < 0 || slot >= 45 || index >= items.size()) return;
             if (!earnedMoney.contains(uuid)) { player.sendMessage("§cEarn Money before creating orders."); return; }
             String material = items.get(index).name();
-            orderDrafts.put(uuid, material + "|");
-            player.closeInventory();
-            player.sendMessage("§eEnter the quantity in chat (1-2304), or type cancel.");
+            orderDrafts.put(uuid, material + "|1|1");
+            openOrderDraftGui(player);
             return;
         }
         if (title.startsWith("§8Manage Order ")) {
