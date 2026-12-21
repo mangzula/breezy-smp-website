@@ -2665,14 +2665,32 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onMarketGuiClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
         String title = event.getView().getTitle();
+        boolean market = "§8Breezy Auction House".equals(title) || "§8Breezy Buy Orders".equals(title)
+                || "§8Confirm Auction Purchase".equals(title) || "§8Confirm Order Fulfillment".equals(title)
+                || title.startsWith("§8Filter Orders") || title.equals("§8Configure Order")
+                || title.startsWith("§8Order Deliveries") || title.startsWith("§8Order Manager")
+                || title.startsWith("§8Choose Order Item") || title.startsWith("§8Manage Order");
+        if (!market) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        Inventory original = event.getView().getTopInventory();
+        // Inventory transitions must happen after the click event has completed.
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (player.isOnline() && player.getOpenInventory().getTopInventory() == original)
+                handleMarketClick(player, title, slot);
+        });
+    }
+
+    private void handleMarketClick(Player player, String title, int slot) {
         boolean ah = "§8Breezy Auction House".equals(title);
         boolean orderMenu = "§8Breezy Buy Orders".equals(title);
         boolean ahConfirm = "§8Confirm Auction Purchase".equals(title);
         boolean orderConfirm = "§8Confirm Order Fulfillment".equals(title);
         if (title.startsWith("§8Filter Orders")) {
-            event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
-            int slot = event.getRawSlot();
+            
+            
+            
             int page = orderPickerPages.getOrDefault(player.getUniqueId(), 0);
             if (slot == 45) { openOrderFilter(player, page - 1); return; }
             if (slot == 53) { openOrderFilter(player, page + 1); return; }
@@ -2684,14 +2702,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         if (title.equals("§8Configure Order")) {
-            event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+            
+            
             UUID uuid = player.getUniqueId();
             String draft = orderDrafts.get(uuid);
             if (draft == null) { openOrdersGui(player, 0, ""); return; }
             String[] parts = draft.split("\\|", -1);
             if (parts.length != 3) { orderDrafts.remove(uuid); openOrdersGui(player, 0, ""); return; }
-            int slot = event.getRawSlot();
+            
             if (slot == 22) {
                 orderDrafts.remove(uuid);
                 openOrderPicker(player, 0);
@@ -2717,9 +2735,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         if (title.startsWith("§8Order Deliveries")) {
-            event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
-            int slot = event.getRawSlot();
+            
+            
+            
             int page = orderPickerPages.getOrDefault(player.getUniqueId(), 0);
             if (slot == 45) openOrderDeliveries(player, page - 1);
             else if (slot == 53) openOrderDeliveries(player, page + 1);
@@ -2745,15 +2763,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         if (title.startsWith("§8Order Manager") || title.startsWith("§8Choose Order Item") || title.startsWith("§8Manage Order")) {
-            event.setCancelled(true);
-            if (event.getClickedInventory() != event.getView().getTopInventory()) return;
-            handleOrderManager(player, title, event.getRawSlot());
+            
+            
+            handleOrderManager(player, title, slot);
             return;
         }
         if (!ah && !orderMenu && !ahConfirm && !orderConfirm) return;
-        event.setCancelled(true);
-        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
-        int slot = event.getRawSlot();
+        
+        
+        
         if (ahConfirm || orderConfirm) {
             String id = ahConfirm ? pendingAuctionConfirmations.get(player.getUniqueId()) : pendingOrderConfirmations.get(player.getUniqueId());
             if (id == null) { player.closeInventory(); return; }
