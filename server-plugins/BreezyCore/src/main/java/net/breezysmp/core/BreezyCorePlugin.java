@@ -2193,6 +2193,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void openCratePreview(Player player, String type) {
         Inventory inv = Bukkit.createInventory(null, 54, "§8Crate: " + type);
         List<String> rewards = getConfig().getStringList("crates." + type + ".rewards");
+        int totalWeight = 0;
+        for (String reward : rewards) {
+            String[] parts = reward.split(":");
+            if (parts.length != 3) continue;
+            try {
+                Material material = Material.matchMaterial(parts[0]);
+                int amount = Integer.parseInt(parts[1]), weight = Integer.parseInt(parts[2]);
+                if (material != null && material.isItem() && !material.isAir() && amount > 0
+                    && amount <= material.getMaxStackSize() && weight > 0 && weight <= 10000) totalWeight += weight;
+            } catch (NumberFormatException ignored) {}
+        }
         int slot = 0;
         for (String reward : rewards) {
             if (slot >= 45) break;
@@ -2201,9 +2212,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             try {
                 Material material = Material.matchMaterial(parts[0]);
                 int weight = Integer.parseInt(parts[2]);
-                if (material == null || !material.isItem() || weight <= 0) continue;
+                int amount = Integer.parseInt(parts[1]);
+                if (material == null || !material.isItem() || material.isAir() || amount < 1
+                    || amount > material.getMaxStackSize() || weight < 1 || weight > 10000 || totalWeight <= 0) continue;
                 inv.setItem(slot++, marketButton(material, "§f" + parts[0] + " x" + parts[1],
-                    "§7Weight: §f" + weight));
+                    "§7Chance: §f" + String.format(Locale.ROOT, "%.2f%%", 100.0 * weight / totalWeight)));
             } catch (NumberFormatException ignored) {}
         }
         inv.setItem(49, marketButton(Material.TRIPWIRE_HOOK, "§aOpen crate",
