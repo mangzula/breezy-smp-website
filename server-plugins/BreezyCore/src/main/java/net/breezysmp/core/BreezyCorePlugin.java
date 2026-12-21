@@ -3182,7 +3182,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         gui.setItem(31, marketButton(Material.RED_STAINED_GLASS_PANE, "§cPrice -0.01"));
         gui.setItem(40, marketButton(Material.LIME_STAINED_GLASS_PANE, "§aPrice +0.01"));
         gui.setItem(22, marketButton(Material.ARROW, "§eBack to item selection"));
-        gui.setItem(26, marketButton(Material.EMERALD_BLOCK, "§aConfirm order"));
+        gui.setItem(26, marketButton(Material.EMERALD_BLOCK, "§aConfirm order", "§7Total price: §a" + format(new BigDecimal(parts[2])), "§7Funds are charged only when fulfilled."));
         player.openInventory(gui);
     }
 
