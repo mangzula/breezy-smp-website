@@ -1129,7 +1129,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void applyWorldRules() {
         for (World world : Bukkit.getWorlds()) {
             world.setDifficulty(Difficulty.HARD);
-            world.getWorldBorder().setSize(50_000.0);
+            // Border sizes are diameters in blocks, centered on the world origin.
+            double borderSize = switch (world.getEnvironment()) {
+                case NORMAL -> 450_000.0;
+                case NETHER -> 56_250.0;
+                case THE_END -> 350_000.0;
+                default -> 50_000.0;
+            };
+            world.getWorldBorder().setCenter(0.0, 0.0);
+            world.getWorldBorder().setSize(borderSize);
             world.setGameRule(GameRule.KEEP_INVENTORY, false);
             world.setGameRule(GameRule.DO_INSOMNIA, true);
             world.setGameRule(GameRule.NATURAL_REGENERATION, true);
