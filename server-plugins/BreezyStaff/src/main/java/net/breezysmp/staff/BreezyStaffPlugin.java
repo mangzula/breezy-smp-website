@@ -301,8 +301,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 UUID uuid = UUID.fromString(key);
                 String path = "bans." + key;
                 long issuedAt = punishments.getLong(path + ".issued-at", 0L);
-                long expiresAt = punishments.getLong(path + ".expires", 0L);
-                String status = expiresAt > 0 && expiresAt <= System.currentTimeMillis() / 1000L ? "EXPIRED" : "ACTIVE";
+                long expiresMillis = punishments.getLong(path + ".expires", 0L);
+                long expiresAt = expiresMillis > 0 ? expiresMillis / 1000L : 0L;
+                String status = expiresMillis > 0 && expiresMillis <= System.currentTimeMillis() ? "EXPIRED" : "ACTIVE";
                 JsonObject item = new JsonObject();
                 item.addProperty("punishmentId", uuid + ":" + issuedAt);
                 item.addProperty("uuid", uuid.toString());
@@ -332,6 +333,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 item.addProperty("reason", reports.getString(path + ".reason", ""));
                 item.addProperty("status", reports.getString(path + ".status", "OPEN"));
                 item.addProperty("createdAt", reports.getString(path + ".created", ""));
+                item.addProperty("closedAt", reports.getLong(path + ".closed-at", 0L) > 0
+                        ? reports.getLong(path + ".closed-at", 0L) / 1000L : 0L);
+                item.addProperty("closedByUuid", reports.getString(path + ".closed-by", ""));
+                item.addProperty("resolution", reports.getString(path + ".resolution", ""));
                 JsonObject evidence = new JsonObject();
                 evidence.addProperty("targetOnline", reports.getBoolean(path + ".evidence.target-online", false));
                 JsonArray chat = new JsonArray();
@@ -386,8 +391,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             String rawUuid = decision.has("player_uuid") ? decision.get("player_uuid").getAsString() : "";
             String punishmentId = decision.has("punishment_id") ? decision.get("punishment_id").getAsString() : "";
             UUID uuid;
-            try { uuid = UUID.fromString(rawUuid); }
-            catch (IllegalArgumentException exception) { continue; }
+            try {
+                String compact = rawUuid.replace("-", "").toLowerCase(java.util.Locale.ROOT);
+                if (!compact.matches("[0-9a-f]{32}")) continue;
+                uuid = UUID.fromString(compact.substring(0, 8) + "-" + compact.substring(8, 12) + "-"
+                        + compact.substring(12, 16) + "-" + compact.substring(16, 20) + "-" + compact.substring(20));
+            } catch (IllegalArgumentException exception) { continue; }
             String path = "bans." + uuid;
             long issuedAt = punishments.getLong(path + ".issued-at", 0L);
             if (!punishments.contains(path) || !punishmentId.equals(uuid + ":" + issuedAt)) {
