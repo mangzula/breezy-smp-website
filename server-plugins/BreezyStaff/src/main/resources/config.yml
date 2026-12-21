@@ -17,6 +17,10 @@ roles:
       - "moderation.inventory"
       - "moderation.teleport"
       - "reports.review"
+      - "staff.audit.view"
+      - "moderation.kick"
+      - "moderation.mute"
+      - "moderation.warn"
   MODERATOR:
     permissions:
       - "staff.chat"
