@@ -1332,7 +1332,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean rtpCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (!isSpawnSafe(player.getLocation())) { player.sendMessage("§cYou must be at spawn to use /rtp!"); return true; }
-        if (inCombat(player)) { player.sendMessage("§cYou cannot teleport while combat-tagged."); return true; }
         UUID id = player.getUniqueId();
         if (!pendingRtp.add(id)) { player.sendMessage("§cA random teleport is already being prepared."); return true; }
         World world = player.getWorld();
@@ -1342,7 +1341,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void findRtp(Player player, World world, int attempts) {
-        if (!player.isOnline() || !isSpawnSafe(player.getLocation()) || inCombat(player)) { pendingRtp.remove(player.getUniqueId()); return; }
+        if (!player.isOnline() || !isSpawnSafe(player.getLocation())) { pendingRtp.remove(player.getUniqueId()); return; }
         if (attempts <= 0) { pendingRtp.remove(player.getUniqueId()); player.sendMessage("§cCould not find a safe location. Try again."); return; }
         Location spawn = world.getSpawnLocation();
         int x = spawn.getBlockX() + java.util.concurrent.ThreadLocalRandom.current().nextInt(-2000, 2001);
@@ -1353,7 +1352,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         world.getChunkAtAsync(x >> 4, z >> 4).whenComplete((chunk, error) ->
             Bukkit.getScheduler().runTask(this, () -> {
-                if (!player.isOnline() || !isSpawnSafe(player.getLocation()) || inCombat(player)) { pendingRtp.remove(player.getUniqueId()); return; }
+                if (!player.isOnline() || !isSpawnSafe(player.getLocation())) { pendingRtp.remove(player.getUniqueId()); return; }
                 if (error != null || chunk == null) { findRtp(player, world, attempts - 1); return; }
                 int y = world.getHighestBlockYAt(x, z, org.bukkit.HeightMap.MOTION_BLOCKING_NO_LEAVES);
                 org.bukkit.block.Block ground = world.getBlockAt(x, y, z);
