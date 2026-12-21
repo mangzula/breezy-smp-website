@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.0'
+version: '0.1.1'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -15,7 +15,7 @@ commands:
     permission: breezycore.rank
   crate:
     description: Browse and open crates.
-    usage: /crate [give <player> <common|rare|legendary> <amount>]
+    usage: /crate [item <combat|elite|breeze>|give <player> <combat|elite|breeze> <amount>]
     permission: breezycore.crate
   daily:
     description: Claim your daily reward.
