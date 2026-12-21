@@ -1,87 +1,100 @@
-# Breezy SMP Official Website — Netlify build
+# Breezy SMP Official Website
 
-This is a redesigned, multi-page Breezy SMP website for the existing Netlify project and `breezysmp.net` domain. It keeps the current Netlify base-directory layout and includes generated Minecraft-style scenery, separate Home / Store / Ranks / Crates / Community pages, the product catalog, a cart, PayPal Sandbox checkout, and server-stat endpoints.
+This is the production website source for Breezy SMP, deployed with **Cloudflare Pages**. The site includes Home, Store, Ranks, Crates, and Community pages, responsive navigation, server status, registered-player stats, and PayPal **Sandbox-only** checkout.
 
-## Website features
+## Cloudflare Pages project settings
 
-- Separate navigation pages; the Store is its own tab/page, not a section buried below the homepage.
-- Cinematic floating-castle scene with cropped scene art reused in feature panels.
-- Mobile navigation and responsive layouts.
-- Server IP copy buttons and Discord links.
-- Live online-player count from the public Minecraft server status API for `breezysmp.net`.
-- Registered-player total from the optional Paper plugin in `paper-plugin/`.
-- Mangcoins, permanent and 30-day ranks, crate keys and key bundles.
-- Crate key and bundle prices are displayed, but purchase buttons remain disabled until the actual live crate loot tables and drop percentages are verified. No rewards or odds are invented.
-- Cart with server-side price validation.
-- PayPal Sandbox-only order creation and capture verification. Live PayPal is not enabled.
+Keep the existing Cloudflare Pages project and the `breezysmp.net` custom domain. Do not create a second production project or change DNS for this release.
 
-## Netlify project settings
+Configure the Pages project with:
 
-Keep the existing site, GitHub repository, and custom domain. Do not create a second Netlify site or change the current domain.
+- **Production branch:** `main`
+- **Root / base directory:** `breezy-smp-netlify-sandbox-build`
+- **Build command:** `npm run build`
+- **Build output directory:** `public`
+- **Functions:** Cloudflare Pages Functions in the `functions/` directory, alongside `public/`
 
-The ZIP keeps the same project folder name. If the repository remains nested, keep these settings:
+The `netlify/` directory is retained for legacy reference and compatibility only. Production API routes are implemented under `functions/api/`.
 
-- Base directory: `breezy-smp-netlify-sandbox-build`
-- Build command: `npm run build`
-- Publish directory: `public`
-- Functions directory: `netlify/functions`
+## Cloudflare bindings and environment variables
 
-If deploying the contents of the folder as the repository root instead, use a blank base directory, `public` as publish directory, and `netlify/functions` as functions directory.
+Configure these in the existing Pages project's Settings → Functions → Bindings, for both Production and Preview as appropriate.
 
-## Netlify environment variables
+### KV namespace bindings
 
-Keep the existing Sandbox credentials in Netlify. The functions accept either `PAYPAL_ENV` or `PAYPAL_ENVIRONMENT`, but the value must be `sandbox`.
+- Binding name `BREEZY_STATS_KV` → the existing `BREEZY_STATS` namespace.
+- Binding name `BREEZY_PAYPAL_KV` → a dedicated KV namespace for Sandbox order records and verified webhook event records.
 
-Required for checkout:
+Do not point the PayPal order binding at the stats namespace.
 
-- `PAYPAL_ENV` = `sandbox` (or keep `PAYPAL_ENVIRONMENT` = `sandbox`)
-- `PAYPAL_CLIENT_ID` = the PayPal Sandbox Client ID
-- `PAYPAL_CLIENT_SECRET` = the PayPal Sandbox Secret
+### Variables and secrets
 
-Optional:
+- `BREEZY_STATS_TOKEN`: secret shared with the BreezyStats Paper plugin. Never commit the value to Git.
+- `PAYPAL_ENVIRONMENT`: set to `sandbox`.
+- `PAYPAL_CLIENT_ID`: PayPal Sandbox app client ID (not secret).
+- `PAYPAL_CLIENT_SECRET`: PayPal Sandbox app secret; store as a Cloudflare secret.
+- `PAYPAL_WEBHOOK_ID`: optional Sandbox webhook ID, if webhook verification is configured.
+- `PAYPAL_MERCHANT_ID`: optional expected Sandbox merchant ID for extra capture verification.
 
-- `PAYPAL_WEBHOOK_ID` = the Sandbox webhook ID
-- `PAYPAL_MERCHANT_ID` = expected Sandbox merchant ID for additional capture verification
+The code intentionally targets PayPal's Sandbox API and refuses non-Sandbox environments. Do not enable Live payments as part of this launch.
 
-Never put `PAYPAL_CLIENT_SECRET` in the website files, GitHub, chat, or screenshots. The PayPal Business account owner should manage these credentials. The site code is deliberately locked to PayPal Sandbox.
+## API routes
 
-## Live online-player count
+Cloudflare Pages Functions provide:
 
-The `server-status` Netlify Function checks `https://api.mcsrvstat.us/3/breezysmp.net` and returns the current online count and server status. The upstream status service caches its results, so the displayed number may lag by a few minutes. If the server status provider is unavailable, the website displays `—` rather than inventing a count.
+- `GET /api/server/status`: live public Minecraft status for `breezysmp.net`.
+- `GET /api/server/registered-stats`: public registered-player total.
+- `POST /api/server/registered-stats`: authenticated stats update using `x-breezy-stats-token`.
+- `GET /api/paypal/config`: exposes only the Sandbox client ID and currency.
+- `POST /api/paypal/create-order`: validates username and product IDs/prices server-side, then creates a Sandbox order.
+- `POST /api/paypal/capture-order`: verifies the completed Sandbox capture against the stored order.
+- `POST /api/paypal/webhook`: verifies PayPal Sandbox webhook signatures.
 
-## Registered-player count (requires one-time server plugin setup)
+The browser never supplies authoritative prices. The server-side product catalog controls item IDs and prices. Crate keys and bundles are excluded from the checkout catalog until the real loot tables and exact odds are verified.
 
-A public Minecraft ping can report players currently online, but it cannot know how many unique players have ever joined. For that, this project includes a small Paper plugin in `paper-plugin/`.
+## BreezyStats setup
 
-The plugin reads `Bukkit.getOfflinePlayers().length` on the server thread and sends only that integer to the website. It does not send player names or UUIDs.
+The registered-player endpoint stores only the total number of registered players and its update timestamp; it does not expose player names or UUIDs.
 
-1. Have the server owner/admin set a long random value as the Netlify environment variable `BREEZY_STATS_TOKEN` (Functions scope).
-2. In `paper-plugin/src/main/resources/config.yml`, set `stats-token` to the exact same value. Do not commit the real token to GitHub.
-3. Build the plugin with Java 21 and Gradle from the `paper-plugin` directory: `gradle build`.
-4. The plugin JAR will be created under `paper-plugin/build/libs/`. The server owner/admin can install it like any other Paper plugin and restart the server during an approved maintenance window.
-5. After the plugin reports once, the website will show the registered-player total. Until then it deliberately displays `—` / `tracker not connected`, not a fake number.
+1. Set `BREEZY_STATS_TOKEN` as a Cloudflare Pages secret.
+2. Set the same token in the BreezyStats Paper plugin's private server configuration. Do not commit it.
+3. Confirm the `BREEZY_STATS_KV` binding points to the existing `BREEZY_STATS` namespace.
+4. Test `GET /api/server/registered-stats` and confirm it reports the existing count and `connected: true`.
 
-The plugin syncs on startup, when a player joins, and every configured interval (10 minutes by default).
+The plugin should send updates to `POST /api/server/registered-stats` with the `x-breezy-stats-token` header. Never put the token in browser JavaScript.
 
-## Crate reward policy
+## PayPal Sandbox safety
 
-The supplied project files did not include the live crate loot tables or drop percentages. The site therefore shows the confirmed key and bundle prices but keeps those products unavailable until the real contents and exact odds can be added. The server-side checkout catalog also excludes crate keys and bundles while sales are paused, so they cannot be purchased by bypassing the disabled buttons. Crate keys are separate cash-priced products and are not purchasable with Mangcoins.
+- Browser requests contain product IDs and quantities only.
+- The backend validates the Minecraft Java username, cart, catalog prices, order reference, currency, exact total, and completed capture status.
+- Capture retries use a stable `PayPal-Request-Id`.
+- Verified Sandbox purchases are recorded with `deliveryStatus: NOT_CONNECTED`; Minecraft item/rank delivery is not connected by this website code.
+- Sandbox purchases do not charge real money.
+- Keep Live checkout disabled until delivery is implemented, tested, and explicitly approved.
 
-## PayPal checkout behavior
+## Local checks
 
-- The browser sends product IDs and quantities only; the server owns all product names and prices.
-- The backend validates the Minecraft Java username and cart before creating an order.
-- Capture checks the PayPal order status, stored order reference, currency, exact total, and optional merchant ID.
-- Capture retries use a stable `PayPal-Request-Id` header so PayPal can return the original capture response instead of creating duplicate capture actions. The previous Netlify Blobs lock check has been removed because stale locks could reject an otherwise valid capture.
-- Verified Sandbox purchases are recorded with `deliveryStatus: NOT_CONNECTED` until a separate Minecraft delivery integration is implemented and tested.
-- Account sign-in remains a clearly labeled future feature; the current website does not create or authenticate player accounts.
-- Monthly ranks are one-time 30-day passes, not recurring subscriptions.
+Use a current Node.js LTS release:
 
-## Local development
+```bash
+npm install
+npm run check:cloudflare
+npm run build
+```
 
-1. Install Node.js LTS.
-2. From the project root, run `npm install`.
-3. Copy `.env.example` to `.env` and fill Sandbox credentials locally (never commit `.env`).
-4. Run `npm run dev`.
+`npm run check:cloudflare` syntax-checks the browser app and every Cloudflare Pages Function. `npm run build` runs those checks plus the retained legacy Netlify function checks.
 
-No backups, paid upgrades, new subscriptions, or Live-payment changes are required for this rebuild.
+For local Pages runtime testing, use the Cloudflare Wrangler/Pages development workflow with the required local bindings and secrets. Do not use real production secrets in local files or commit `.dev.vars`.
+
+## Release checklist
+
+- Confirm the Pages production branch and base/output directories above.
+- Confirm both KV bindings and all required secrets in the existing Pages project.
+- Run `npm run build` successfully.
+- Test the home/store/community pages on desktop and mobile.
+- Test server status and registered stats endpoints.
+- Confirm PayPal config reports `environment: sandbox`; do not perform a Live payment.
+- Verify checkout cannot include crate products and that no purchase claims successful Minecraft delivery.
+- Check the custom domain and HTTPS after deployment.
+
+No DNS changes, new paid subscriptions, server restarts, or Live-payment changes are required for a website code update.
