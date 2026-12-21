@@ -21,7 +21,10 @@ export async function onRequestGet({ request, env }) {
     const entries = [
       ...(plugin.results || []).map(row => ({ ...row, source: "server" })),
       ...(web.results || []).map(row => ({ ...row, source: "website" }))
-    ].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 150);
+    ].sort((a, b) => {
+      const stamp = value => typeof value === "number" ? value : Math.floor(Date.parse(value) / 1000) || 0;
+      return stamp(b.created_at) - stamp(a.created_at);
+    }).slice(0, 150);
     return json({ entries });
   } catch (error) {
     console.error("Staff audit lookup failed", error);
