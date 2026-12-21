@@ -1,0 +1,5 @@
+currency:
+  symbol: "$"
+  starting-balance: 0.0
+leaderboard:
+  entries: 10
