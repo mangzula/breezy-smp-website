@@ -263,6 +263,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "reportview" -> reportViewCommand(sender, args);
             case "stafflogs" -> staffLogsCommand(sender, args);
             case "history" -> historyCommand(sender, args);
+            case "staff" -> staffMenuCommand(sender, args);
             default -> false;
         };
     }
@@ -1076,6 +1077,93 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onStaffPlayerQuit(PlayerQuitEvent event) {
         reportPages.remove(event.getPlayer().getUniqueId());
+    }
+
+    private boolean staffMenuCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Use /staff in-game."); return true;
+        }
+        if (role(player.getUniqueId()).equals("MEMBER")) {
+            player.sendMessage("§cStaff only."); return true;
+        }
+        openStaffMenu(player);
+        return true;
+    }
+
+    private void openStaffMenu(Player player) {
+        Inventory menu = Bukkit.createInventory(null, 27, "§cBreezy Staff");
+        if (hasStaffPermission(player.getUniqueId(), "reports.review"))
+            menu.setItem(11, reportMenuItem(Material.PAPER, "§cReports", List.of("§7Review open reports")));
+        if (hasStaffPermission(player.getUniqueId(), "staff.audit.view")) {
+            menu.setItem(13, reportMenuItem(Material.BOOK, "§cAudit log", List.of("§7View recent staff actions")));
+            menu.setItem(15, reportMenuItem(Material.PLAYER_HEAD, "§cPlayer history", List.of("§7Select an online player")));
+        }
+        menu.setItem(22, reportMenuItem(Material.BARRIER, "§cClose", List.of()));
+        player.openInventory(menu);
+    }
+
+    private void openHistoryPlayers(Player player, int page) {
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        online.sort(java.util.Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+        int pages = Math.max(1, (online.size() + 44) / 45);
+        page = Math.max(1, Math.min(page, pages));
+        Inventory menu = Bukkit.createInventory(null, 54, "§cStaff Players " + page);
+        for (int i = 0; i < 45 && (page - 1) * 45 + i < online.size(); i++) {
+            Player target = online.get((page - 1) * 45 + i);
+            ItemStack head = reportMenuItem(Material.PLAYER_HEAD, "§f" + target.getName(), List.of("§7View history"));
+            var meta = head.getItemMeta();
+            if (meta instanceof org.bukkit.inventory.meta.SkullMeta skull) {
+                skull.setOwningPlayer(target); head.setItemMeta(skull);
+            }
+            menu.setItem(i, head);
+        }
+        if (page > 1) menu.setItem(45, reportMenuItem(Material.ARROW, "§fPrevious", List.of()));
+        menu.setItem(49, reportMenuItem(Material.BARRIER, "§cBack", List.of()));
+        if (page < pages) menu.setItem(53, reportMenuItem(Material.ARROW, "§fNext", List.of()));
+        player.openInventory(menu);
+    }
+
+    @EventHandler
+    public void onStaffMenuDrag(InventoryDragEvent event) {
+        String title = event.getView().getTitle();
+        if (title.equals("§cBreezy Staff") || title.startsWith("§cStaff Players ")) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onStaffMenuClick(InventoryClickEvent event) {
+        String title = event.getView().getTitle();
+        if (!title.equals("§cBreezy Staff") && !title.startsWith("§cStaff Players ")) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (role(player.getUniqueId()).equals("MEMBER")) { player.closeInventory(); return; }
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        if (title.equals("§cBreezy Staff")) {
+            if (slot == 22) { player.closeInventory(); return; }
+            if (slot == 11 && hasStaffPermission(player.getUniqueId(), "reports.review")) {
+                reportsCommand(player, new String[0]); return;
+            }
+            if (!hasStaffPermission(player.getUniqueId(), "staff.audit.view")) return;
+            if (slot == 13) { player.closeInventory(); staffLogsCommand(player, new String[0]); }
+            if (slot == 15) openHistoryPlayers(player, 1);
+            return;
+        }
+        if (!hasStaffPermission(player.getUniqueId(), "staff.audit.view")) { player.closeInventory(); return; }
+        int page;
+        try { page = Integer.parseInt(title.substring("§cStaff Players ".length())); }
+        catch (NumberFormatException ex) { return; }
+        if (slot == 49) { openStaffMenu(player); return; }
+        if (slot == 45) { openHistoryPlayers(player, page - 1); return; }
+        if (slot == 53) { openHistoryPlayers(player, page + 1); return; }
+        ItemStack item = event.getCurrentItem();
+        if (slot >= 45 || item == null || !(item.getItemMeta() instanceof org.bukkit.inventory.meta.SkullMeta skull)
+                || skull.getOwningPlayer() == null) return;
+        String target = skull.getOwningPlayer().getUniqueId().toString();
+        // Resolve the stored UUID rather than trusting a display name.
+        OfflinePlayer selected = Bukkit.getOfflinePlayer(UUID.fromString(target));
+        if (selected.getName() == null) return;
+        player.closeInventory();
+        historyCommand(player, new String[]{selected.getName()});
     }
 
     private boolean historyCommand(CommandSender sender, String[] args) {
