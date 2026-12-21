@@ -748,6 +748,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || !"mango_hoe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
         Block center = event.getClickedBlock();
         if (isSpawnSafe(center.getLocation())) {
+            event.setCancelled(true);
             player.sendMessage("§cMango Hoe abilities are disabled inside the spawn safe zone.");
             return;
         }
