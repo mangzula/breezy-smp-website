@@ -39,6 +39,9 @@ commands:
   invsee:
     description: Inspect an online player's inventory.
     usage: /invsee <player>
+  endersee:
+    description: Inspect an online player\x27s ender chest.
+    usage: /endersee <player>
   stafftp:
     description: Teleport to an online player.
     usage: /stafftp <player>
