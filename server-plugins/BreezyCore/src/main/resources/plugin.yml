@@ -1,13 +1,35 @@
 name: BreezyCore
-version: '0.1.0'
+version: '0.1.1'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  announcement:
+    description: Broadcast a server-wide announcement.
+    usage: /announcement <message>
+    aliases: [annoncment, announce]
+    permission: breezycore.announcement
+  mangshop:
+    description: Browse custom gear for Mangcoins.
+    usage: /mangshop
+    permission: breezycore.mangshop
+  rank:
+    description: View your purchased store rank.
+    usage: /rank
+    permission: breezycore.rank
+  crate:
+    aliases: [breezycrate]
+    description: Browse and open crates.
+    usage: /crate [item <combat|elite|breeze>|give <player> <combat|elite|breeze> <amount>]
+    permission: breezycore.crate
+  daily:
+    description: Claim your daily reward.
+    usage: /daily
+    permission: breezycore.daily
   breezygive:
     description: Give a development Breezy tool.
-    usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
+    usage: /breezygive <online-player> <mangopickaxe|mangoshovel|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
     permission: breezycore.admin
   money:
     description: View your Money balance.
@@ -19,8 +41,8 @@ commands:
     usage: /pay <player> <amount>
     permission: breezycore.pay
   sell:
-    description: Sell all eligible inventory items.
-    usage: /sell all
+    description: Open the sell menu.
+    usage: /sell
     permission: breezycore.sell
   transactions:
     description: View your recent transactions.
@@ -65,6 +87,10 @@ commands:
     description: Delete a saved home.
     usage: /delhome <name>
     permission: breezycore.homes
+  rtp:
+    description: Random teleport from spawn.
+    usage: /rtp
+    permission: breezycore.rtp
   spawn:
     description: Teleport to spawn.
     usage: /spawn
@@ -99,8 +125,16 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
-  breezycore.admin:
+  breezycore.announcement:
     default: op
+  breezycore.mangshop:
+    default: true
+  breezycore.crate:
+    default: true
+  breezycore.daily:
+    default: true
+  breezycore.admin:
+    default: false
   breezycore.money:
     default: true
   breezycore.pay:
@@ -128,7 +162,13 @@ permissions:
     default: true
   breezycore.homes:
     default: true
+  breezycore.rtp:
+    default: true
   breezycore.spawn:
     default: true
   breezycore.tpa:
+    default: true
+
+
+  breezycore.rank:
     default: true

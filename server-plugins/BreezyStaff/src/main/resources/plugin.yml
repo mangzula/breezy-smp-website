@@ -39,6 +39,9 @@ commands:
   invsee:
     description: Inspect an online player's inventory.
     usage: /invsee <player>
+  endersee:
+    description: Inspect an online player\x27s ender chest.
+    usage: /endersee <player>
   stafftp:
     description: Teleport to an online player.
     usage: /stafftp <player>
@@ -47,7 +50,25 @@ commands:
     usage: /report <player> <reason>
   reports:
     description: View open player reports.
-    usage: /reports
+    usage: /reports [page]
   reportclose:
     description: Close a reviewed player report.
     usage: /reportclose <id> [resolution]
+  reportview:
+    description: View report details and captured public-chat evidence.
+    usage: /reportview <id>
+  stafflogs:
+    description: View the BreezyStaff audit log.
+    usage: /stafflogs [page]
+
+  history:
+    description: View player punishment history.
+    usage: /history <player> [page]
+
+  staff:
+    description: Open the staff dashboard.
+    usage: /staff
+
+  staffnote:
+    description: Add or list private staff notes.
+    usage: /staffnote <player> <list|add> [note or page]

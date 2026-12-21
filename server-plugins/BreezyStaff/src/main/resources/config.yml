@@ -16,7 +16,13 @@ roles:
       - "moderation.freeze"
       - "moderation.inventory"
       - "moderation.teleport"
+      - "staff.alerts"
       - "reports.review"
+      - "staff.audit.view"
+      - "staff.notes"
+      - "moderation.kick"
+      - "moderation.mute"
+      - "moderation.warn"
   MODERATOR:
     permissions:
       - "staff.chat"
@@ -27,12 +33,36 @@ roles:
       - "moderation.inventory"
       - "moderation.teleport"
       - "moderation.warn"
+      - "staff.alerts"
       - "reports.review"
   HELPER:
     permissions:
       - "staff.chat"
       - "moderation.warn"
+      - "staff.alerts"
       - "reports.review"
+  JR_MOD:
+    permissions:
+      - "staff.chat"
+      - "staff.vanish"
+      - "moderation.mute"
+      - "moderation.kick"
+      - "moderation.warn"
+      - "staff.alerts"
+      - "reports.review"
+  SR_MOD:
+    permissions:
+      - "staff.chat"
+      - "staff.vanish"
+      - "moderation.mute"
+      - "moderation.kick"
+      - "moderation.freeze"
+      - "moderation.inventory"
+      - "moderation.teleport"
+      - "moderation.warn"
+      - "staff.alerts"
+      - "reports.review"
+      - "staff.notes"
   MEMBER:
     permissions: []
 storage:
@@ -40,3 +70,15 @@ storage:
   audit-file: audit.yml
 
 # Owners and co-owners can inspect server plugin/version commands.
+
+website:
+  api-base-url: "https://breezy-smp.pages.dev"
+  staff-token: ""
+  staff-sync-seconds: 120
+
+# Advisory only; mining counts are not proof of cheating.
+alerts:
+  ore:
+    enabled: true
+    window-seconds: 300
+    threshold: 12

@@ -9,8 +9,26 @@ economy:
 storage:
   balances-file: balances.yml
 
-# Set per-item prices using Bukkit Material names. No prices are enabled by default.
-sell-prices: {}
+# Draft base prices per item; review economy balance before release.
+# Bulk selling excludes spawners and items with metadata.
+sell-prices:
+  WHEAT: 1.00
+  CARROT: 1.00
+  POTATO: 1.00
+  BEETROOT: 1.00
+  SUGAR_CANE: 1.50
+  CACTUS: 1.50
+  MELON_SLICE: 0.50
+  PUMPKIN: 4.00
+  BONE: 1.00
+  ROTTEN_FLESH: 0.50
+  STRING: 1.00
+  GUNPOWDER: 2.00
+  IRON_INGOT: 5.00
+  GOLD_INGOT: 7.00
+  DIAMOND: 25.00
+  EMERALD: 15.00
+  NETHERITE_INGOT: 150.00
 
 # Main world used for the 200-block spawn safe zone.
 spawn-world: world
@@ -23,6 +41,8 @@ website:
 
 # Custom ability tuning. Distances are blocks; lift/strength are velocity values.
 abilities:
+  frost-trap-cooldown-seconds: 45 # provisional balance default; adjust after staging tests
+  wind-surge-cooldown-seconds: 30 # provisional balance default; adjust after staging tests
   frost-trap-range: 10.0
   wind-surge-range: 8.0
   wind-surge-strength: 2.0
@@ -30,3 +50,82 @@ abilities:
   wind-warden-range: 8.0
   wind-warden-strength: 2.5
   wind-warden-lift: 0.8
+
+# Mango Shovel Treasure Finder. Chance values are independent per eligible natural-terrain dig.
+treasure-finder:
+  enabled: true
+  natural-blocks: [DIRT, GRAVEL, SAND, STONE]
+  chances:
+    diamonds: 2
+    gold: 5
+    emeralds: 3
+    chest: 1
+  # Format: MATERIAL:minimum-amount:maximum-amount
+  chest-loot:
+    - "DIAMOND_BLOCK:1:2"
+    - "HEART_OF_THE_SEA:1:1"
+    - "NETHERITE_INGOT:2:4"
+    - "ANCIENT_DEBRIS:4:8"
+    - "ENCHANTED_GOLDEN_APPLE:1:1"
+    - "TOTEM_OF_UNDYING:1:1"
+    - "CONDUIT:1:1"
+    - "SHULKER_SHELL:2:4"
+    - "DIAMOND:8:16"
+
+# Approved 7-day daily reward cycle; test in staging before release.
+# UTC reset at midnight; consecutive days advance through the list, then repeat.
+# Each entry is a map: {money: "0.00", items: ["DIAMOND:1"]}.
+# Missing a day resets the streak. Item counts must fit one stack per entry.
+daily:
+  enabled: true
+  rewards:
+    - {money: "100.00", items: ["COOKED_BEEF:16"]}
+    - {money: "150.00", items: ["IRON_INGOT:8"]}
+    - {money: "200.00", items: ["GOLD_INGOT:8"]}
+    - {money: "250.00", items: ["ENDER_PEARL:4"]}
+    - {money: "350.00", items: ["DIAMOND:3"]}
+    - {money: "500.00", items: ["GOLDEN_APPLE:1"]}
+    - {money: "750.00", items: ["DIAMOND:5", "EXPERIENCE_BOTTLE:16"]}
+
+# Draft loot tables: MATERIAL:amount:weight. Review odds and rewards before enabling sales.
+# Store IDs match the website catalog. Keys are virtual, not tradable items.
+crates:
+  combat:
+    rewards: ["IRON_INGOT:32:25", "GOLD_INGOT:16:20", "DIAMOND:4:15", "EMERALD:8:12", "GOLDEN_APPLE:2:10", "ENDER_PEARL:8:8", "OBSIDIAN:16:6", "NETHERITE_SCRAP:1:4"]
+  elite:
+    rewards: ["DIAMOND:12:25", "EMERALD:16:20", "GOLDEN_APPLE:6:15", "OBSIDIAN:32:12", "ENDER_PEARL:16:10", "NETHERITE_SCRAP:3:8", "ENCHANTED_GOLDEN_APPLE:1:6", "NETHERITE_INGOT:1:4"]
+  breeze:
+    rewards: ["DIAMOND:32:22", "GOLDEN_APPLE:12:20", "EMERALD:32:16", "OBSIDIAN:64:12", "NETHERITE_SCRAP:6:10", "ENCHANTED_GOLDEN_APPLE:2:8", "NETHERITE_INGOT:2:7", "TOTEM_OF_UNDYING:1:5"]
+  store-products:
+    crate-combat: ["combat:1"]
+    crate-elite: ["elite:1"]
+    crate-breeze: ["breeze:1"]
+    bundle-combat: ["combat:3", "elite:1"]
+    bundle-elite: ["elite:3", "breeze:2"]
+    bundle-ultimate: ["combat:5", "elite:3", "breeze:2"]
+
+# Paid rank perks: explicitly approved permission nodes only.
+# Empty until the rank benefits are finalized. Staff permissions are never granted here.
+# Higher ranks retain lower-tier perks while both entitlements are active.
+rank-permissions:
+  breeze: []
+  gust: []
+  storm: []
+
+# Home limits per active paid rank. Defaults remain 3 until perks are approved.
+# Existing homes are retained after expiry; creating new homes respects the current limit.
+rank-home-limits:
+  breeze: 5
+  gust: 10
+  storm: 15
+
+# Mangshop prices in Mangcoins. Zero disables sale.
+mangshop:
+  prices:
+    mangopickaxe: 125
+    mangoshovel: 60
+    mangoaxe: 100
+    mangohoe: 40
+    breezesword: 175
+    breezespear: 200
+    breezetotem: 150

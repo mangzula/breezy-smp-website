@@ -1,0 +1,18 @@
+name: Build Breezy crate pack
+on:
+  push:
+    branches: [breezy-settings-expanded]
+    paths:
+      - 'resource-pack/**'
+      - '.github/workflows/breezy-crate-pack.yml'
+  workflow_dispatch:
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 resource-pack/build_crates.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Breezy-Crates
+          path: Breezy-Crates.zip
