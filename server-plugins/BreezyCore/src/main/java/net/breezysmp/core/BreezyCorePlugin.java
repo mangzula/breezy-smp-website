@@ -556,7 +556,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean emeralds = rollTreasureChance(random, "emeralds", 3);
         boolean chest = rollTreasureChance(random, "chest", 1);
         if (!diamonds && !gold && !emeralds && !chest) return;
-        if (!useAbilityCooldown(player, "treasure-finder", getConfig().getLong("treasure-finder.cooldown-seconds", 30L) * 1000L)) return;
+        long treasureCooldown = Math.max(0L, getConfig().getLong("treasure-finder.cooldown-seconds", 0L));
+        if (treasureCooldown > 0L && !useAbilityCooldown(player, "treasure-finder", treasureCooldown * 1000L)) return;
 
         if (diamonds) giveTreasureItem(player, new ItemStack(Material.DIAMOND));
         if (gold) giveTreasureItem(player, new ItemStack(Material.GOLD_INGOT));
