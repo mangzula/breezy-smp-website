@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  mangshop:
+    description: Browse custom gear for Mangcoins.
+    usage: /mangshop
+    permission: breezycore.mangshop
   rank:
     description: View your purchased store rank.
     usage: /rank
@@ -115,6 +119,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.mangshop:
+    default: true
   breezycore.crate:
     default: true
   breezycore.daily:
