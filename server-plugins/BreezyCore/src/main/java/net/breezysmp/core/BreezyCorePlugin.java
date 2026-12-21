@@ -1257,7 +1257,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onSpawnProtectionBlockBreak(BlockBreakEvent event) {
-        if (isSpawnSafe(event.getBlock().getLocation())) {
+        if (!event.getPlayer().isOp() && isSpawnSafe(event.getBlock().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cBlock breaking is disabled inside the spawn safe zone.");
         }
@@ -1265,7 +1265,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST)
     public void onSpawnProtectionBlockPlace(BlockPlaceEvent event) {
-        if (isSpawnSafe(event.getBlockPlaced().getLocation())) {
+        if (!event.getPlayer().isOp() && isSpawnSafe(event.getBlockPlaced().getLocation())) {
             event.setCancelled(true);
             event.getPlayer().sendMessage("§cBlock placing is disabled inside the spawn safe zone.");
         }
