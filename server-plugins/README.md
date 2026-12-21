@@ -38,6 +38,15 @@ In-game moderation respects the staff role hierarchy: a staff member cannot mode
 - The matching website endpoints and D1 migration are currently on the separate `store-verified-account-delivery` branch/PR. They must be reviewed and merged, and the D1 migration plus `BREEZY_STORE_DELIVERY_TOKEN` must be configured before delivery can work.
 - PayPal remains Sandbox-only. Do not enable Live payments.
 
+## Paper host configuration
+
+Some rules are controlled by Paper itself rather than a plugin. Before launch on Paper 1.21.11, verify:
+
+- `config/paper-global.yml`: keep `unsupported-settings.allow-piston-duplication: false` so TNT, carpet, and rail duplication remains disabled. Paper documents `false` as the default. <https://docs.papermc.io/paper/reference/global-configuration/>
+- `config/paper-world-defaults.yml`: keep `environment.nether-ceiling-void-damage-height: disabled` so the Nether roof remains accessible/buildable. Paper documents `disabled` as the default. <https://github.com/PaperMC/docs/blob/main/src/config/paper/paper-world-defaults.yml>
+
+The plugin cannot override these host-level settings; verify them on the actual server before launch.
+
 ## Release status
 This is a development build, not a live-server release. The CI workflow compiles and packages both JARs, but a successful compile is not proof of runtime compatibility. Before installation, test on a staging Paper 1.21.11 / Java 25 server, verify persistence across restarts, audit all permission paths, and complete the Sandbox delivery tests. Do not install these builds on the live server yet.
 
