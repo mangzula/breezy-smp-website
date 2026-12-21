@@ -264,6 +264,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             UUID uuid = player.getUniqueId();
             long last = lastMovement.getOrDefault(uuid, now);
             if (now - last >= 600_000L) continue;
+            // One Combat Key per 60 active minutes; event keys use /crate give.
+            String playPath = "active-key-minutes." + uuid;
+            int keyMinutes = Math.max(0, mangcoinsConfig.getInt(playPath, 0)) + 1;
+            if (keyMinutes >= 60) {
+                int oldKeys = crateKeys(uuid, "combat");
+                if (oldKeys < Integer.MAX_VALUE) {
+                    String keyPath = "crate-keys." + uuid + ".combat";
+                    mangcoinsConfig.set(keyPath, oldKeys + 1);
+                    mangcoinsConfig.set(playPath, 0);
+                    if (saveMangcoins()) player.sendMessage("§6+1 Combat Key §7(60 active minutes)");
+                    else { mangcoinsConfig.set(keyPath, oldKeys); mangcoinsConfig.set(playPath, 59); }
+                }
+            } else {
+                mangcoinsConfig.set(playPath, keyMinutes);
+                if (!saveMangcoins()) mangcoinsConfig.set(playPath, keyMinutes - 1);
+            }
             int minutes = activeMinutes.getOrDefault(uuid, 0) + 1;
             if (minutes >= 10) {
                 activeMinutes.put(uuid, 0);
@@ -475,6 +491,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             saveOrders();
             player.sendMessage("§eExtra items are queued until you have inventory space.");
         }
+        if (grantCrateKeys(id, "combat", 1)) player.sendMessage("§6+1 Combat Key §7(daily reward)");
+        else player.sendMessage("§cDaily key could not be saved; contact staff.");
         player.sendMessage("§aDaily reward claimed! §7Streak: §f" + streak + " §7| Money: §a$" + amount);
         return true;
     }
