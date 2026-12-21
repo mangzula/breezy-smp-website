@@ -371,7 +371,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "ah" -> auctionCommand(sender, args);
             case "mangshop" -> mangshopCommand(sender);
             case "mangcoins" -> mangcoinsCommand(sender);
-            case "orders" -> ordersCommand(sender, args);
+            case "orders" -> ordersCommand(sender, new String[0]);
             case "sethome" -> setHomeCommand(sender, args);
             case "home" -> homeCommand(sender, args);
             case "delhome" -> deleteHomeCommand(sender, args);
