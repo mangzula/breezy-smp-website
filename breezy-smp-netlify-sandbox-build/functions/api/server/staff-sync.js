@@ -1,7 +1,6 @@
 import { json } from "../../_lib/community.js";
 import { serverAuthorized } from "../../_lib/staff-auth.js";
 
-async 
 const uuidPattern = /^[a-f0-9]{8}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{12}$/i;
 const text = (value, max = 1000) => typeof value === "string" ? value.slice(0, max) : "";
 
