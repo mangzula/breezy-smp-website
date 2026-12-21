@@ -1,0 +1,15 @@
+name: BreezyStaff
+version: 0.1.0
+main: net.breezysmp.staff.BreezyStaffPlugin
+api-version: '1.21'
+description: Independent Breezy SMP staff roles and permission management.
+authors: [Mangzula]
+commands:
+  staffrole:
+    description: Assign a configured BreezyStaff role to a player.
+    usage: /staffrole <player> <role>
+    permission: breezystaff.manage
+permissions:
+  breezystaff.manage:
+    description: Manage BreezyStaff role assignments.
+    default: op
