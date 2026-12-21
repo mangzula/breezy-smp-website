@@ -1,37 +1,1817 @@
 package net.breezysmp.core;
 
-import net.breezysmp.core.economy.EconomyService;
-import net.breezysmp.core.economy.YamlEconomyService;
-import net.breezysmp.core.command.BalanceCommand;
-import net.breezysmp.core.command.PayCommand;
-import net.breezysmp.core.command.BaltopCommand;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Difficulty;
+import org.bukkit.GameRule;
+import org.bukkit.World;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.Material;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.entity.EntityResurrectEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.block.Block;
+import org.bukkit.util.Vector;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.Particle;
+import org.bukkit.block.TileState;
+import org.bukkit.entity.Item;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.meta.Damageable;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Set;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class BreezyCorePlugin extends JavaPlugin {
-    private EconomyService economy;
+import java.io.File;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.HashMap;
+import java.util.stream.Collectors;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+public final class BreezyCorePlugin extends JavaPlugin implements Listener {
+    private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
+    private final Map<UUID, Long> lastMovement = new HashMap<>();
+    private final Map<UUID, Integer> activeMinutes = new HashMap<>();
+    private final Map<UUID, Integer> mangcoins = new HashMap<>();
+    private File mangcoinsFile;
+    private YamlConfiguration mangcoinsConfig;
+    private final Map<UUID, Scoreboard> playerBoards = new HashMap<>();
+    private final Map<UUID, Objective> playerObjectives = new HashMap<>();
+    private final Map<UUID, List<String>> scoreboardLines = new HashMap<>();
+    private File balancesFile;
+    private YamlConfiguration balancesConfig;
+    private BigDecimal startingBalance;
+    private File transactionsFile;
+    private YamlConfiguration transactions;
+    private File auctionFile;
+    private YamlConfiguration auctions;
+    private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
+    private File ordersFile;
+    private YamlConfiguration orders;
+    private File homesFile;
+    private File socialFile;
+    private YamlConfiguration social;
+    private final Map<UUID, UUID> lastMessaged = new HashMap<>();
+    private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
+    private final HttpClient storeHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+    private YamlConfiguration homes;
+    private final Map<UUID, Long> combatUntil = new HashMap<>();
+    private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
+    private record TpaRequest(UUID requester, long expiresAt) {}
+    private NamespacedKey toolIdKey;
+    private NamespacedKey toolExpiryKey;
+    private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        this.economy = new YamlEconomyService(this);
-        getServer().getServicesManager().register(EconomyService.class, economy, this,
-                org.bukkit.plugin.ServicePriority.Normal);
-
-        getCommand("balance").setExecutor(new BalanceCommand(economy));
-        getCommand("pay").setExecutor(new PayCommand(economy));
-        getCommand("baltop").setExecutor(new BaltopCommand(economy));
-        getLogger().info("BreezyCore economy foundation enabled.");
+        toolIdKey = new NamespacedKey(this, "breezy_tool");
+        toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
+        startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
+        loadBalances();
+        if (!isEnabled()) return;
+        applyWorldRules();
+        transactionsFile = new File(getDataFolder(), "transactions.yml");
+        transactions = YamlConfiguration.loadConfiguration(transactionsFile);
+        auctionFile = new File(getDataFolder(), "auctions.yml");
+        auctions = YamlConfiguration.loadConfiguration(auctionFile);
+        ordersFile = new File(getDataFolder(), "orders.yml");
+        orders = YamlConfiguration.loadConfiguration(ordersFile);
+        homesFile = new File(getDataFolder(), "homes.yml");
+        homes = YamlConfiguration.loadConfiguration(homesFile);
+        socialFile = new File(getDataFolder(), "social.yml");
+        social = YamlConfiguration.loadConfiguration(socialFile);
+        mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
+        mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
+        ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
+        if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
+        Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
+        Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
+        Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
+        Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
+                Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
+        Bukkit.getPluginManager().registerEvents(this, this);
+        getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
 
     @Override
     public void onDisable() {
-        if (economy != null) {
-            economy.save();
-            getServer().getServicesManager().unregister(EconomyService.class, economy);
+        saveBalances();
+        saveTransactions();
+        saveAuctions();
+        saveOrders();
+        saveHomes();
+        saveSocial();
+        saveMangcoins();
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        UUID uuid = event.getPlayer().getUniqueId();
+        if (!balances.containsKey(uuid)) {
+            balances.put(uuid, startingBalance);
+            saveBalances();
+        }
+        claimPendingReturns(event.getPlayer());
+        List<?> pendingOrderItems = orders.getList("pending-items." + uuid, List.of());
+        if (!pendingOrderItems.isEmpty()) {
+            List<ItemStack> remaining = new ArrayList<>();
+            for (Object value : pendingOrderItems) if (!(value instanceof ItemStack item) || !giveItemSafely(event.getPlayer(), item)) { if (value instanceof ItemStack item) remaining.add(item); }
+            orders.set("pending-items." + uuid, remaining.isEmpty() ? null : remaining);
+            saveOrders();
+        }
+        expireAuctions();
+        expireOrders();
+        lastMovement.put(uuid, System.currentTimeMillis());
+        createScoreboard(event.getPlayer());
+        notifyFriends(event.getPlayer(), true);
+    }
+
+    @EventHandler
+    public void onPlayerMove(PlayerMoveEvent event) {
+        if (event.getTo() == null) return;
+        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
+                || event.getFrom().getBlockY() != event.getTo().getBlockY()
+                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()) {
+            lastMovement.put(event.getPlayer().getUniqueId(), System.currentTimeMillis());
         }
     }
 
-    public EconomyService getEconomy() {
-        return economy;
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        if (inCombat(event.getPlayer())) {
+            getLogger().info(event.getPlayer().getName() + " disconnected while combat-tagged; applying combat-log death.");
+            event.getPlayer().setHealth(0.0);
+        }
+        UUID quittingId = event.getPlayer().getUniqueId();
+        lastMovement.remove(quittingId);
+        combatUntil.remove(quittingId);
+        tpaRequests.remove(quittingId);
+        tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
+        pendingAuctionConfirmations.remove(quittingId);
+        lastChatMessage.remove(quittingId);
+        abilityCooldowns.remove(quittingId);
+        lastMessaged.remove(quittingId);
+        lastMessaged.values().removeIf(quittingId::equals);
+        notifyFriends(event.getPlayer(), false);
+        playerBoards.remove(event.getPlayer().getUniqueId());
+        playerObjectives.remove(event.getPlayer().getUniqueId());
+        scoreboardLines.remove(event.getPlayer().getUniqueId());
+    }
+
+    private void processActiveMinutes() {
+        long now = System.currentTimeMillis();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            UUID uuid = player.getUniqueId();
+            long last = lastMovement.getOrDefault(uuid, now);
+            if (now - last >= 600_000L) continue;
+            int minutes = activeMinutes.getOrDefault(uuid, 0) + 1;
+            if (minutes >= 10) {
+                activeMinutes.put(uuid, 0);
+                mangcoins.put(uuid, mangcoins.getOrDefault(uuid, 0) + 1);
+                player.sendMessage("§6+1 Mangcoin §7(10 active minutes)");
+                saveMangcoins();
+            } else activeMinutes.put(uuid, minutes);
+        }
+    }
+
+    private boolean saveMangcoins() {
+        if (mangcoinsConfig == null || mangcoinsFile == null) return false;
+        mangcoinsConfig.set("balances", null);
+        for (Map.Entry<UUID, Integer> entry : mangcoins.entrySet()) mangcoinsConfig.set("balances." + entry.getKey(), entry.getValue());
+        try { mangcoinsConfig.save(mangcoinsFile); return true; }
+        catch (IOException exception) { getLogger().severe("Could not save Mangcoin balances: " + exception.getMessage()); return false; }
+    }
+
+    private BigDecimal money(String input) {
+        try {
+            return new BigDecimal(input).setScale(2, RoundingMode.DOWN);
+        } catch (NumberFormatException exception) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
+        }
+    }
+
+    private BigDecimal balance(UUID uuid) {
+        return balances.computeIfAbsent(uuid, ignored -> startingBalance);
+    }
+
+    private void loadBalances() {
+        balancesFile = new File(getDataFolder(), getConfig().getString("storage.balances-file", "balances.yml"));
+        if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
+            getLogger().severe("Could not create plugin data directory; disabling BreezyCore to protect economy data.");
+            Bukkit.getPluginManager().disablePlugin(this);
+            return;
+        }
+        balancesConfig = YamlConfiguration.loadConfiguration(balancesFile);
+        ConfigurationSection section = balancesConfig.getConfigurationSection("balances");
+        if (section == null) return;
+        for (String key : section.getKeys(false)) {
+            try {
+                balances.put(UUID.fromString(key), money(String.valueOf(section.get(key))));
+            } catch (IllegalArgumentException exception) {
+                getLogger().warning("Skipping invalid balance UUID: " + key);
+            }
+        }
+    }
+
+    private void saveBalances() {
+        if (balancesConfig == null || balancesFile == null) return;
+        balancesConfig.set("balances", null);
+        for (Map.Entry<UUID, BigDecimal> entry : balances.entrySet()) {
+            balancesConfig.set("balances." + entry.getKey(), entry.getValue().toPlainString());
+        }
+        try {
+            balancesConfig.save(balancesFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not save economy balances: " + exception.getMessage());
+        }
+    }
+
+    private String format(BigDecimal amount) {
+        return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString();
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        return switch (command.getName().toLowerCase()) {
+            case "money" -> moneyCommand(sender);
+            case "pay" -> payCommand(sender, args);
+            case "baltop" -> baltopCommand(sender);
+            case "sell" -> sellCommand(sender, args);
+            case "transactions" -> transactionsCommand(sender);
+            case "ah" -> auctionCommand(sender, args);
+            case "mangcoins" -> mangcoinsCommand(sender);
+            case "orders" -> ordersCommand(sender, args);
+            case "sethome" -> setHomeCommand(sender, args);
+            case "home" -> homeCommand(sender, args);
+            case "delhome" -> deleteHomeCommand(sender, args);
+            case "spawn" -> spawnCommand(sender);
+            case "tpa" -> tpaCommand(sender, args);
+            case "tpaccept" -> tpAcceptCommand(sender);
+            case "tpdeny" -> tpDenyCommand(sender);
+            case "friend" -> friendCommand(sender, args);
+            case "settings" -> settingsCommand(sender);
+            case "msg" -> messageCommand(sender, args);
+            case "reply" -> replyCommand(sender, args);
+            case "ignore" -> ignoreCommand(sender, args);
+            case "msgtoggle" -> messageToggleCommand(sender);
+            case "breezygive" -> breezyGiveCommand(sender, args);
+            default -> false;
+        };
+    }
+
+
+
+
+
+    private boolean breezyGiveCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof org.bukkit.command.ConsoleCommandSender) && !sender.hasPermission("breezycore.admin")) {
+            sender.sendMessage("You do not have permission to give Breezy tools.");
+            return true;
+        }
+        if (args.length != 2) {
+            sender.sendMessage("Usage: /breezygive <online-player> <mangopickaxe>");
+            return true;
+        }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null) {
+            sender.sendMessage("That player must be online.");
+            return true;
+        }
+        String toolName = args[1].toLowerCase();
+        ItemStack tool;
+        ItemMeta meta;
+        if (toolName.equals("mangopickaxe")) {
+            tool = new ItemStack(Material.NETHERITE_PICKAXE);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Pickaxe");
+            meta.setLore(List.of("§7Efficiency V", "§7Fortune III", "§7Unbreaking III", "§e3x3 Mining", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_pickaxe");
+        } else if (toolName.equals("breezesword")) {
+            tool = new ItemStack(Material.NETHERITE_SWORD);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§b§lBreeze Sword");
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Frost Trap", "§7Freeze 3s + Slowness 5s", "§8Cooldown: 5 minutes", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_sword");
+        } else if (toolName.equals("breezetotem")) {
+            tool = new ItemStack(Material.TOTEM_OF_UNDYING);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§b§lBreeze Totem");
+            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Consumed on use · No expiry"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("vanishing_curse")), 1, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_totem");
+        } else if (toolName.equals("breezespear")) {
+            Material spearType = Material.matchMaterial("NETHERITE_SPEAR");
+            tool = new ItemStack(spearType == null ? Material.TRIDENT : spearType);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§b§lBreeze Spear");
+            meta.setLore(List.of("§7Sharpness V", "§7Unbreaking III", "§eF: Wind Surge", "§7Knock back nearby players", "§7Gain Speed II for 5s", "§8Cooldown: 3 minutes", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("sharpness")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_spear");
+        } else if (toolName.equals("mangohoe")) {
+            tool = new ItemStack(Material.NETHERITE_HOE);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Hoe");
+            meta.setLore(List.of("§7Efficiency V", "§7Unbreaking III", "§7Fortune III", "§eRight-click: 3x3 Advanced Farming", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_hoe");
+        } else if (toolName.equals("mangoaxe")) {
+            tool = new ItemStack(Material.NETHERITE_AXE);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Axe");
+            meta.setLore(List.of("§7Efficiency V", "§7Unbreaking III", "§7Silk Touch", "§eVein Mine: connected tree logs", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
+        } else {
+            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe, breezesword, breezespear, breezetotem");
+            return true;
+        }
+        meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
+        tool.setItemMeta(meta);
+        Map<Integer, ItemStack> leftovers = target.getInventory().addItem(tool);
+        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+        sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
+        target.sendMessage("§6You received a Mango Pickaxe.");
+        return true;
+    }
+
+    @EventHandler
+    public void onMangoPickaxeMine(BlockBreakEvent event) {
+        if (event.isCancelled()) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_PICKAXE || !tool.hasItemMeta()
+                || !tool.getItemMeta().getPersistentDataContainer().has(toolIdKey, PersistentDataType.STRING)
+                || !"mango_pickaxe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Pickaxe has expired.");
+            event.setCancelled(true);
+            return;
+        }
+
+        Vector direction = player.getLocation().getDirection();
+        double ax = Math.abs(direction.getX()), ay = Math.abs(direction.getY()), az = Math.abs(direction.getZ());
+        int[][] offsets = new int[8][2];
+        int index = 0;
+        for (int a = -1; a <= 1; a++) {
+            for (int b = -1; b <= 1; b++) {
+                if (a == 0 && b == 0) continue;
+                offsets[index++] = new int[]{a, b};
+            }
+        }
+        for (int[] offset : offsets) {
+            int dx = 0, dy = 0, dz = 0;
+            if (ay >= ax && ay >= az) { dx = offset[0]; dz = offset[1]; }
+            else if (ax >= az) { dy = offset[0]; dz = offset[1]; }
+            else { dx = offset[0]; dy = offset[1]; }
+
+            Block extra = event.getBlock().getRelative(dx, dy, dz);
+            if (extra.getType().isAir() || extra.getState() instanceof TileState || isProtectedToolBlock(extra.getType())) continue;
+            extra.breakNaturally(tool);
+            if (!damageExtraToolUse(player, tool)) break;
+            tool = player.getInventory().getItemInMainHand();
+            if (tool == null || tool.getType().isAir()) break;
+        }
+    }
+
+
+
+
+
+
+    @EventHandler
+    public void onBreezeTotemPop(EntityResurrectEvent event) {
+        if (!(event.getEntity() instanceof Player player) || event.isCancelled() || event.getHand() == null) return;
+        ItemStack used = player.getInventory().getItem(event.getHand());
+        if (used == null || !used.hasItemMeta()
+                || !"breeze_totem".equals(used.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isSpawnSafe(player.getLocation())) return;
+        double range = getConfig().getDouble("abilities.wind-warden-range", 8.0);
+        int pushed = 0;
+        for (Player target : Bukkit.getOnlinePlayers()) {
+            if (target.equals(player) || !target.getWorld().equals(player.getWorld())
+                    || isSpawnSafe(target.getLocation())
+                    || target.getLocation().distanceSquared(player.getLocation()) > range * range) continue;
+            Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector());
+            if (away.lengthSquared() < 0.001) away = player.getLocation().getDirection();
+            away.normalize().multiply(getConfig().getDouble("abilities.wind-warden-strength", 2.5));
+            away.setY(getConfig().getDouble("abilities.wind-warden-lift", 0.8));
+            target.setVelocity(away);
+            pushed++;
+        }
+        player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 1, 0), 70, 1.2, 0.8, 1.2, 0.15);
+        player.sendMessage("§bWind Warden activated. Pushed back " + pushed + " nearby player(s).");
+    }
+
+    @EventHandler
+    public void onBreezeAbility(PlayerSwapHandItemsEvent event) {
+        Player player = event.getPlayer();
+        ItemStack held = player.getInventory().getItemInMainHand();
+        if (held == null || !held.hasItemMeta()) return;
+        String id = held.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING);
+        if (!"breeze_sword".equals(id) && !"breeze_spear".equals(id)) return;
+        event.setCancelled(true);
+        if (isToolExpired(held)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cThat Breeze tool has expired.");
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        long readyAt = abilityCooldowns.getOrDefault(uuid, 0L);
+        if (readyAt > now) {
+            player.sendMessage("§cAbility cooldown: " + Math.max(1, (readyAt - now + 999) / 1000) + "s.");
+            return;
+        }
+        if (isSpawnSafe(player.getLocation())) {
+            player.sendMessage("§cBreeze abilities cannot be used inside the spawn safe zone.");
+            return;
+        }
+        if ("breeze_sword".equals(id)) {
+            Player target = getAimedPlayer(player, getConfig().getDouble("abilities.frost-trap-range", 10.0));
+            if (target == null || isSpawnSafe(target.getLocation())) {
+                player.sendMessage("§7Aim at a player outside spawn to use Frost Trap.");
+                return;
+            }
+            target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 60, 255, false, true, true));
+            target.getWorld().spawnParticle(Particle.BLOCK, target.getLocation().add(0, 1, 0),
+                    45, 0.45, 0.75, 0.45, Material.ICE.createBlockData());
+            target.sendMessage("§bFrost Trap: you are frozen!");
+            player.sendMessage("§bFrost Trap activated on " + target.getName() + ".");
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (target.isOnline()) {
+                    target.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 1, false, true, true));
+                    target.sendMessage("§bFrost Trap released. Slowness remains briefly.");
+                }
+            }, 60L);
+            abilityCooldowns.put(uuid, now + 300_000L);
+        } else {
+            double range = getConfig().getDouble("abilities.wind-surge-range", 8.0);
+            int hit = 0;
+            for (Player target : Bukkit.getOnlinePlayers()) {
+                if (target.equals(player) || isSpawnSafe(target.getLocation())) continue;
+                if (target.getWorld().equals(player.getWorld()) && target.getLocation().distanceSquared(player.getLocation()) <= range * range) {
+                    Vector push = target.getLocation().toVector().subtract(player.getLocation().toVector());
+                    if (push.lengthSquared() < 0.001) push = player.getLocation().getDirection();
+                    push.normalize().multiply(getConfig().getDouble("abilities.wind-surge-strength", 2.0));
+                    push.setY(getConfig().getDouble("abilities.wind-surge-lift", 0.7));
+                    target.setVelocity(push);
+                    hit++;
+                }
+            }
+            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 100, 1, false, true, true));
+            player.sendMessage("§bWind Surge hit " + hit + " nearby player(s). Speed II granted for 5 seconds.");
+            abilityCooldowns.put(uuid, now + 180_000L);
+        }
+    }
+
+    private Player getAimedPlayer(Player player, double range) {
+        Vector direction = player.getEyeLocation().getDirection().normalize();
+        Player closest = null;
+        double closestDistance = range + 1.0;
+        for (Player candidate : Bukkit.getOnlinePlayers()) {
+            if (candidate.equals(player) || !candidate.getWorld().equals(player.getWorld())) continue;
+            Vector to = candidate.getEyeLocation().toVector().subtract(player.getEyeLocation().toVector());
+            double distance = to.length();
+            if (distance > range || distance < 0.01) continue;
+            double alignment = direction.dot(to.normalize());
+            if (alignment < 0.94) continue;
+            if (distance < closestDistance) {
+                closest = candidate;
+                closestDistance = distance;
+            }
+        }
+        return closest;
+    }
+
+    @EventHandler
+    public void onMangoHoeUse(PlayerInteractEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || event.getClickedBlock() == null) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_HOE || !tool.hasItemMeta()
+                || !"mango_hoe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        Block center = event.getClickedBlock();
+        if (center.getType() == Material.FARMLAND && isFarmCrop(center.getRelative(0, 1, 0).getType())) {
+            center = center.getRelative(0, 1, 0);
+        }
+        if (!isFarmCrop(center.getType()) && !isTillable(center.getType())) return;
+        event.setCancelled(true);
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Hoe has expired.");
+            return;
+        }
+        int changed = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Block target = center.getRelative(dx, 0, dz);
+                boolean processed = false;
+                if (isFarmCrop(target.getType()) && target.getBlockData() instanceof Ageable ageable
+                        && ageable.getAge() >= ageable.getMaximumAge()) {
+                    Collection<ItemStack> drops = target.getDrops(tool, player);
+                    for (ItemStack drop : drops) {
+                        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(drop);
+                        for (ItemStack leftover : leftovers.values()) target.getWorld().dropItemNaturally(target.getLocation(), leftover);
+                    }
+                    Material seed = farmSeed(target.getType());
+                    if (seed != null && player.getInventory().contains(seed)) {
+                        player.getInventory().removeItem(new ItemStack(seed, 1));
+                        ageable.setAge(0);
+                        target.setBlockData(ageable);
+                    } else {
+                        target.setType(Material.AIR);
+                    }
+                    changed++;
+                    processed = true;
+                } else if (isTillable(target.getType()) && target.getRelative(0, 1, 0).getType().isAir()) {
+                    target.setType(Material.FARMLAND);
+                    changed++;
+                    processed = true;
+                }
+                if (processed) {
+                    if (!damageExtraToolUse(player, tool)) return;
+                    tool = player.getInventory().getItemInMainHand();
+                    if (tool == null || tool.getType().isAir()) return;
+                }
+            }
+        }
+        if (changed > 0) player.sendMessage("§6Mango Hoe §7processed " + changed + " farm blocks.");
+    }
+
+    private boolean isFarmCrop(Material material) {
+        return material == Material.WHEAT || material == Material.CARROTS
+                || material == Material.POTATOES || material == Material.BEETROOTS
+                || material == Material.NETHER_WART;
+    }
+
+    private Material farmSeed(Material crop) {
+        return switch (crop) {
+            case WHEAT -> Material.WHEAT_SEEDS;
+            case CARROTS -> Material.CARROT;
+            case POTATOES -> Material.POTATO;
+            case BEETROOTS -> Material.BEETROOT_SEEDS;
+            case NETHER_WART -> Material.NETHER_WART;
+            default -> null;
+        };
+    }
+
+    private boolean isTillable(Material material) {
+        return material == Material.DIRT || material == Material.GRASS_BLOCK || material == Material.COARSE_DIRT;
+    }
+
+    @EventHandler
+    public void onMangoAxeMine(BlockBreakEvent event) {
+        if (event.isCancelled()) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_AXE || !tool.hasItemMeta()
+                || !"mango_axe".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))) return;
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Axe has expired.");
+            event.setCancelled(true);
+            return;
+        }
+        Block start = event.getBlock();
+        if (!isTreeLog(start.getType())) return;
+
+        ArrayDeque<Block> queue = new ArrayDeque<>();
+        Set<String> visited = new HashSet<>();
+        List<Block> connectedLogs = new ArrayList<>();
+        queue.add(start);
+        while (!queue.isEmpty() && connectedLogs.size() < 256) {
+            Block current = queue.removeFirst();
+            String key = current.getX() + ":" + current.getY() + ":" + current.getZ();
+            if (!visited.add(key) || !isTreeLog(current.getType())) continue;
+            if (Math.abs(current.getX() - start.getX()) > 16
+                    || Math.abs(current.getY() - start.getY()) > 16
+                    || Math.abs(current.getZ() - start.getZ()) > 16) continue;
+            connectedLogs.add(current);
+            for (int dx = -1; dx <= 1; dx++) for (int dy = -1; dy <= 1; dy++) for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dy == 0 && dz == 0) continue;
+                Block neighbor = current.getRelative(dx, dy, dz);
+                if (!visited.contains(neighbor.getX() + ":" + neighbor.getY() + ":" + neighbor.getZ())
+                        && isTreeLog(neighbor.getType())) queue.addLast(neighbor);
+            }
+        }
+        for (Block log : connectedLogs) {
+            if (log.equals(start) || log.getType().isAir()) continue;
+            log.breakNaturally(tool);
+            if (!damageExtraToolUse(player, tool)) break;
+            tool = player.getInventory().getItemInMainHand();
+            if (tool == null || tool.getType().isAir()) break;
+        }
+    }
+
+    private boolean isTreeLog(Material material) {
+        String name = material.name();
+        return name.endsWith("_LOG") || name.endsWith("_WOOD")
+                || name.endsWith("_STEM") || name.endsWith("_HYPHAE");
+    }
+
+    private boolean isToolExpired(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) return false;
+        Long expiry = stack.getItemMeta().getPersistentDataContainer().get(toolExpiryKey, PersistentDataType.LONG);
+        return expiry != null && expiry <= System.currentTimeMillis();
+    }
+
+    private void expireTools() {
+        long now = System.currentTimeMillis();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            ItemStack[] contents = player.getInventory().getContents();
+            boolean changed = false;
+            for (int i = 0; i < contents.length; i++) {
+                ItemStack stack = contents[i];
+                if (stack == null || !stack.hasItemMeta()) continue;
+                Long expiry = stack.getItemMeta().getPersistentDataContainer().get(toolExpiryKey, PersistentDataType.LONG);
+                if (expiry != null && expiry <= now) {
+                    contents[i] = null;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                player.getInventory().setContents(contents);
+                player.sendMessage("§cAn expired Breezy tool was removed from your inventory.");
+            }
+        }
+        for (World world : Bukkit.getWorlds()) {
+            for (Item dropped : world.getEntitiesByClass(Item.class)) {
+                if (isToolExpired(dropped.getItemStack())) dropped.remove();
+            }
+        }
+    }
+
+    private boolean isProtectedToolBlock(Material material) {
+        return switch (material) {
+            case BEDROCK, BARRIER, END_PORTAL_FRAME, END_PORTAL, END_GATEWAY,
+                    COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK,
+                    STRUCTURE_BLOCK, JIGSAW, MOVING_PISTON -> true;
+            default -> false;
+        };
+    }
+
+    private boolean damageExtraToolUse(Player player, ItemStack tool) {
+        ItemMeta meta = tool.getItemMeta();
+        if (!(meta instanceof Damageable damageable)) return true;
+        Enchantment unbreaking = Enchantment.getByKey(NamespacedKey.minecraft("unbreaking"));
+        int level = unbreaking == null ? 0 : meta.getEnchantLevel(unbreaking);
+        if (ThreadLocalRandom.current().nextInt(level + 1) != 0) return true;
+        int nextDamage = damageable.getDamage() + 1;
+        if (nextDamage >= tool.getType().getMaxDurability()) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Pickaxe broke.");
+            return false;
+        }
+        damageable.setDamage(nextDamage);
+        tool.setItemMeta(meta);
+        player.getInventory().setItemInMainHand(tool);
+        return true;
+    }
+
+    private void applyWorldRules() {
+        for (World world : Bukkit.getWorlds()) {
+            world.setDifficulty(Difficulty.HARD);
+            world.getWorldBorder().setSize(50_000.0);
+            world.setGameRule(GameRule.KEEP_INVENTORY, false);
+            world.setGameRule(GameRule.DO_INSOMNIA, true);
+            world.setGameRule(GameRule.NATURAL_REGENERATION, true);
+            world.setGameRule(GameRule.PLAYERS_SLEEPING_PERCENTAGE, 101);
+        }
+    }
+
+    private void createScoreboard(Player player) {
+        var manager = Bukkit.getScoreboardManager();
+        if (manager == null) return;
+        Scoreboard board = manager.getNewScoreboard();
+        Objective objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
+        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+        playerBoards.put(player.getUniqueId(), board);
+        playerObjectives.put(player.getUniqueId(), objective);
+        scoreboardLines.put(player.getUniqueId(), new ArrayList<>());
+        player.setScoreboard(board);
+        updateScoreboard(player);
+    }
+
+    private void refreshScoreboards() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (!playerObjectives.containsKey(player.getUniqueId())) createScoreboard(player);
+            else updateScoreboard(player);
+        }
+    }
+
+    private void updateScoreboard(Player player) {
+        UUID uuid = player.getUniqueId();
+        Objective objective = playerObjectives.get(uuid);
+        Scoreboard board = playerBoards.get(uuid);
+        if (objective == null || board == null) return;
+        for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
+        List<String> lines = List.of(
+                "§7Money: §a" + format(balance(uuid)),
+                "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
+                "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
+                "§7Ping: §f" + Math.max(0, player.getPing()) + "ms"
+        );
+        int score = lines.size();
+        for (String line : lines) objective.getScore(line).setScore(score--);
+        scoreboardLines.put(uuid, lines);
+    }
+
+
+    @EventHandler
+    public void onGlobalChat(AsyncPlayerChatEvent event) {
+        long now = System.currentTimeMillis();
+        UUID uuid = event.getPlayer().getUniqueId();
+        Long previous = lastChatMessage.putIfAbsent(uuid, now);
+        if (previous != null && now - previous < 5_000L) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cPlease wait before sending another chat message.");
+            return;
+        }
+        lastChatMessage.put(uuid, now);
+    }
+
+
+    @EventHandler
+    public void onSpawnEntityExplosion(EntityExplodeEvent event) {
+        if (isSpawnSafe(event.getEntity().getLocation())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onSpawnBlockExplosion(BlockExplodeEvent event) {
+        if (isSpawnSafe(event.getBlock().getLocation())) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void onCombatDamage(EntityDamageByEntityEvent event) {
+        if (event.isCancelled() || !(event.getEntity() instanceof Player victim)) return;
+        Player attacker = null;
+        if (event.getDamager() instanceof Player direct) attacker = direct;
+        else if (event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player shooter) attacker = shooter;
+        if (attacker == null || attacker.equals(victim)) return;
+        if (isSpawnSafe(victim.getLocation()) || isSpawnSafe(attacker.getLocation())) { event.setCancelled(true); return; }
+        long until = System.currentTimeMillis() + 20_000L;
+        combatUntil.put(attacker.getUniqueId(), until);
+        combatUntil.put(victim.getUniqueId(), until);
+    }
+
+    private boolean inCombat(Player player) {
+        return combatUntil.getOrDefault(player.getUniqueId(), 0L) > System.currentTimeMillis();
+    }
+
+    private void saveHomes() {
+        if (homes == null || homesFile == null) return;
+        try { homes.save(homesFile); }
+        catch (IOException exception) { getLogger().severe("Could not save homes: " + exception.getMessage()); }
+    }
+
+    private boolean isSpawnSafe(Location location) {
+        if (location.getWorld() == null || !location.getWorld().getName().equals(getConfig().getString("spawn-world", "world"))) return false;
+        Location spawn = location.getWorld().getSpawnLocation();
+        double dx = location.getX() - spawn.getX();
+        double dz = location.getZ() - spawn.getZ();
+        return dx * dx + dz * dz <= 200.0 * 200.0;
+    }
+
+    private boolean setHomeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length > 1) { player.sendMessage("Usage: /sethome [name]"); return true; }
+        if (isSpawnSafe(player.getLocation())) { player.sendMessage("You cannot set a home inside the spawn safe zone."); return true; }
+        String name = args.length == 0 ? "home" : args[0].toLowerCase();
+        if (!name.matches("[a-z0-9_-]{1,16}")) { player.sendMessage("Home names can use letters, numbers, _ and - (max 16)."); return true; }
+        String root = player.getUniqueId() + ".homes";
+        ConfigurationSection section = homes.getConfigurationSection(root);
+        if (section == null || !section.contains(name)) {
+            int count = section == null ? 0 : section.getKeys(false).size();
+            if (count >= 3) { player.sendMessage("You have reached the default limit of 3 homes."); return true; }
+        }
+        Location loc = player.getLocation();
+        String home = root + "." + name;
+        homes.set(home + ".world", loc.getWorld().getName());
+        homes.set(home + ".x", loc.getX());
+        homes.set(home + ".y", loc.getY());
+        homes.set(home + ".z", loc.getZ());
+        homes.set(home + ".yaw", loc.getYaw());
+        homes.set(home + ".pitch", loc.getPitch());
+        saveHomes();
+        player.sendMessage("Saved home '" + name + "'.");
+        return true;
+    }
+
+    private boolean homeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
+        if (args.length > 1) { player.sendMessage("Usage: /home [name]"); return true; }
+        String name = args.length == 0 ? "home" : args[0].toLowerCase();
+        String root = player.getUniqueId() + ".homes." + name;
+        if (!homes.contains(root + ".world")) { player.sendMessage("That home does not exist."); return true; }
+        World world = Bukkit.getWorld(homes.getString(root + ".world", ""));
+        if (world == null) { player.sendMessage("That home's world is unavailable."); return true; }
+        Location destination = new Location(world, homes.getDouble(root + ".x"), homes.getDouble(root + ".y"),
+                homes.getDouble(root + ".z"), (float) homes.getDouble(root + ".yaw"), (float) homes.getDouble(root + ".pitch"));
+        player.sendMessage("Teleporting in 3 seconds. Don't enter combat.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!player.isOnline()) return;
+            if (inCombat(player)) { player.sendMessage("Teleport cancelled: you are combat-tagged."); return; }
+            player.teleport(destination);
+            player.sendMessage("Teleported to home '" + name + "'.");
+        }, 60L);
+        return true;
+    }
+
+    private boolean deleteHomeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length != 1) { player.sendMessage("Usage: /delhome <name>"); return true; }
+        String root = player.getUniqueId() + ".homes." + args[0].toLowerCase();
+        if (!homes.contains(root)) { player.sendMessage("That home does not exist."); return true; }
+        homes.set(root, null);
+        saveHomes();
+        player.sendMessage("Deleted home '" + args[0] + "'.");
+        return true;
+    }
+
+    private boolean spawnCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
+        World spawnWorld = Bukkit.getWorld(getConfig().getString("spawn-world", "world"));
+        if (spawnWorld == null && !Bukkit.getWorlds().isEmpty()) spawnWorld = Bukkit.getWorlds().get(0);
+        if (spawnWorld == null) { player.sendMessage("The server spawn world is unavailable."); return true; }
+        Location destination = spawnWorld.getSpawnLocation();
+        player.sendMessage("Teleporting to spawn in 3 seconds. Don't enter combat.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!player.isOnline()) return;
+            if (inCombat(player)) { player.sendMessage("Teleport cancelled: you are combat-tagged."); return; }
+            player.teleport(destination);
+            player.sendMessage("Teleported to spawn.");
+        }, 60L);
+        return true;
+    }
+
+    private boolean tpaCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
+        if (args.length != 1) { requester.sendMessage("Usage: /tpa <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
+        tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
+        requester.sendMessage("Teleport request sent to " + target.getName() + ".");
+        target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        return true;
+    }
+
+    private boolean tpAcceptCommand(CommandSender sender) {
+        if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(target)) { target.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
+        TpaRequest request = tpaRequests.remove(target.getUniqueId());
+        if (request == null || request.expiresAt() < System.currentTimeMillis()) { target.sendMessage("You have no active teleport requests."); return true; }
+        Player requester = Bukkit.getPlayer(request.requester());
+        if (requester == null || inCombat(requester)) { target.sendMessage("The requester is unavailable or combat-tagged."); return true; }
+        target.sendMessage("Teleporting " + requester.getName() + " in 3 seconds.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!target.isOnline() || !requester.isOnline() || inCombat(target) || inCombat(requester)) {
+                if (target.isOnline()) target.sendMessage("Teleport cancelled.");
+                return;
+            }
+            requester.teleport(target.getLocation());
+            requester.sendMessage("Teleport request accepted.");
+        }, 60L);
+        return true;
+    }
+
+    private boolean tpDenyCommand(CommandSender sender) {
+        if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
+        TpaRequest request = tpaRequests.remove(target.getUniqueId());
+        if (request == null) { target.sendMessage("You have no active teleport requests."); return true; }
+        Player requester = Bukkit.getPlayer(request.requester());
+        if (requester != null) requester.sendMessage(target.getName() + " denied your teleport request.");
+        target.sendMessage("Teleport request denied.");
+        return true;
+    }
+
+
+    private void saveSocial() {
+        if (social == null || socialFile == null) return;
+        try { social.save(socialFile); }
+        catch (IOException exception) { getLogger().severe("Could not save social settings: " + exception.getMessage()); }
+    }
+
+    private List<String> stringList(String path) {
+        return new ArrayList<>(social.getStringList(path));
+    }
+
+    private void notifyFriends(Player player, boolean joined) {
+        List<String> friends = social.getStringList("friends." + player.getUniqueId());
+        for (String id : friends) {
+            try {
+                Player friend = Bukkit.getPlayer(UUID.fromString(id));
+                if (friend != null && social.getBoolean("settings." + friend.getUniqueId() + ".friend-alerts", true)) {
+                    friend.sendMessage("§7[Friends] §f" + player.getName() + (joined ? " joined." : " left."));
+                }
+            } catch (IllegalArgumentException ignored) {}
+        }
+    }
+
+    private boolean friendCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
+            List<String> ids = social.getStringList("friends." + player.getUniqueId());
+            player.sendMessage("§6§lYour Friends");
+            if (ids.isEmpty()) player.sendMessage("§7You have no friends added.");
+            for (String id : ids) {
+                try {
+                    OfflinePlayer friend = Bukkit.getOfflinePlayer(UUID.fromString(id));
+                    String name = friend.getName() == null ? id : friend.getName();
+                    player.sendMessage((friend.isOnline() ? "§a● " : "§7○ ") + name);
+                } catch (IllegalArgumentException ignored) {}
+            }
+            return true;
+        }
+        if (args.length != 2) { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[1]);
+        switch (args[0].toLowerCase()) {
+            case "add" -> {
+                if (target == null || target.equals(player)) { player.sendMessage("That player must be online and cannot be yourself."); return true; }
+                if (social.getStringList("friends." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
+                    player.sendMessage("You are already friends."); return true;
+                }
+                List<String> pending = stringList("requests." + target.getUniqueId());
+                if (!pending.contains(player.getUniqueId().toString())) pending.add(player.getUniqueId().toString());
+                social.set("requests." + target.getUniqueId(), pending);
+                saveSocial();
+                player.sendMessage("Friend request sent to " + target.getName() + ".");
+                target.sendMessage("§a" + player.getName() + " sent you a friend request. Use /friend accept " + player.getName() + ".");
+                return true;
+            }
+            case "accept" -> {
+                if (target == null) { player.sendMessage("That player must be online to accept by name."); return true; }
+                List<String> pending = stringList("requests." + player.getUniqueId());
+                if (!pending.remove(target.getUniqueId().toString())) { player.sendMessage("You have no request from that player."); return true; }
+                List<String> mine = stringList("friends." + player.getUniqueId());
+                List<String> theirs = stringList("friends." + target.getUniqueId());
+                if (!mine.contains(target.getUniqueId().toString())) mine.add(target.getUniqueId().toString());
+                if (!theirs.contains(player.getUniqueId().toString())) theirs.add(player.getUniqueId().toString());
+                social.set("requests." + player.getUniqueId(), pending);
+                social.set("friends." + player.getUniqueId(), mine);
+                social.set("friends." + target.getUniqueId(), theirs);
+                saveSocial();
+                player.sendMessage("You are now friends with " + target.getName() + ".");
+                target.sendMessage("You are now friends with " + player.getName() + ".");
+                return true;
+            }
+            case "remove" -> {
+                if (target == null) { player.sendMessage("That player must be online to remove by name."); return true; }
+                List<String> mine = stringList("friends." + player.getUniqueId());
+                List<String> theirs = stringList("friends." + target.getUniqueId());
+                mine.remove(target.getUniqueId().toString());
+                theirs.remove(player.getUniqueId().toString());
+                social.set("friends." + player.getUniqueId(), mine);
+                social.set("friends." + target.getUniqueId(), theirs);
+                saveSocial();
+                player.sendMessage("Removed " + target.getName() + " from your friends.");
+                return true;
+            }
+            default -> { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
+        }
+    }
+
+    private ItemStack settingItem(Material material, String name, String state) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) { meta.setDisplayName("§e" + name); meta.setLore(List.of("§7Status: " + state, "§8Click to toggle")); item.setItemMeta(meta); }
+        return item;
+    }
+
+    private boolean settingsCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        Inventory inventory = Bukkit.createInventory(null, 27, "§8Breezy Settings");
+        inventory.setItem(11, settingItem(social.getBoolean("settings." + player.getUniqueId() + ".friend-alerts", true)
+                ? Material.LIME_DYE : Material.GRAY_DYE, "Friend Join Alerts",
+                social.getBoolean("settings." + player.getUniqueId() + ".friend-alerts", true) ? "ON" : "OFF"));
+        inventory.setItem(15, settingItem(social.getBoolean("settings." + player.getUniqueId() + ".pm-enabled", true)
+                ? Material.LIME_DYE : Material.GRAY_DYE, "Private Messages",
+                social.getBoolean("settings." + player.getUniqueId() + ".pm-enabled", true) ? "ON" : "OFF"));
+        player.openInventory(inventory);
+        return true;
+    }
+
+    @EventHandler
+    public void onSettingsClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player) || !"§8Breezy Settings".equals(event.getView().getTitle())) return;
+        event.setCancelled(true);
+        if (event.getRawSlot() == 11) {
+            String path = "settings." + player.getUniqueId() + ".friend-alerts";
+            social.set(path, !social.getBoolean(path, true));
+            saveSocial();
+            settingsCommand(player);
+        } else if (event.getRawSlot() == 15) {
+            String path = "settings." + player.getUniqueId() + ".pm-enabled";
+            social.set(path, !social.getBoolean(path, true));
+            saveSocial();
+            settingsCommand(player);
+        }
+    }
+
+    private boolean messageCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length < 2) { player.sendMessage("Usage: /msg <player> <message>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null || target.equals(player)) { player.sendMessage("That player is unavailable."); return true; }
+        if (!social.getBoolean("settings." + target.getUniqueId() + ".pm-enabled", true)) {
+            player.sendMessage("That player is not accepting private messages."); return true;
+        }
+        if (social.getStringList("ignored." + target.getUniqueId()).contains(player.getUniqueId().toString())
+                || social.getStringList("ignored." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
+            player.sendMessage("A private message could not be delivered."); return true;
+        }
+        String message = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
+        player.sendMessage("§d[To " + target.getName() + "] §f" + message);
+        target.sendMessage("§d[From " + player.getName() + "] §f" + message);
+        lastMessaged.put(player.getUniqueId(), target.getUniqueId());
+        lastMessaged.put(target.getUniqueId(), player.getUniqueId());
+        return true;
+    }
+
+    private boolean replyCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        UUID targetId = lastMessaged.get(player.getUniqueId());
+        Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+        if (target == null) { player.sendMessage("No recent player to reply to."); return true; }
+        String[] forwarded = new String[args.length + 1];
+        forwarded[0] = target.getName();
+        System.arraycopy(args, 0, forwarded, 1, args.length);
+        return messageCommand(sender, forwarded);
+    }
+
+    private boolean ignoreCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length != 1) { player.sendMessage("Usage: /ignore <player>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        if (target.getUniqueId().equals(player.getUniqueId())) { player.sendMessage("You cannot ignore yourself."); return true; }
+        List<String> ignored = stringList("ignored." + player.getUniqueId());
+        if (ignored.remove(target.getUniqueId().toString())) player.sendMessage("You are no longer ignoring " + args[0] + ".");
+        else { ignored.add(target.getUniqueId().toString()); player.sendMessage("You are now ignoring " + args[0] + "."); }
+        social.set("ignored." + player.getUniqueId(), ignored);
+        saveSocial();
+        return true;
+    }
+
+    private boolean messageToggleCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        String path = "settings." + player.getUniqueId() + ".pm-enabled";
+        boolean enabled = !social.getBoolean(path, true);
+        social.set(path, enabled);
+        saveSocial();
+        player.sendMessage("Private messages are now " + (enabled ? "enabled." : "disabled."));
+        return true;
+    }
+
+
+
+    private void queuePlayerDataSync() {
+        String token = getConfig().getString("website.store-token", "").trim();
+        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
+        if (token.isBlank() || base.isBlank()) return;
+        Map<UUID, String> names = new LinkedHashMap<>();
+        for (Player player : Bukkit.getOnlinePlayers()) names.put(player.getUniqueId(), player.getName());
+        Set<UUID> known = new HashSet<>(balances.keySet());
+        known.addAll(mangcoins.keySet());
+        for (UUID uuid : known) {
+            if (names.containsKey(uuid)) continue;
+            String name = Bukkit.getOfflinePlayer(uuid).getName();
+            if (name != null && !name.isBlank()) names.put(uuid, name);
+        }
+        List<Map.Entry<UUID, String>> entries = new ArrayList<>(names.entrySet());
+        for (int start = 0; start < entries.size(); start += 200) {
+            JsonArray batch = new JsonArray();
+            for (int i = start; i < Math.min(start + 200, entries.size()); i++) {
+                Map.Entry<UUID, String> entry = entries.get(i);
+                JsonObject record = new JsonObject();
+                record.addProperty("uuid", entry.getKey().toString().replace("-", ""));
+                record.addProperty("username", entry.getValue());
+                record.addProperty("money", balances.getOrDefault(entry.getKey(), startingBalance).toPlainString());
+                record.addProperty("mangcoins", mangcoins.getOrDefault(entry.getKey(), 0));
+                batch.add(record);
+            }
+            JsonObject payload = new JsonObject();
+            payload.add("players", batch);
+            CompletableFuture.runAsync(() -> sendPlayerDataBatch(token, base, payload));
+        }
+    }
+
+    private void sendPlayerDataBatch(String token, String base, JsonObject payload) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/player-data"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                    .build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) getLogger().warning("Website player-data sync returned HTTP " + response.statusCode() + ".");
+        } catch (Exception exception) {
+            getLogger().warning("Could not sync player balances to the website: " + exception.getClass().getSimpleName());
+        }
+    }
+
+    private void pollStoreOrders() {
+        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
+        String token = getConfig().getString("website.store-token", "").trim();
+        if (base.isBlank() || token.isBlank()) return;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/store-orders"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Accept", "application/json")
+                    .GET().build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                getLogger().warning("Store delivery queue returned HTTP " + response.statusCode() + ".");
+                return;
+            }
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            JsonArray pending = root.has("orders") && root.get("orders").isJsonArray()
+                    ? root.getAsJsonArray("orders") : new JsonArray();
+            for (JsonElement element : pending) {
+                if (!element.isJsonObject()) continue;
+                JsonObject order = element.getAsJsonObject();
+                CompletableFuture<Boolean> processed = new CompletableFuture<>();
+                Bukkit.getScheduler().runTask(this, () -> {
+                    try { processed.complete(processStoreOrder(order)); }
+                    catch (Exception exception) { processed.complete(false); }
+                });
+                boolean delivered;
+                try { delivered = processed.get(20, TimeUnit.SECONDS); }
+                catch (Exception exception) { getLogger().warning("Timed out processing a store order."); continue; }
+                acknowledgeStoreOrder(token, base, order, delivered ? "DELIVERED" : "NEEDS_MANUAL_REVIEW");
+            }
+        } catch (Exception exception) {
+            getLogger().warning("Could not poll the Breezy SMP store queue: " + exception.getClass().getSimpleName());
+        }
+    }
+
+    private boolean processStoreOrder(JsonObject order) {
+        if (!order.has("orderId") || !order.has("minecraftUuid") || !order.has("items") || !order.get("items").isJsonArray()) return false;
+        String orderId = order.get("orderId").getAsString();
+        String uuidText = order.get("minecraftUuid").getAsString().replace("-", "");
+        UUID uuid;
+        try { uuid = UUID.fromString(uuidText.replaceFirst(
+                "^(\\w{8})(\\w{4})(\\w{4})(\\w{4})(\\w{12})$",
+                "$1-$2-$3-$4-$5")); }
+        catch (IllegalArgumentException exception) { return false; }
+        String deliveredPath = "store-delivered." + orderId;
+        if (mangcoinsConfig.getBoolean(deliveredPath, false)) return true;
+
+        int totalCoins = 0;
+        for (JsonElement element : order.getAsJsonArray("items")) {
+            if (!element.isJsonObject()) return false;
+            JsonObject item = element.getAsJsonObject();
+            String id = item.has("id") ? item.get("id").getAsString() : "";
+            int quantity = item.has("quantity") ? item.get("quantity").getAsInt() : 0;
+            if (quantity < 1 || quantity > 10) return false;
+            int perPack = switch (id) {
+                case "mc-starter" -> 500;
+                case "mc-silver" -> 1200;
+                case "mc-gold" -> 2800;
+                case "mc-diamond" -> 6000;
+                case "mc-mega" -> 13000;
+                default -> 0;
+            };
+            if (perPack == 0) return false;
+            totalCoins = Math.addExact(totalCoins, Math.multiplyExact(perPack, quantity));
+        }
+        if (totalCoins <= 0) return false;
+
+        int previous = mangcoins.getOrDefault(uuid, 0);
+        int updated;
+        try { updated = Math.addExact(previous, totalCoins); }
+        catch (ArithmeticException exception) { return false; }
+        mangcoins.put(uuid, updated);
+        mangcoinsConfig.set("balances." + uuid, updated);
+        mangcoinsConfig.set(deliveredPath, true);
+        if (!saveMangcoins()) {
+            mangcoins.put(uuid, previous);
+            mangcoinsConfig.set("balances." + uuid, previous);
+            mangcoinsConfig.set(deliveredPath, null);
+            return false;
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) online.sendMessage("§6Store purchase delivered: +" + totalCoins + " Mangcoins.");
+        getLogger().info("Delivered verified store order " + orderId + " to linked player " + uuid + ".");
+        return true;
+    }
+
+    private void acknowledgeStoreOrder(String token, String base, JsonObject order, String status) {
+        try {
+            JsonObject payload = new JsonObject();
+            payload.addProperty("orderId", order.get("orderId").getAsString());
+            payload.addProperty("deliveryStatus", status);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/store-orders"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) getLogger().warning("Store order acknowledgement returned HTTP " + response.statusCode() + ".");
+        } catch (Exception exception) {
+            getLogger().warning("Could not acknowledge a store order; the local delivery ledger prevents duplicate Mangcoins.");
+        }
+    }
+
+    private boolean mangcoinsCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        int balance = mangcoins.getOrDefault(player.getUniqueId(), 0);
+        sender.sendMessage("§6Your Mangcoins: §e" + balance);
+        return true;
+    }
+
+    private boolean moneyCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        sender.sendMessage("Your balance: " + format(balance(player.getUniqueId())));
+        return true;
+    }
+
+    private boolean payCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player payer)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        if (args.length != 2) {
+            sender.sendMessage("Usage: /pay <player> <amount>");
+            return true;
+        }
+        Player recipient = Bukkit.getPlayerExact(args[0]);
+        if (recipient == null) {
+            sender.sendMessage("That player must be online to receive payment right now.");
+            return true;
+        }
+        if (recipient.getUniqueId().equals(payer.getUniqueId())) {
+            sender.sendMessage("You cannot pay yourself.");
+            return true;
+        }
+
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(args[1]).setScale(2, RoundingMode.UNNECESSARY);
+        } catch (NumberFormatException | ArithmeticException exception) {
+            sender.sendMessage("Enter a valid amount with up to two decimal places.");
+            return true;
+        }
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            sender.sendMessage("The amount must be greater than zero.");
+            return true;
+        }
+        BigDecimal maximum = money(getConfig().getString("economy.max-pay-amount", "0"));
+        if (maximum.signum() > 0 && amount.compareTo(maximum) > 0) {
+            sender.sendMessage("That payment exceeds the configured limit.");
+            return true;
+        }
+
+        BigDecimal payerBalance = balance(payer.getUniqueId());
+        if (payerBalance.compareTo(amount) < 0) {
+            sender.sendMessage("You do not have enough Money.");
+            return true;
+        }
+
+        balances.put(payer.getUniqueId(), payerBalance.subtract(amount));
+        balances.put(recipient.getUniqueId(), balance(recipient.getUniqueId()).add(amount));
+        saveBalances();
+        recordTransaction("PAY", payer.getUniqueId(), recipient.getUniqueId(), amount, "Player payment");
+        payer.sendMessage("You paid " + recipient.getName() + " " + format(amount) + ".");
+        recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
+        return true;
+    }
+
+
+    private void recordTransaction(String type, UUID from, UUID to, BigDecimal amount, String details) {
+        if (transactions == null) return;
+        ConfigurationSection existing = transactions.getConfigurationSection("entries");
+        int index = existing == null ? 0 : existing.getKeys(false).size();
+        String root = "entries." + index;
+        transactions.set(root + ".time", Instant.now().toString());
+        transactions.set(root + ".type", type);
+        transactions.set(root + ".from", from.toString());
+        transactions.set(root + ".to", to == null ? null : to.toString());
+        transactions.set(root + ".amount", amount.toPlainString());
+        transactions.set(root + ".details", details);
+        saveTransactions();
+    }
+
+    private void saveTransactions() {
+        if (transactions == null || transactionsFile == null) return;
+        try {
+            transactions.save(transactionsFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not save transaction history: " + exception.getMessage());
+        }
+    }
+
+    private boolean sellCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        if (args.length != 1 || !args[0].equalsIgnoreCase("all")) {
+            sender.sendMessage("Usage: /sell all");
+            return true;
+        }
+        ConfigurationSection prices = getConfig().getConfigurationSection("sell-prices");
+        if (prices == null || prices.getKeys(false).isEmpty()) {
+            sender.sendMessage("The server has not configured any sell prices yet.");
+            return true;
+        }
+        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
+        List<ItemStack> emptied = new ArrayList<>();
+        for (ItemStack stack : player.getInventory().getStorageContents()) {
+            if (stack == null || stack.getType().isAir()) continue;
+            String key = stack.getType().name();
+            if (!prices.contains(key)) continue;
+            BigDecimal unitPrice = money(String.valueOf(prices.get(key)));
+            if (unitPrice.signum() <= 0) continue;
+            total = total.add(unitPrice.multiply(BigDecimal.valueOf(stack.getAmount())));
+            emptied.add(stack);
+        }
+        if (emptied.isEmpty() || total.signum() <= 0) {
+            player.sendMessage("You do not have any eligible items to sell.");
+            return true;
+        }
+        for (ItemStack stack : emptied) player.getInventory().removeItem(stack);
+        balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(total));
+        saveBalances();
+        recordTransaction("SELL", player.getUniqueId(), null, total, "Bulk inventory sale");
+        player.sendMessage("Sold eligible items for " + format(total) + ".");
+        return true;
+    }
+
+    private boolean transactionsCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        ConfigurationSection entries = transactions == null ? null : transactions.getConfigurationSection("entries");
+        sender.sendMessage("§6§lYour recent transactions");
+        int shown = 0;
+        if (entries != null) {
+            List<String> keys = new ArrayList<>(entries.getKeys(false));
+            keys.sort((left, right) -> Integer.compare(Integer.parseInt(right), Integer.parseInt(left)));
+            for (String key : keys) {
+                if (shown >= 10) break;
+                String root = "entries." + key;
+                String from = transactions.getString(root + ".from", "");
+                String to = transactions.getString(root + ".to", "");
+                if (!player.getUniqueId().toString().equals(from) && !player.getUniqueId().toString().equals(to)) continue;
+                sender.sendMessage("§7" + transactions.getString(root + ".type", "UNKNOWN") + " §f" + format(money(transactions.getString(root + ".amount", "0"))) + " §8(" + transactions.getString(root + ".time", "unknown") + ")");
+                shown++;
+            }
+        }
+        if (shown == 0) sender.sendMessage("§7No transactions recorded yet.");
+        return true;
+    }
+
+
+    private void saveAuctions() {
+        if (auctions == null || auctionFile == null) return;
+        try {
+            auctions.save(auctionFile);
+        } catch (IOException exception) {
+            getLogger().severe("Could not save auction listings: " + exception.getMessage());
+        }
+    }
+
+    private ConfigurationSection auctionListings() {
+        ConfigurationSection section = auctions.getConfigurationSection("listings");
+        if (section == null) section = auctions.createSection("listings");
+        return section;
+    }
+
+    private boolean auctionCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game.");
+            return true;
+        }
+        expireAuctions();
+        if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
+            String search = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).toLowerCase() : "";
+            sender.sendMessage("§6§lBreezy Auction House");
+            ConfigurationSection listings = auctionListings();
+            int shown = 0;
+            for (String id : listings.getKeys(false)) {
+                String root = "listings." + id;
+                ItemStack item = auctions.getItemStack(root + ".item");
+                if (item == null) continue;
+                String itemName = item.getType().name().toLowerCase();
+                if (!search.isEmpty() && !itemName.contains(search)) continue;
+                sender.sendMessage("§e#" + id + " §f" + item.getAmount() + "x " + item.getType().name() + " §7— §a" + format(money(auctions.getString(root + ".price", "0"))) + " §8by " + auctions.getString(root + ".seller-name", "Unknown"));
+                shown++;
+            }
+            if (shown == 0) sender.sendMessage("§7No matching active listings.");
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "list" -> {
+                if (args.length != 2) {
+                    player.sendMessage("Usage: /ah list <price>");
+                    return true;
+                }
+                ItemStack hand = player.getInventory().getItemInMainHand();
+                if (hand.getType().isAir()) {
+                    player.sendMessage("Hold the item you want to list.");
+                    return true;
+                }
+                BigDecimal price;
+                try {
+                    price = new BigDecimal(args[1]).setScale(2, RoundingMode.UNNECESSARY);
+                } catch (NumberFormatException | ArithmeticException exception) {
+                    player.sendMessage("Enter a valid price with up to two decimal places.");
+                    return true;
+                }
+                if (price.signum() <= 0) {
+                    player.sendMessage("The listing price must be greater than zero.");
+                    return true;
+                }
+                String id = String.valueOf(auctions.getInt("next-id", 1));
+                String root = "listings." + id;
+                auctions.set(root + ".seller", player.getUniqueId().toString());
+                auctions.set(root + ".seller-name", player.getName());
+                auctions.set(root + ".price", price.toPlainString());
+                auctions.set(root + ".created", Instant.now().toEpochMilli());
+                auctions.set(root + ".expires", Instant.now().plusSeconds(86400).toEpochMilli());
+                auctions.set(root + ".item", hand.clone());
+                auctions.set("next-id", Integer.parseInt(id) + 1);
+                saveAuctions();
+                player.getInventory().setItemInMainHand(null);
+                player.sendMessage("Listed " + hand.getAmount() + "x " + hand.getType().name() + " as auction #" + id + " for " + format(price) + ".");
+                return true;
+            }
+            case "buy" -> {
+                if (args.length != 2) {
+                    player.sendMessage("Usage: /ah buy <listing-id>");
+                    return true;
+                }
+                String id = args[1];
+                String root = "listings." + id;
+                if (!auctionListings().contains(id) || auctions.getItemStack(root + ".item") == null) {
+                    player.sendMessage("That listing is no longer available.");
+                    return true;
+                }
+                pendingAuctionConfirmations.put(player.getUniqueId(), id);
+                player.sendMessage("§eConfirm purchase of " + auctions.getItemStack(root + ".item").getType().name() + " for " + format(money(auctions.getString(root + ".price", "0"))) + " with §a/ah confirm " + id + "§e.");
+                return true;
+            }
+            case "confirm" -> {
+                if (args.length != 2 || !args[1].equals(pendingAuctionConfirmations.get(player.getUniqueId()))) {
+                    player.sendMessage("No matching purchase confirmation. Use /ah buy <listing-id> first.");
+                    return true;
+                }
+                pendingAuctionConfirmations.remove(player.getUniqueId());
+                String id = args[1];
+                String root = "listings." + id;
+                ItemStack item = auctions.getItemStack(root + ".item");
+                if (item == null || !auctionListings().contains(id)) {
+                    player.sendMessage("That listing is no longer available.");
+                    return true;
+                }
+                UUID seller;
+                try {
+                    seller = UUID.fromString(auctions.getString(root + ".seller", ""));
+                } catch (IllegalArgumentException exception) {
+                    player.sendMessage("This listing has invalid seller data. Contact staff.");
+                    return true;
+                }
+                if (seller.equals(player.getUniqueId())) {
+                    player.sendMessage("You cannot buy your own listing.");
+                    return true;
+                }
+                BigDecimal price = money(auctions.getString(root + ".price", "0"));
+                if (balance(player.getUniqueId()).compareTo(price) < 0) {
+                    player.sendMessage("You do not have enough Money.");
+                    return true;
+                }
+                if (!giveItemSafely(player, item)) {
+                    player.sendMessage("Make room in your inventory before buying.");
+                    return true;
+                }
+                balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
+                balances.put(seller, balance(seller).add(price));
+                auctions.set(root, null);
+                saveBalances();
+                saveAuctions();
+                recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id);
+                player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + format(price) + ".");
+                Player sellerOnline = Bukkit.getPlayer(seller);
+                if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + format(price) + ".");
+                return true;
+            }
+            case "cancel" -> {
+                if (args.length != 2) {
+                    player.sendMessage("Usage: /ah cancel <listing-id>");
+                    return true;
+                }
+                String id = args[1];
+                String root = "listings." + id;
+                if (!auctionListings().contains(id) || !player.getUniqueId().toString().equals(auctions.getString(root + ".seller"))) {
+                    player.sendMessage("You do not own that active listing.");
+                    return true;
+                }
+                ItemStack item = auctions.getItemStack(root + ".item");
+                if (item != null && !giveItemSafely(player, item)) {
+                    player.sendMessage("Make room in your inventory before cancelling.");
+                    return true;
+                }
+                auctions.set(root, null);
+                saveAuctions();
+                player.sendMessage("Auction #" + id + " cancelled; your item was returned.");
+                return true;
+            }
+            default -> {
+                player.sendMessage("Usage: /ah [browse [item]|list <price>|buy <id>|confirm <id>|cancel <id>]");
+                return true;
+            }
+        }
+    }
+
+    private boolean giveItemSafely(Player player, ItemStack item) {
+        org.bukkit.inventory.Inventory simulated = Bukkit.createInventory(null, 36);
+        simulated.setStorageContents(player.getInventory().getStorageContents());
+        if (!simulated.addItem(item.clone()).isEmpty()) return false;
+        player.getInventory().setStorageContents(simulated.getStorageContents());
+        return true;
+    }
+
+    private void expireAuctions() {
+        if (auctions == null) return;
+        ConfigurationSection listings = auctionListings();
+        long now = Instant.now().toEpochMilli();
+        for (String id : new ArrayList<>(listings.getKeys(false))) {
+            String root = "listings." + id;
+            if (auctions.getLong(root + ".expires", Long.MAX_VALUE) > now) continue;
+            String seller = auctions.getString(root + ".seller", "");
+            ItemStack item = auctions.getItemStack(root + ".item");
+            if (item != null && !seller.isBlank()) {
+                List<ItemStack> pending = new ArrayList<>(auctions.getList("pending-returns." + seller, List.of()).stream()
+                        .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+                pending.add(item);
+                auctions.set("pending-returns." + seller, pending);
+            }
+            auctions.set(root, null);
+        }
+        saveAuctions();
+    }
+
+    private void claimPendingReturns(Player player) {
+        List<?> pending = auctions.getList("pending-returns." + player.getUniqueId(), List.of());
+        if (pending.isEmpty()) return;
+        List<ItemStack> stillPending = new ArrayList<>();
+        for (Object value : pending) {
+            if (!(value instanceof ItemStack item) || !giveItemSafely(player, item)) {
+                if (value instanceof ItemStack item) stillPending.add(item);
+            }
+        }
+        auctions.set("pending-returns." + player.getUniqueId(), stillPending.isEmpty() ? null : stillPending);
+        saveAuctions();
+        player.sendMessage("§aYour expired auction items have been returned where inventory space allowed.");
+    }
+
+
+    private void saveOrders() {
+        if (orders == null || ordersFile == null) return;
+        try { orders.save(ordersFile); }
+        catch (IOException exception) { getLogger().severe("Could not save buy orders: " + exception.getMessage()); }
+    }
+
+    private void expireOrders() {
+        if (orders == null) return;
+        ConfigurationSection entries = orders.getConfigurationSection("entries");
+        if (entries == null) return;
+        long now = Instant.now().toEpochMilli();
+        for (String id : new ArrayList<>(entries.getKeys(false))) {
+            if (orders.getLong("entries." + id + ".expires", Long.MAX_VALUE) <= now) {
+                orders.set("entries." + id, null);
+            }
+        }
+        saveOrders();
+    }
+
+    private boolean ordersCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("This command can only be used in-game."); return true;
+        }
+        if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
+            expireOrders();
+            String filter = args.length > 1 ? args[1].toUpperCase() : "";
+            ConfigurationSection entries = orders.getConfigurationSection("entries");
+            sender.sendMessage("§6§lBreezy Player Buy Orders");
+            int shown = 0;
+            if (entries != null) for (String id : entries.getKeys(false)) {
+                String root = "entries." + id;
+                String material = orders.getString(root + ".material", "");
+                if (!filter.isEmpty() && !material.contains(filter)) continue;
+                sender.sendMessage("§e#" + id + " §f" + orders.getInt(root + ".amount") + "x " + material
+                        + " §7for §a" + format(money(orders.getString(root + ".price", "0")))
+                        + " §8by " + orders.getString(root + ".buyer-name", "Unknown"));
+                shown++;
+            }
+            if (shown == 0) sender.sendMessage("§7No matching open buy orders.");
+            return true;
+        }
+        switch (args[0].toLowerCase()) {
+            case "create" -> {
+                if (args.length != 4) {
+                    player.sendMessage("Usage: /orders create <material> <quantity> <total-price>");
+                    return true;
+                }
+                Material material = Material.matchMaterial(args[1]);
+                if (material == null || !material.isItem() || material.isAir()) {
+                    player.sendMessage("Enter a valid item material.");
+                    return true;
+                }
+                int quantity;
+                BigDecimal price;
+                try {
+                    quantity = Integer.parseInt(args[2]);
+                    price = new BigDecimal(args[3]).setScale(2, RoundingMode.UNNECESSARY);
+                } catch (NumberFormatException | ArithmeticException exception) {
+                    player.sendMessage("Enter a whole-number quantity and a price with up to two decimals.");
+                    return true;
+                }
+                if (quantity < 1 || quantity > 2304 || price.signum() <= 0) {
+                    player.sendMessage("Quantity must be 1–2304 and total price must be positive.");
+                    return true;
+                }
+                int id = orders.getInt("next-id", 1);
+                String root = "entries." + id;
+                orders.set(root + ".buyer", player.getUniqueId().toString());
+                orders.set(root + ".buyer-name", player.getName());
+                orders.set(root + ".material", material.name());
+                orders.set(root + ".amount", quantity);
+                orders.set(root + ".price", price.toPlainString());
+                orders.set(root + ".created", Instant.now().toEpochMilli());
+                orders.set(root + ".expires", Instant.now().plusSeconds(86400).toEpochMilli());
+                orders.set("next-id", id + 1);
+                saveOrders();
+                player.sendMessage("Created buy order #" + id + " for " + quantity + "x " + material.name()
+                        + " at a total price of " + format(price) + ". Funds are only checked when fulfilled.");
+                return true;
+            }
+            case "fulfill" -> {
+                if (args.length != 2) { player.sendMessage("Usage: /orders fulfill <id>"); return true; }
+                expireOrders();
+                String id = args[1];
+                String root = "entries." + id;
+                if (!orders.contains(root + ".buyer")) { player.sendMessage("That order is no longer available."); return true; }
+                UUID buyer;
+                try { buyer = UUID.fromString(orders.getString(root + ".buyer", "")); }
+                catch (IllegalArgumentException exception) { player.sendMessage("This order has invalid buyer data."); return true; }
+                if (buyer.equals(player.getUniqueId())) { player.sendMessage("You cannot fulfill your own order."); return true; }
+                Material material = Material.matchMaterial(orders.getString(root + ".material", ""));
+                int quantity = orders.getInt(root + ".amount", 0);
+                BigDecimal price = money(orders.getString(root + ".price", "0"));
+                if (material == null || quantity < 1 || price.signum() <= 0) {
+                    player.sendMessage("This order has invalid data. Contact staff."); return true;
+                }
+                if (balance(buyer).compareTo(price) < 0) {
+                    player.sendMessage("The buyer does not currently have enough Money. The order remains open."); return true;
+                }
+                ItemStack paymentItem = new ItemStack(material, quantity);
+                org.bukkit.inventory.Inventory simulated = Bukkit.createInventory(null, 36);
+                simulated.setStorageContents(player.getInventory().getStorageContents());
+                if (!simulated.removeItem(paymentItem.clone()).isEmpty()) {
+                    player.sendMessage("You do not have the required " + quantity + "x " + material.name() + "."); return true;
+                }
+                org.bukkit.inventory.Inventory buyerInventory = Bukkit.createInventory(null, 36);
+                Player onlineBuyer = Bukkit.getPlayer(buyer);
+                if (onlineBuyer != null) buyerInventory.setStorageContents(onlineBuyer.getInventory().getStorageContents());
+                else buyerInventory.setStorageContents(new ItemStack[36]);
+                if (!buyerInventory.addItem(paymentItem.clone()).isEmpty()) {
+                    player.sendMessage("The buyer needs inventory space. The order remains open."); return true;
+                }
+                player.getInventory().setStorageContents(simulated.getStorageContents());
+                if (onlineBuyer != null) onlineBuyer.getInventory().setStorageContents(buyerInventory.getStorageContents());
+                else {
+                    List<ItemStack> pending = new ArrayList<>(orders.getList("pending-items." + buyer, List.of()).stream()
+                            .filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());
+                    pending.add(paymentItem);
+                    orders.set("pending-items." + buyer, pending);
+                }
+                balances.put(buyer, balance(buyer).subtract(price));
+                balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(price));
+                orders.set(root, null);
+                saveBalances();
+                saveOrders();
+                recordTransaction("ORDER_FULFILL", buyer, player.getUniqueId(), price, "Buy order #" + id);
+                player.sendMessage("Fulfilled order #" + id + " and received " + format(price) + ".");
+                if (onlineBuyer != null) onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
+                return true;
+            }
+            case "cancel" -> {
+                if (args.length != 2) { player.sendMessage("Usage: /orders cancel <id>"); return true; }
+                String root = "entries." + args[1];
+                if (!player.getUniqueId().toString().equals(orders.getString(root + ".buyer"))) {
+                    player.sendMessage("You do not own that open order."); return true;
+                }
+                orders.set(root, null);
+                saveOrders();
+                player.sendMessage("Cancelled buy order #" + args[1] + ".");
+                return true;
+            }
+            default -> {
+                player.sendMessage("Usage: /orders [browse [material]|create <material> <quantity> <total-price>|fulfill <id>|cancel <id>]");
+                return true;
+            }
+        }
+    }
+
+    private boolean baltopCommand(CommandSender sender) {
+        int limit = Math.max(1, getConfig().getInt("economy.baltop-size", 10));
+        var ranked = balances.entrySet().stream()
+                .filter(entry -> entry.getValue().signum() > 0)
+                .sorted(Map.Entry.<UUID, BigDecimal>comparingByValue(Comparator.reverseOrder()))
+                .limit(limit)
+                .collect(Collectors.toList());
+
+        sender.sendMessage("§6§lBreezy SMP — Richest Players");
+        if (ranked.isEmpty()) {
+            sender.sendMessage("§7No balances have been recorded yet.");
+            return true;
+        }
+        int position = 1;
+        for (Map.Entry<UUID, BigDecimal> entry : ranked) {
+            OfflinePlayer offline = Bukkit.getOfflinePlayer(entry.getKey());
+            String name = offline.getName() == null ? "Unknown" : offline.getName();
+            sender.sendMessage("§e#" + position++ + " §f" + name + " §7— §a" + format(entry.getValue()));
+        }
+        return true;
     }
 }
