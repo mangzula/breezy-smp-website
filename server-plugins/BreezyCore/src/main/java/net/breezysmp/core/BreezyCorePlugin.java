@@ -1962,7 +1962,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         List<String> ids = new ArrayList<>(listings.getKeys(false));
         ids.removeIf(id -> {
             ItemStack item = auctions.getItemStack("listings." + id + ".item");
-            return item == null || (!filter.isBlank() && !item.getType().name().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)));
+            return item == null || item.getType() == Material.SPAWNER || (!filter.isBlank() && !item.getType().name().toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)));
         });
         ids.sort((a, b) -> Long.compare(auctions.getLong("listings." + b + ".created"), auctions.getLong("listings." + a + ".created")));
         int maxPage = Math.max(0, (ids.size() - 1) / 45);
@@ -2004,7 +2004,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Map<Integer, String> slots = new HashMap<>();
         ConfigurationSection entries = orders.getConfigurationSection("entries");
         List<String> ids = entries == null ? new ArrayList<>() : new ArrayList<>(entries.getKeys(false));
-        ids.removeIf(id -> !filter.isBlank() && !orders.getString("entries." + id + ".material", "").toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)));
+        ids.removeIf(id -> "SPAWNER".equalsIgnoreCase(orders.getString("entries." + id + ".material", ""))
+                || (!filter.isBlank() && !orders.getString("entries." + id + ".material", "").toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT))));
         ids.sort((a, b) -> Long.compare(orders.getLong("entries." + b + ".created"), orders.getLong("entries." + a + ".created")));
         int maxPage = Math.max(0, (ids.size() - 1) / 45);
         page = Math.max(0, Math.min(page, maxPage));
@@ -2192,6 +2193,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 ItemStack item = auctions.getItemStack(root + ".item");
                 if (item == null || !auctionListings().contains(id)) {
                     player.sendMessage("That listing is no longer available.");
+                    return true;
+                }
+                if (item.getType() == Material.SPAWNER) {
+                    player.sendMessage("Spawner blocks cannot be purchased through the Auction House.");
                     return true;
                 }
                 UUID seller;
