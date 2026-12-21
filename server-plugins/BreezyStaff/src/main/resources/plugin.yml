@@ -57,3 +57,7 @@ commands:
   stafflogs:
     description: View the BreezyStaff audit log.
     usage: /stafflogs [page]
+
+  history:
+    description: View player punishment history.
+    usage: /history <player> [page]
