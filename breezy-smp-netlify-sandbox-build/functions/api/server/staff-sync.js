@@ -39,6 +39,7 @@ export async function onRequestPost({ request, env }) {
 
   const banStatements = [];
   const banIds = [];
+  const statements = [];
 
   for (const item of bans) {
     if (!text(item?.punishmentId, 180) || !uuidPattern.test(text(item?.uuid, 40))) continue;
