@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerCommandSendEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -1022,6 +1023,16 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         )));
         menu.setItem(15, reportMenuItem(Material.RED_WOOL, "§cCancel", List.of("§7Return to report details.")));
         staff.openInventory(menu);
+    }
+
+    @EventHandler
+    public void onReportMenuDrag(InventoryDragEvent event) {
+        String title = event.getView().getTitle();
+        if ("§cBreezy SMP Reports".equals(title)
+                || title.startsWith("§cReport #")
+                || title.startsWith("§4Close #")) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler
