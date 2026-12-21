@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  rank:
+    description: View your purchased store rank.
+    usage: /rank
+    permission: breezycore.rank
   crate:
     description: Browse and open crates.
     usage: /crate [give <player> <common|rare|legendary> <amount>]
@@ -151,3 +155,6 @@ permissions:
   breezycore.tpa:
     default: true
 
+
+  breezycore.rank:
+    default: true
