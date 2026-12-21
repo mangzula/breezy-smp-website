@@ -2109,42 +2109,97 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private static final String SELL_TITLE = "§8Breezy Sell";
+
+    private BigDecimal sellValue(ItemStack stack) {
+        if (stack == null || stack.getType().isAir() || stack.getType() == Material.SPAWNER || stack.hasItemMeta())
+            return BigDecimal.ZERO;
+        ConfigurationSection prices = getConfig().getConfigurationSection("sell-prices");
+        if (prices == null || !prices.contains(stack.getType().name())) return BigDecimal.ZERO;
+        BigDecimal unit = money(String.valueOf(prices.get(stack.getType().name())));
+        return unit.signum() > 0 ? unit.multiply(BigDecimal.valueOf(stack.getAmount())) : BigDecimal.ZERO;
+    }
+
+    private void refreshSell(org.bukkit.inventory.Inventory inv) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (int i = 0; i < 45; i++) total = total.add(sellValue(inv.getItem(i)));
+        for (int i = 45; i < 54; i++) inv.setItem(i, marketButton(Material.GRAY_STAINED_GLASS_PANE, " "));
+        inv.setItem(49, marketButton(Material.EMERALD, "§a§lSell items", "§7Total: §a" + format(total), "§7Click to confirm sale"));
+    }
+
     private boolean sellCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("This command can only be used in-game.");
             return true;
         }
-        if (args.length != 1 || !args[0].equalsIgnoreCase("all")) {
-            sender.sendMessage("Usage: /sell all");
+        if (args.length != 0) {
+            player.sendMessage("Use /sell to open the sell menu.");
             return true;
         }
-        ConfigurationSection prices = getConfig().getConfigurationSection("sell-prices");
-        if (prices == null || prices.getKeys(false).isEmpty()) {
-            sender.sendMessage("The server has not configured any sell prices yet.");
-            return true;
-        }
-        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
-        List<ItemStack> emptied = new ArrayList<>();
-        for (ItemStack stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.getType().isAir() || stack.getType() == Material.SPAWNER || stack.hasItemMeta()) continue;
-            String key = stack.getType().name();
-            if (!prices.contains(key)) continue;
-            BigDecimal unitPrice = money(String.valueOf(prices.get(key)));
-            if (unitPrice.signum() <= 0) continue;
-            total = total.add(unitPrice.multiply(BigDecimal.valueOf(stack.getAmount())));
-            emptied.add(stack);
-        }
-        if (emptied.isEmpty() || total.signum() <= 0) {
-            player.sendMessage("You do not have any eligible items to sell.");
-            return true;
-        }
-        for (ItemStack stack : emptied) player.getInventory().removeItem(stack);
-        balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(total));
-        earnedMoney.add(player.getUniqueId());
-        saveBalances();
-        recordTransaction("SELL", player.getUniqueId(), null, total, "Bulk inventory sale");
-        player.sendMessage("Sold eligible items for " + format(total) + ".");
+        org.bukkit.inventory.Inventory inv = Bukkit.createInventory(null, 54, SELL_TITLE);
+        refreshSell(inv);
+        player.openInventory(inv);
         return true;
+    }
+
+    @EventHandler
+    public void onSellClick(InventoryClickEvent event) {
+        if (!SELL_TITLE.equals(event.getView().getTitle()) || !(event.getWhoClicked() instanceof Player player)) return;
+        int slot = event.getRawSlot();
+        // Block shift-click, hotbar swaps, double-click collection and outside clicks.
+        if (event.isShiftClick() || event.getClick() == org.bukkit.event.inventory.ClickType.NUMBER_KEY
+                || event.getClick() == org.bukkit.event.inventory.ClickType.SWAP_OFFHAND
+                || event.getClick() == org.bukkit.event.inventory.ClickType.DOUBLE_CLICK || slot < 0) {
+            event.setCancelled(true);
+            return;
+        }
+        if (slot >= 45 && slot < 54) {
+            event.setCancelled(true);
+            if (slot != 49) return;
+            org.bukkit.inventory.Inventory inv = event.getView().getTopInventory();
+            BigDecimal total = BigDecimal.ZERO;
+            for (int i = 0; i < 45; i++) total = total.add(sellValue(inv.getItem(i)));
+            if (total.signum() <= 0) {
+                player.sendMessage("§cNo eligible items to sell.");
+                return;
+            }
+            for (int i = 0; i < 45; i++) if (sellValue(inv.getItem(i)).signum() > 0) inv.setItem(i, null);
+            balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(total));
+            earnedMoney.add(player.getUniqueId());
+            saveBalances();
+            recordTransaction("SELL", player.getUniqueId(), null, total, "Sell GUI");
+            player.sendMessage("§aSold items for " + format(total) + ".");
+            refreshSell(inv);
+            return;
+        }
+        org.bukkit.inventory.Inventory inv = event.getView().getTopInventory();
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (SELL_TITLE.equals(player.getOpenInventory().getTitle())) refreshSell(inv);
+        });
+    }
+
+    @EventHandler
+    public void onSellDrag(InventoryDragEvent event) {
+        if (!SELL_TITLE.equals(event.getView().getTitle())) return;
+        if (event.getRawSlots().stream().anyMatch(slot -> slot >= 45 && slot < 54)) {
+            event.setCancelled(true);
+            return;
+        }
+        org.bukkit.inventory.Inventory inv = event.getView().getTopInventory();
+        Bukkit.getScheduler().runTask(this, () -> refreshSell(inv));
+    }
+
+    @EventHandler
+    public void onSellClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (!SELL_TITLE.equals(event.getView().getTitle()) || !(event.getPlayer() instanceof Player player)) return;
+        org.bukkit.inventory.Inventory inv = event.getView().getTopInventory();
+        for (int i = 0; i < 45; i++) {
+            ItemStack stack = inv.getItem(i);
+            if (stack == null || stack.getType().isAir()) continue;
+            inv.setItem(i, null);
+            for (ItemStack leftover : player.getInventory().addItem(stack).values())
+                player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+        }
     }
 
     private boolean transactionsCommand(CommandSender sender) {
