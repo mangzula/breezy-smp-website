@@ -41,6 +41,9 @@ public final class CrateService implements Listener, CommandExecutor {
         File config = new File(plugin.getDataFolder(), "crates.yml");
         if (!config.exists()) plugin.saveResource("crates.yml", false);
         settings = YamlConfiguration.loadConfiguration(config);
+        try (InputStreamReader defaults = new InputStreamReader(Objects.requireNonNull(plugin.getResource("crates.yml")), java.nio.charset.StandardCharsets.UTF_8)) {
+            settings.setDefaults(YamlConfiguration.loadConfiguration(defaults));
+        } catch (IOException e) { plugin.getLogger().warning("Could not load crate defaults: " + e.getMessage()); }
         dataFile = new File(plugin.getDataFolder(), "crate-data.yml");
         data = YamlConfiguration.loadConfiguration(dataFile);
     }
@@ -146,7 +149,7 @@ public final class CrateService implements Listener, CommandExecutor {
         e.setCancelled(true);
         if (e.getPlayer().isSneaking()) odds(e.getPlayer(),id); else menu(e.getPlayer(),id);
     }
-    @EventHandler(priority=EventPriority.MONITOR, ignoreCancelled=true)
+    @EventHandler(priority=EventPriority.HIGHEST, ignoreCancelled=true)
     public void place(org.bukkit.event.block.BlockPlaceEvent e) {
         String id=itemId(e.getItemInHand()); if (id==null) return;
         if (!e.getPlayer().hasPermission("breezycore.admin") || data.contains("locations."+id)) {
@@ -186,7 +189,7 @@ public final class CrateService implements Listener, CommandExecutor {
             if (p.getInventory().firstEmpty()==-1) { sender.sendMessage("§cFree an inventory slot first."); return true; }
             p.getInventory().addItem(crateItem(a[1],1)); sender.sendMessage("§aCrate item given."); return true;
         }
-        if (sub.equals("reload")) { settings=YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(),"crates.yml")); sender.sendMessage("§aCrate settings reloaded."); return true; }
+        if (sub.equals("reload")) { load(); sender.sendMessage("§aCrate settings reloaded."); return true; }
         if (sub.equals("give") && a.length==4 && valid(a[2])) {
             Player target=Bukkit.getPlayerExact(a[1]); int amount;
             try { amount=Integer.parseInt(a[3]); } catch (NumberFormatException ex) { amount=0; }
