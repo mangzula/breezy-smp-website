@@ -138,6 +138,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
     private record TpaRequest(UUID requester, long expiresAt) {}
+    private final Map<UUID, org.bukkit.permissions.PermissionAttachment> rankAttachments = new HashMap<>();
+    private final Map<UUID, String> appliedRankTiers = new HashMap<>();
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
     private NamespacedKey treasureOwnerKey;
@@ -177,6 +179,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
                 Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            for (Player player : Bukkit.getOnlinePlayers()) refreshStoreRank(player);
+        }, 20L, 20L * 30L);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
@@ -200,6 +205,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             balances.put(uuid, startingBalance);
             saveBalances();
         }
+        refreshStoreRank(event.getPlayer());
         claimPendingReturns(event.getPlayer());
         List<?> pendingOrderItems = orders.getList("pending-items." + uuid, List.of());
         if (!pendingOrderItems.isEmpty()) {
@@ -232,6 +238,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             event.getPlayer().setHealth(0.0);
         }
         UUID quittingId = event.getPlayer().getUniqueId();
+        rankAttachments.remove(quittingId);
+        appliedRankTiers.remove(quittingId);
         lastMovement.remove(quittingId);
         combatUntil.remove(quittingId);
         tpaRequests.remove(quittingId);
@@ -2003,7 +2011,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return "NEEDS_MANUAL_REVIEW";
             }
             Player online = Bukkit.getPlayer(uuid);
-            if (online != null) online.sendMessage("§6Store rank delivered: " + parts[1] + ". Use /rank to view.");
+            if (online != null) {
+                refreshStoreRank(online);
+                online.sendMessage("§6Store rank delivered: " + parts[1] + ". Use /rank to view.");
+            }
             getLogger().info("Delivered rank " + productId + " for " + uuid);
             return "DELIVERED";
         }
@@ -2070,6 +2081,33 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         } catch (Exception exception) {
             getLogger().warning("Could not acknowledge a store delivery; the local Mangcoin ledger prevents duplicate grants.");
         }
+    }
+
+    // Only explicitly configured permissions are granted. Never grant staff or wildcard permissions.
+    private void refreshStoreRank(Player player) {
+        UUID uuid = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        StringBuilder active = new StringBuilder();
+        for (String tier : List.of("breeze", "gust", "storm")) {
+            long expiry = mangcoinsConfig.getLong("store-ranks." + uuid + "." + tier, 0L);
+            if (expiry == -1L || expiry > now) active.append(tier).append(",");
+        }
+        String signature = active.toString();
+        if (signature.equals(appliedRankTiers.get(uuid))) return;
+        org.bukkit.permissions.PermissionAttachment old = rankAttachments.remove(uuid);
+        if (old != null) player.removeAttachment(old);
+        appliedRankTiers.put(uuid, signature);
+        if (signature.isEmpty()) return;
+        org.bukkit.permissions.PermissionAttachment attachment = player.addAttachment(this);
+        for (String tier : List.of("breeze", "gust", "storm")) {
+            if (!signature.contains(tier + ",")) continue;
+            for (String permission : getConfig().getStringList("rank-permissions." + tier)) {
+                String node = permission.trim().toLowerCase(Locale.ROOT);
+                if (node.startsWith("breezy.rankperk.") && !node.contains("*"))
+                    attachment.setPermission(node, true);
+            }
+        }
+        rankAttachments.put(uuid, attachment);
     }
 
     private boolean rankCommand(CommandSender sender) {
