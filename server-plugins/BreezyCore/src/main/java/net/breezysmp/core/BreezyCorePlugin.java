@@ -1241,7 +1241,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
 
         String deliveryId = delivery.get("delivery_id").getAsString();
-        if (deliveryId.isBlank()) return "NEEDS_MANUAL_REVIEW";
+        if (!deliveryId.matches("[A-Za-z0-9_:-]{1,128}")) return "NEEDS_MANUAL_REVIEW";
         String deliveredPath = "store-delivered." + deliveryId;
         if (mangcoinsConfig.getBoolean(deliveredPath, false)) return "DELIVERED";
 
