@@ -10,10 +10,16 @@ export async function onRequestPost({ request, env }) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return json({ error: "Invalid sync payload." }, 400);
 
-  const staff = Array.isArray(body.staff) ? body.staff.slice(0, 100) : [];
-  const bans = Array.isArray(body.bans) ? body.bans.slice(0, 500) : [];
-  const reports = Array.isArray(body.reports) ? body.reports.slice(0, 500) : [];
-  const audit = Array.isArray(body.audit) ? body.audit.slice(-500) : [];
+  if (![body.staff, body.bans, body.reports, body.audit].every(Array.isArray)) {
+    return json({ error: "A complete staff sync snapshot is required." }, 400);
+  }
+  if (body.staff.length > 100 || body.bans.length > 500 || body.reports.length > 500 || body.audit.length > 10000) {
+    return json({ error: "Staff sync snapshot exceeds the supported size." }, 413);
+  }
+  const staff = body.staff;
+  const bans = body.bans;
+  const reports = body.reports;
+  const audit = body.audit.slice(-500);
   const db = env.BREEZY_LINK_DB;
   const statements = [
     db.prepare("DELETE FROM breezy_staff_roles"),
