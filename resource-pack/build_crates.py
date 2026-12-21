@@ -20,6 +20,8 @@ pal={"combat":[(38,39,46),(65,66,74),(182,38,48),(255,106,78)],"elite":[(49,27,7
 def dump(x): return json.dumps(x,separators=(",",":"))
 with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
     z.writestr("pack.mcmeta",dump({"pack":{"description":"Breezy SMP Crates","min_format":[75,0],"max_format":[75,0]}}))
+    # Explicitly register the custom sprites in the block atlas used by item displays.
+    z.writestr("assets/minecraft/atlases/blocks.json",dump({"sources":[{"type":"minecraft:single","resource":f"breezy:block/{name}_panel"} for name in pal]}))
     for i,(name,colors) in enumerate(pal.items()):
         z.writestr(f"assets/breezy/textures/block/{name}_panel.png",png(colors,i))
         els=[]
