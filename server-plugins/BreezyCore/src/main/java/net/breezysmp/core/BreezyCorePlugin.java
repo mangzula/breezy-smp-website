@@ -2739,7 +2739,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             int[] steps = {1, 16, 64, 256};
             if (slot >= 9 && slot <= 12) quantity = Math.max(1, quantity - steps[slot - 9]);
             else if (slot >= 14 && slot <= 17) quantity = Math.min(2304, quantity + steps[slot - 14]);
-            else if (slot >= 27 && slot <= 30) price = price.subtract(BigDecimal.valueOf(steps[slot - 27])).max(BigDecimal.ONE);
+            else if (slot >= 27 && slot <= 30) price = price.subtract(BigDecimal.valueOf(steps[slot - 27])).max(new BigDecimal("0.01"));
             else if (slot >= 32 && slot <= 35) price = price.add(BigDecimal.valueOf(steps[slot - 32])).min(new BigDecimal("1000000000000"));
             else if (slot == 31) price = price.subtract(new BigDecimal("0.01")).max(new BigDecimal("0.01"));
             else if (slot == 40) price = price.add(new BigDecimal("0.01")).min(new BigDecimal("1000000000000"));
