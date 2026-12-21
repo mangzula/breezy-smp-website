@@ -1,5 +1,32 @@
-currency:
-  symbol: "$"
-  starting-balance: 0.0
-leaderboard:
-  entries: 10
+economy:
+  starting-balance: 0.00
+  currency-name: Money
+  decimal-places: 2
+  allow-offline-payments: false
+  pay-tax-percent: 0.0
+  max-pay-amount: 0
+  baltop-size: 10
+storage:
+  balances-file: balances.yml
+
+# Set per-item prices using Bukkit Material names. No prices are enabled by default.
+sell-prices: {}
+
+# Main world used for the 200-block spawn safe zone.
+spawn-world: world
+
+# Optional Cloudflare Pages player-balance sync and store queue. Keep the token secret and out of Git.
+website:
+  api-base-url: "https://breezy-smp.pages.dev"
+  store-token: ""
+  store-poll-seconds: 60
+
+# Custom ability tuning. Distances are blocks; lift/strength are velocity values.
+abilities:
+  frost-trap-range: 10.0
+  wind-surge-range: 8.0
+  wind-surge-strength: 2.0
+  wind-surge-lift: 0.7
+  wind-warden-range: 8.0
+  wind-warden-strength: 2.5
+  wind-warden-lift: 0.8
