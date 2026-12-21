@@ -44,6 +44,8 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.Particle;
 import org.bukkit.block.TileState;
+import org.bukkit.block.Chest;
+import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.entity.Item;
 import org.bukkit.NamespacedKey;
 import org.bukkit.persistence.PersistentDataType;
@@ -90,6 +92,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Integer> mangcoins = new HashMap<>();
     private File mangcoinsFile;
     private YamlConfiguration mangcoinsConfig;
+    private File placedBlocksFile;
+    private YamlConfiguration placedBlocks;
     private final Map<UUID, Scoreboard> playerBoards = new HashMap<>();
     private final Map<UUID, Objective> playerObjectives = new HashMap<>();
     private final Map<UUID, List<String>> scoreboardLines = new HashMap<>();
@@ -125,6 +129,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private record TpaRequest(UUID requester, long expiresAt) {}
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
+    private NamespacedKey treasureOwnerKey;
     private final Map<String, Long> abilityCooldowns = new HashMap<>();
 
     @Override
@@ -132,6 +137,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveDefaultConfig();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
+        treasureOwnerKey = new NamespacedKey(this, "breezy_treasure_owner");
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
         if (!isEnabled()) return;
@@ -148,6 +154,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         social = YamlConfiguration.loadConfiguration(socialFile);
         mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
         mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
+        placedBlocksFile = new File(getDataFolder(), "placed-blocks.yml");
+        placedBlocks = YamlConfiguration.loadConfiguration(placedBlocksFile);
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
@@ -169,6 +177,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveHomes();
         saveSocial();
         saveMangcoins();
+        savePlacedBlocks();
     }
 
     @EventHandler
@@ -354,7 +363,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (args.length != 2) {
-            sender.sendMessage("Usage: /breezygive <online-player> <mangopickaxe>");
+            sender.sendMessage("Usage: /breezygive <online-player> <mangopickaxe|mangoshovel|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>");
             return true;
         }
         Player target = Bukkit.getPlayerExact(args[0]);
@@ -408,6 +417,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_hoe");
+        } else if (toolName.equals("mangoshovel")) {
+            tool = new ItemStack(Material.NETHERITE_SHOVEL);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Shovel");
+            meta.setLore(List.of("§7Efficiency V", "§7Unbreaking III", "§7Fortune III", "§eTreasure Finder: automatic while digging", "§7Natural terrain only", "§8Cooldown: 30 seconds", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_shovel");
         } else if (toolName.equals("mangoaxe")) {
             tool = new ItemStack(Material.NETHERITE_AXE);
             meta = tool.getItemMeta();
@@ -418,7 +436,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_axe");
         } else {
-            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoaxe, mangohoe, breezesword, breezespear, breezetotem");
+            sender.sendMessage("Unknown tool. Available: mangopickaxe, mangoshovel, mangoaxe, mangohoe, breezesword, breezespear, breezetotem");
             return true;
         }
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
@@ -428,6 +446,126 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         sender.sendMessage("Gave Mango Pickaxe to " + target.getName() + ".");
         target.sendMessage("§6You received a Mango Pickaxe.");
         return true;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTrackPlacedTreasureTerrain(BlockPlaceEvent event) {
+        if (!isTreasureTerrain(event.getBlockPlaced().getType())) return;
+        placedBlocks.set(treasureBlockKey(event.getBlockPlaced()), true);
+        savePlacedBlocks();
+    }
+
+    private boolean isTreasureTerrain(Material material) {
+        List<String> configured = getConfig().getStringList("treasure-finder.natural-blocks");
+        if (configured.isEmpty()) configured = List.of("DIRT", "GRAVEL", "SAND", "STONE");
+        return configured.contains(material.name());
+    }
+
+    private String treasureBlockKey(Block block) {
+        return block.getWorld().getName() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
+    }
+
+    private void savePlacedBlocks() {
+        if (placedBlocks == null || placedBlocksFile == null) return;
+        try { placedBlocks.save(placedBlocksFile); }
+        catch (IOException exception) { getLogger().severe("Could not save placed terrain tracking: " + exception.getMessage()); }
+    }
+
+    @EventHandler
+    public void onMangoShovelTreasure(BlockBreakEvent event) {
+        if (event.isCancelled()) return;
+        Block block = event.getBlock();
+        String key = treasureBlockKey(block);
+        if (placedBlocks.contains(key)) {
+            placedBlocks.set(key, null);
+            savePlacedBlocks();
+            return;
+        }
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.NETHERITE_SHOVEL || !tool.hasItemMeta()
+                || !"mango_shovel".equals(tool.getItemMeta().getPersistentDataContainer().get(toolIdKey, PersistentDataType.STRING))
+                || !isTreasureTerrain(block.getType())) return;
+        if (isToolExpired(tool)) {
+            player.getInventory().setItemInMainHand(null);
+            player.sendMessage("§cYour Mango Shovel has expired.");
+            event.setCancelled(true);
+            return;
+        }
+        if (isSpawnSafe(block.getLocation())) return;
+
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        boolean diamonds = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.diamonds", 2);
+        boolean gold = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.gold", 5);
+        boolean emeralds = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.emeralds", 3);
+        boolean chest = random.nextInt(100) < getConfig().getInt("treasure-finder.chances.chest", 1);
+        if (!diamonds && !gold && !emeralds && !chest) return;
+        if (!useAbilityCooldown(player, "treasure-finder", getConfig().getLong("treasure-finder.cooldown-seconds", 30L) * 1000L)) return;
+
+        if (diamonds) giveTreasureItem(player, new ItemStack(Material.DIAMOND));
+        if (gold) giveTreasureItem(player, new ItemStack(Material.GOLD_INGOT));
+        if (emeralds) giveTreasureItem(player, new ItemStack(Material.EMERALD));
+        if (chest) {
+            org.bukkit.Location location = block.getLocation();
+            UUID owner = player.getUniqueId();
+            Bukkit.getScheduler().runTask(this, () -> createHiddenTreasureChest(location, owner));
+            player.sendMessage("§6✦ A hidden treasure chest was uncovered!");
+        }
+    }
+
+    private void giveTreasureItem(Player player, ItemStack item) {
+        Map<Integer, ItemStack> leftovers = player.getInventory().addItem(item);
+        for (ItemStack leftover : leftovers.values()) player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+        player.sendMessage("§6Treasure Finder §7found §e" + item.getAmount() + " " + item.getType().name().replace('_', ' ') + "§7!");
+    }
+
+    private void createHiddenTreasureChest(org.bukkit.Location location, UUID owner) {
+        Block block = location.getBlock();
+        if (!block.getType().isAir() || isSpawnSafe(location)) return;
+        block.setType(Material.CHEST);
+        org.bukkit.block.BlockState state = block.getState();
+        if (!(state instanceof Chest chest)) return;
+        chest.setCustomName("§6Hidden Treasure");
+        chest.getPersistentDataContainer().set(treasureOwnerKey, PersistentDataType.STRING, owner.toString());
+        Material[] pool = {
+                Material.DIAMOND_BLOCK, Material.HEART_OF_THE_SEA, Material.NETHERITE_INGOT,
+                Material.ANCIENT_DEBRIS, Material.ENCHANTED_GOLDEN_APPLE, Material.TOTEM_OF_UNDYING,
+                Material.CONDUIT, Material.SHULKER_SHELL, Material.DIAMOND
+        };
+        int rewardCount = ThreadLocalRandom.current().nextInt(3, 6);
+        for (int i = 0; i < rewardCount; i++) {
+            Material reward = pool[ThreadLocalRandom.current().nextInt(pool.length)];
+            int amount = switch (reward) {
+                case DIAMOND_BLOCK -> ThreadLocalRandom.current().nextInt(1, 3);
+                case NETHERITE_INGOT -> ThreadLocalRandom.current().nextInt(2, 5);
+                case ANCIENT_DEBRIS, SHULKER_SHELL -> ThreadLocalRandom.current().nextInt(2, 5);
+                case DIAMOND -> ThreadLocalRandom.current().nextInt(8, 17);
+                default -> 1;
+            };
+            chest.getBlockInventory().addItem(new ItemStack(reward, amount));
+        }
+        chest.update(true, false);
+    }
+
+    @EventHandler
+    public void onHiddenTreasureOpen(InventoryOpenEvent event) {
+        if (!(event.getPlayer() instanceof Player player)) return;
+        if (!(event.getInventory().getHolder() instanceof Chest chest)) return;
+        String owner = chest.getPersistentDataContainer().get(treasureOwnerKey, PersistentDataType.STRING);
+        if (owner != null && !owner.equals(player.getUniqueId().toString())) {
+            event.setCancelled(true);
+            player.sendMessage("§cThis hidden treasure belongs to another player.");
+        }
+    }
+
+    @EventHandler
+    public void onHiddenTreasureBreak(BlockBreakEvent event) {
+        if (!(event.getBlock().getState() instanceof Chest chest)) return;
+        String owner = chest.getPersistentDataContainer().get(treasureOwnerKey, PersistentDataType.STRING);
+        if (owner != null && !owner.equals(event.getPlayer().getUniqueId().toString())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cThis hidden treasure belongs to another player.");
+        }
     }
 
     @EventHandler
