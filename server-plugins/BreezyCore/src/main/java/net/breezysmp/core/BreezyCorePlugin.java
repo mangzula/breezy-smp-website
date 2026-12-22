@@ -697,6 +697,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_hoe");
+        } else if (toolName.equals("mangoshovel")) {
+            tool = new ItemStack(Material.NETHERITE_SHOVEL);
+            meta = tool.getItemMeta();
+            meta.setDisplayName("§6§lMango Shovel");
+            meta.setLore(List.of("§7Efficiency V", "§7Unbreaking III", "§7Fortune III", "§8Expires 24 hours after issue"));
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("efficiency")), 5, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
+            meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("fortune")), 3, true);
+            meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "mango_shovel");
         } else if (toolName.equals("mangoaxe")) {
             tool = new ItemStack(Material.NETHERITE_AXE);
             meta = tool.getItemMeta();
