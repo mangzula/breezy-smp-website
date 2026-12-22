@@ -330,6 +330,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
+            case "daily" -> dailyCommand(sender);
             case "rank" -> {
                 if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
                     if (!sender.hasPermission("breezycore.admin")) {
@@ -387,6 +388,99 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+    // Daily rewards: four weekly pages, one claim per UTC calendar day.
+    private static final int[] DAILY_REWARDS = {
+        10, 15, 20, 25, 30, 40, 75,
+        15, 20, 25, 30, 40, 50, 100,
+        20, 25, 30, 40, 50, 65, 125,
+        25, 30, 40, 50, 65, 80, 150
+    };
+    private static final int[] DAILY_SLOTS = {10, 11, 12, 13, 14, 15, 16};
+    private static class DailyHolder implements org.bukkit.inventory.InventoryHolder {
+        final int page;
+        DailyHolder(int page) { this.page = page; }
+        public Inventory getInventory() { return null; }
+    }
+    private long dailyToday() {
+        return java.time.LocalDate.now(java.time.ZoneOffset.UTC).toEpochDay();
+    }
+    private int dailyNext(UUID id) {
+        String base = "daily." + id;
+        long last = mangcoinsConfig.getLong(base + ".last-day", -1);
+        long today = dailyToday();
+        if (last == today) return mangcoinsConfig.getInt(base + ".next", 0);
+        if (last == today - 1) return mangcoinsConfig.getInt(base + ".next", 0);
+        return 0;
+    }
+    private ItemStack dailyIcon(Material material, String name, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        meta.setLore(List.of(lore));
+        item.setItemMeta(meta);
+        return item;
+    }
+    private boolean dailyCommand(CommandSender sender) {
+        if (!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
+        int next = dailyNext(p.getUniqueId());
+        openDaily(p, Math.min(3, Math.max(0, next / 7)));
+        return true;
+    }
+    private void openDaily(Player p, int page) {
+        UUID id = p.getUniqueId();
+        int next = dailyNext(id);
+        boolean claimed = mangcoinsConfig.getLong("daily." + id + ".last-day", -1) == dailyToday();
+        Inventory inv = Bukkit.createInventory(new DailyHolder(page), 36, "§8Daily Rewards §7(" + (page + 1) + "/4)");
+        ItemStack border = dailyIcon(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 36; i++) inv.setItem(i, border);
+        for (int i = 0; i < 7; i++) {
+            int day = page * 7 + i;
+            boolean available = day == next && !claimed;
+            boolean completed = day < next;
+            String status = available ? "§aClick to claim!" : completed ? "§aClaimed" : "§cLocked";
+            Material icon = available ? Material.LIME_STAINED_GLASS_PANE : completed ? Material.GREEN_STAINED_GLASS_PANE : Material.RED_STAINED_GLASS_PANE;
+            inv.setItem(DAILY_SLOTS[i], dailyIcon(icon, "§eDay " + (day + 1), "§6" + DAILY_REWARDS[day] + " Mangcoins", status));
+        }
+        inv.setItem(4, dailyIcon(Material.CLOCK, "§eDaily Rewards", "§7Claim once per UTC day.", "§7Keep your streak to unlock rewards."));
+        inv.setItem(22, dailyIcon(Material.SUNFLOWER, "§6Your Mangcoins", "§eBalance: " + mangcoins.getOrDefault(id, 0), claimed ? "§aClaimed today" : "§eReward available"));
+        if (page > 0) inv.setItem(27, dailyIcon(Material.ARROW, "§ePrevious page"));
+        if (page < 3) inv.setItem(35, dailyIcon(Material.ARROW, "§eNext page"));
+        p.openInventory(inv);
+    }
+    @EventHandler public void dailyClick(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof DailyHolder holder)) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player p) || !e.isLeftClick()) return;
+        int slot = e.getRawSlot();
+        if (slot == 27 && holder.page > 0) { openDaily(p, holder.page - 1); return; }
+        if (slot == 35 && holder.page < 3) { openDaily(p, holder.page + 1); return; }
+        UUID id = p.getUniqueId();
+        int next = dailyNext(id);
+        String base = "daily." + id;
+        long today = dailyToday();
+        if (mangcoinsConfig.getLong(base + ".last-day", -1) == today) return;
+        if (next < 0 || next >= DAILY_REWARDS.length) return;
+        if (holder.page != next / 7 || slot != DAILY_SLOTS[next % 7]) return;
+        int oldBalance = mangcoins.getOrDefault(id, 0);
+        int reward = DAILY_REWARDS[next];
+        if (oldBalance > Integer.MAX_VALUE - reward) { p.sendMessage("§cBalance too high."); return; }
+        Object oldDaily = mangcoinsConfig.get(base);
+        mangcoinsConfig.set(base + ".last-day", today);
+        mangcoinsConfig.set(base + ".next", (next + 1) % DAILY_REWARDS.length);
+        mangcoins.put(id, oldBalance + reward);
+        if (!saveMangcoins()) {
+            mangcoins.put(id, oldBalance);
+            mangcoinsConfig.set(base, oldDaily);
+            p.sendMessage("§cCould not save your reward. Try again.");
+            return;
+        }
+        p.sendMessage("§aDaily reward claimed! §6+" + reward + " Mangcoins");
+        openDaily(p, holder.page);
+    }
+    @EventHandler public void dailyDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof DailyHolder) e.setCancelled(true);
+    }
 
     private static final List<String> MANGSHOP_TOOLS = List.of("mangohoe","mangoshovel","mangoaxe","mangopickaxe","breezesword","breezespear","breezetotem");
     private static final int[] MANGSHOP_PRICES = {40,60,100,125,175,200,150};
