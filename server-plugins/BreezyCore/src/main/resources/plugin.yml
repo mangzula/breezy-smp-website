@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  rtp:
+    description: Teleport to a random location outside spawn.
+    usage: /rtp
+    permission: breezycore.rtp
   bounties:
     description: Place or list player bounties.
     usage: /bounties [list|<player> <amount>]
@@ -132,6 +136,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.rtp:
+    default: true
   breezycore.daily:
     default: true
   breezycore.mangshop:
