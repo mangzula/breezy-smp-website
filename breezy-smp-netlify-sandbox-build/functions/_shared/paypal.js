@@ -1,4 +1,12 @@
-export const PAYPAL_API = "https://api-m.sandbox.paypal.com";
+export function paypalApi(env) {
+  return paypalEnvironment(env) === "live" ? "https://api-m.paypal.com" : "https://api-m.sandbox.paypal.com";
+}
+
+export function paypalEnvironment(env) {
+  const mode = (env.PAYPAL_ENVIRONMENT || env.PAYPAL_ENV || "sandbox").toLowerCase();
+  if (!["live", "sandbox"].includes(mode)) throw new Error("Invalid PayPal environment.");
+  return mode;
+}
 
 export const CATALOG = {
   "mc-starter": { name: "Starter Mangcoins", price: 0.99, sku: "500 MC" },
@@ -53,9 +61,9 @@ export function cents(value) {
 }
 
 export async function paypalToken(env) {
-  if (!paypalConfigured(env)) throw new Error("PayPal Sandbox credentials are missing.");
+  if (!paypalConfigured(env)) throw new Error("PayPal credentials are missing.");
   const credentials = btoa(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_CLIENT_SECRET}`);
-  const response = await fetch(`${PAYPAL_API}/v1/oauth2/token`, {
+  const response = await fetch(`${paypalApi(env)}/v1/oauth2/token`, {
     method: "POST",
     headers: {
       Authorization: `Basic ${credentials}`,
@@ -64,12 +72,12 @@ export async function paypalToken(env) {
     body: "grant_type=client_credentials"
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || !data.access_token) throw new Error("PayPal Sandbox authentication failed.");
+  if (!response.ok || !data.access_token) throw new Error("PayPal authentication failed.");
   return data.access_token;
 }
 
 export async function paypalRequest(path, token, options = {}) {
-  const response = await fetch(`${PAYPAL_API}${path}`, {
+  const response = await fetch(`${paypalApi(env)}${path}`, {
     ...options,
     headers: {
       Authorization: `Bearer ${token}`,
