@@ -5,6 +5,15 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  bounties:
+    description: Place or list player bounties.
+    usage: /bounties [list|<player> <amount>]
+  stats:
+    description: View your player stats.
+    usage: /stats
+  playtime:
+    description: Claim playtime rewards.
+    usage: /playtime
   rewards:
     description: Open rewards menu.
     usage: /rewards
