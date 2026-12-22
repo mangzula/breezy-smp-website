@@ -69,7 +69,7 @@ export async function onRequestPost({ request, env }) {
       }
     };
 
-    const { response, data } = await paypalRequest("/v2/checkout/orders", token, {
+    const { response, data } = await paypalRequest(env, "/v2/checkout/orders", token, {
       method: "POST",
       headers: { "PayPal-Request-Id": reference },
       body: JSON.stringify(payload)
