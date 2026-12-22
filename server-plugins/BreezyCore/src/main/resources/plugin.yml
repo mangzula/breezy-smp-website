@@ -1,10 +1,13 @@
 name: BreezyCore
-version: '0.1.4'
+version: '0.1.5'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  rank:
+    description: View your permanent store rank.
+    usage: /rank
   mangshop:
     description: Open the custom gear shop.
     usage: /mangshop
