@@ -410,22 +410,69 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
         openWeekly(p,0); return true;
     }
-    private static final int[] WEEKLY_REWARDS = {100,150,200,250};
+    private static final String[] WEEKLY_REWARDS = {"diamonds","gold","gear","template"};
+    private ItemStack rewardItem(String kind, int amount) {
+        Material mat;
+        if (kind.equals("gear")) {
+            String[] pieces={"HELMET","CHESTPLATE","LEGGINGS","BOOTS","SWORD","PICKAXE","AXE","SHOVEL","HOE"};
+            String metal=ThreadLocalRandom.current().nextBoolean()?"DIAMOND":"NETHERITE";
+            String piece=pieces[ThreadLocalRandom.current().nextInt(pieces.length)];
+            ItemStack item=new ItemStack(Material.valueOf(metal+"_"+piece));
+            ItemMeta meta=item.getItemMeta();
+            addRewardEnchant(meta,"unbreaking",3); addRewardEnchant(meta,"mending",1);
+            if (piece.equals("HELMET") || piece.equals("CHESTPLATE") || piece.equals("LEGGINGS") || piece.equals("BOOTS")) {
+                addRewardEnchant(meta,"protection",4);
+                if(piece.equals("HELMET")) { addRewardEnchant(meta,"respiration",3); addRewardEnchant(meta,"aqua_affinity",1); }
+                if(piece.equals("LEGGINGS")) addRewardEnchant(meta,"swift_sneak",3);
+                if(piece.equals("BOOTS")) { addRewardEnchant(meta,"feather_falling",4); addRewardEnchant(meta,"depth_strider",3); addRewardEnchant(meta,"soul_speed",3); }
+            } else if(piece.equals("SWORD")) {
+                addRewardEnchant(meta,"sharpness",5); addRewardEnchant(meta,"looting",3);
+                addRewardEnchant(meta,"fire_aspect",2); addRewardEnchant(meta,"sweeping_edge",3); addRewardEnchant(meta,"knockback",2);
+            } else {
+                addRewardEnchant(meta,"efficiency",5); addRewardEnchant(meta,"fortune",3);
+                if(piece.equals("AXE")) { addRewardEnchant(meta,"sharpness",5); addRewardEnchant(meta,"smite",0); }
+            }
+            item.setItemMeta(meta); return item;
+        }
+        mat=switch(kind) { case "diamonds" -> Material.DIAMOND; case "gold" -> Material.GOLD_INGOT; default -> Material.NETHERITE_UPGRADE_SMITHING_TEMPLATE; };
+        return new ItemStack(mat,amount);
+    }
+    private void addRewardEnchant(ItemMeta meta,String key,int level) {
+        if(level<=0) return;
+        Enchantment enchant=org.bukkit.Registry.ENCHANTMENT.get(NamespacedKey.minecraft(key));
+        if(enchant!=null) meta.addEnchant(enchant,level,true);
+    }
+    private String rewardLabel(String kind) {
+        return switch(kind) { case "diamonds" -> "Diamonds"; case "gold" -> "Gold Ingots"; case "gear" -> "Random maxed Diamond/Netherite gear"; default -> "Netherite Upgrade Template"; };
+    }
+    private ItemStack rewardPreview(String kind,int amount) {
+        Material mat=switch(kind) { case "diamonds" -> Material.DIAMOND; case "gold" -> Material.GOLD_INGOT; case "gear" -> Material.NETHERITE_CHESTPLATE; default -> Material.NETHERITE_UPGRADE_SMITHING_TEMPLATE; };
+        return dailyIcon(mat,"§e"+rewardLabel(kind),"§7Amount: "+amount);
+    }
+    private boolean giveReward(Player p,String kind,int amount,String base,long today,int next) {
+        if(p.getInventory().firstEmpty()==-1) { p.sendMessage("§cMake space in your inventory first."); return false; }
+        ItemStack item=rewardItem(kind,amount);
+        Object previous=mangcoinsConfig.get(base);
+        mangcoinsConfig.set(base+".last-day",today); mangcoinsConfig.set(base+".next",next);
+        if(!saveMangcoins()) { mangcoinsConfig.set(base,previous); p.sendMessage("§cCould not save reward."); return false; }
+        p.getInventory().addItem(item);
+        p.sendMessage("§aReward claimed! §e"+amount+" "+rewardLabel(kind));
+        return true;
+    }
+    private static final int[] WEEKLY_AMOUNTS={16,32,1,1};
     private void openWeekly(Player p,int page) {
-        UUID id=p.getUniqueId();
-        String base="weekly."+id;
-        long last=mangcoinsConfig.getLong(base+".last-day",-1);
-        long today=dailyToday();
+        UUID id=p.getUniqueId(); String base="weekly."+id;
+        long last=mangcoinsConfig.getLong(base+".last-day",-1), today=dailyToday();
         int next=mangcoinsConfig.getInt(base+".next",0);
-        Inventory inv=Bukkit.createInventory(new RewardsHolder(true,page),36,"§8Weekly Rewards §7("+ (page+1)+"/4)");
+        Inventory inv=Bukkit.createInventory(new RewardsHolder(true,page),36,"§8Weekly Rewards §7("+(page+1)+"/4)");
         ItemStack border=dailyIcon(Material.GRAY_STAINED_GLASS_PANE," ");
         for(int i=0;i<36;i++) inv.setItem(i,border);
         boolean ready=last<0 || today-last>=7;
-        inv.setItem(13,dailyIcon(page==next && ready?Material.LIME_STAINED_GLASS_PANE:Material.RED_STAINED_GLASS_PANE,
-            "§eWeek "+(page+1),"§6"+WEEKLY_REWARDS[page]+" Mangcoins",
-            page==next?(ready?"§aClick to claim!":"§cAvailable in "+(7-(today-last))+" day(s)"):"§7Not available"));
-        inv.setItem(22,dailyIcon(Material.SUNFLOWER,"§6Your Mangcoins","§eBalance: "+mangcoins.getOrDefault(id,0)));
-        inv.setItem(27,dailyIcon(Material.ARROW,"§ePrevious page"));
+        ItemStack preview=rewardPreview(WEEKLY_REWARDS[page],WEEKLY_AMOUNTS[page]);
+        ItemMeta meta=preview.getItemMeta();
+        meta.setLore(List.of("§7Week "+(page+1),"§7"+rewardLabel(WEEKLY_REWARDS[page]),page==next?(ready?"§aClick to claim!":"§cAvailable in "+(7-(today-last))+" day(s)"):"§cLocked"));
+        preview.setItemMeta(meta); inv.setItem(13,preview);
+        if(page>0) inv.setItem(27,dailyIcon(Material.ARROW,"§ePrevious page"));
         inv.setItem(31,dailyIcon(Material.COMPASS,"§eRewards menu"));
         if(page<3) inv.setItem(35,dailyIcon(Material.ARROW,"§eNext page"));
         p.openInventory(inv);
@@ -435,40 +482,29 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p) || !e.isLeftClick()) return;
         int slot=e.getRawSlot();
-        if(h.page<0) {
-            if(slot==11) dailyCommand(p);
-            else if(slot==15) weeklyCommand(p);
-            return;
-        }
+        if(h.page<0) { if(slot==11) dailyCommand(p); else if(slot==15) weeklyCommand(p); return; }
         if(slot==31) { rewardsCommand(p); return; }
-        if(slot==27) { if(h.page>0) openWeekly(p,h.page-1); else rewardsCommand(p); return; }
+        if(slot==27 && h.page>0) { openWeekly(p,h.page-1); return; }
         if(slot==35 && h.page<3) { openWeekly(p,h.page+1); return; }
         if(slot!=13) return;
-        UUID id=p.getUniqueId(); String base="weekly."+id;
-        long today=dailyToday(), last=mangcoinsConfig.getLong(base+".last-day",-1);
+        String base="weekly."+p.getUniqueId();
+        long today=dailyToday(),last=mangcoinsConfig.getLong(base+".last-day",-1);
         int next=mangcoinsConfig.getInt(base+".next",0);
         if(next!=h.page || (last>=0 && today-last<7)) return;
-        int old=mangcoins.getOrDefault(id,0), reward=WEEKLY_REWARDS[next];
-        if(old>Integer.MAX_VALUE-reward) return;
-        Object previous=mangcoinsConfig.get(base);
-        mangcoinsConfig.set(base+".last-day",today);
-        mangcoinsConfig.set(base+".next",(next+1)%WEEKLY_REWARDS.length);
-        mangcoins.put(id,old+reward);
-        if(!saveMangcoins()) { mangcoins.put(id,old); mangcoinsConfig.set(base,previous); p.sendMessage("§cCould not save reward."); return; }
-        p.sendMessage("§aWeekly reward claimed! §6+"+reward+" Mangcoins");
-        openWeekly(p,h.page);
+        if(giveReward(p,WEEKLY_REWARDS[next],WEEKLY_AMOUNTS[next],base,today,(next+1)%4)) openWeekly(p,h.page);
     }
     @EventHandler public void rewardsDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
         if(e.getInventory().getHolder() instanceof RewardsHolder) e.setCancelled(true);
     }
 
     // Daily rewards: four weekly pages, one claim per UTC calendar day.
-    private static final int[] DAILY_REWARDS = {
-        10, 15, 20, 25, 30, 40, 75,
-        15, 20, 25, 30, 40, 50, 100,
-        20, 25, 30, 40, 50, 65, 125,
-        25, 30, 40, 50, 65, 80, 150
+    private static final String[] DAILY_KINDS={
+        "diamonds","gold","diamonds","gold","diamonds","gold","template",
+        "gold","diamonds","gold","diamonds","gold","diamonds","gear",
+        "diamonds","gold","diamonds","gold","diamonds","gold","template",
+        "gold","diamonds","gold","diamonds","gold","diamonds","gear"
     };
+    private static final int[] DAILY_REWARDS={3,8,4,10,6,12,1, 10,5,12,6,14,8,1, 6,12,8,16,10,20,1, 16,10,20,12,24,16,1};
     private static final int[] DAILY_SLOTS = {10, 11, 12, 13, 14, 15, 16};
     private static class DailyHolder implements org.bukkit.inventory.InventoryHolder {
         final int page;
@@ -513,10 +549,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             boolean completed = day < next;
             String status = available ? "§aClick to claim!" : completed ? "§aClaimed" : "§cLocked";
             Material icon = available ? Material.LIME_STAINED_GLASS_PANE : completed ? Material.GREEN_STAINED_GLASS_PANE : Material.RED_STAINED_GLASS_PANE;
-            inv.setItem(DAILY_SLOTS[i], dailyIcon(icon, "§eDay " + (day + 1), "§6" + DAILY_REWARDS[day] + " Mangcoins", status));
+            inv.setItem(DAILY_SLOTS[i], dailyIcon(icon, "§eDay " + (day + 1), "§6" + DAILY_REWARDS[day] + " " + rewardLabel(DAILY_KINDS[day]), status));
         }
         inv.setItem(4, dailyIcon(Material.CLOCK, "§eDaily Rewards", "§7Claim once per UTC day.", "§7Keep your streak to unlock rewards."));
-        inv.setItem(22, dailyIcon(Material.SUNFLOWER, "§6Your Mangcoins", "§eBalance: " + mangcoins.getOrDefault(id, 0), claimed ? "§aClaimed today" : "§eReward available"));
+        inv.setItem(22, dailyIcon(Material.SUNFLOWER, "§6Daily rewards", "§7Item rewards", claimed ? "§aClaimed today" : "§eReward available"));
         if (page > 0) inv.setItem(27, dailyIcon(Material.ARROW, "§ePrevious page"));
         if (page < 3) inv.setItem(35, dailyIcon(Material.ARROW, "§eNext page"));
         p.openInventory(inv);
@@ -535,20 +571,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (mangcoinsConfig.getLong(base + ".last-day", -1) == today) return;
         if (next < 0 || next >= DAILY_REWARDS.length) return;
         if (holder.page != next / 7 || slot != DAILY_SLOTS[next % 7]) return;
-        int oldBalance = mangcoins.getOrDefault(id, 0);
-        int reward = DAILY_REWARDS[next];
-        if (oldBalance > Integer.MAX_VALUE - reward) { p.sendMessage("§cBalance too high."); return; }
-        Object oldDaily = mangcoinsConfig.get(base);
-        mangcoinsConfig.set(base + ".last-day", today);
-        mangcoinsConfig.set(base + ".next", (next + 1) % DAILY_REWARDS.length);
-        mangcoins.put(id, oldBalance + reward);
-        if (!saveMangcoins()) {
-            mangcoins.put(id, oldBalance);
-            mangcoinsConfig.set(base, oldDaily);
-            p.sendMessage("§cCould not save your reward. Try again.");
-            return;
-        }
-        p.sendMessage("§aDaily reward claimed! §6+" + reward + " Mangcoins");
+        if (!giveReward(p,DAILY_KINDS[next],DAILY_REWARDS[next],base,today,(next+1)%DAILY_REWARDS.length)) return;
         openDaily(p, holder.page);
     }
     @EventHandler public void dailyDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
