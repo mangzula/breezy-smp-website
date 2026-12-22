@@ -221,29 +221,11 @@ async function refreshServerStats() {
 }
 
 async function refreshRegisteredStats() {
-  try {
-    const response = await fetch("/api/server/registered-stats", { headers: { Accept: "application/json" } });
-    const data = await response.json();
-    if (Number.isSafeInteger(data.minecraftPlayersJoined)) {
-      const formatted = data.minecraftPlayersJoined.toLocaleString("en-US");
-      $("#registeredCount").textContent = formatted;
-      $("#communityRegistered").textContent = formatted;
-      const date = data.updatedAt ? new Date(data.updatedAt) : null;
-      const label = date && !Number.isNaN(date.getTime()) ? `Updated ${date.toLocaleString()}` : "Server tracker connected";
-      $("#registeredSub").textContent = label;
-      $("#communityRegisteredSub").textContent = label;
-    } else {
-      $("#registeredCount").textContent = "—";
-      $("#communityRegistered").textContent = "—";
-      $("#registeredSub").textContent = data.setupRequired ? "Stats storage is not connected" : "Waiting for the server stats feed";
-      $("#communityRegisteredSub").textContent = data.setupRequired ? "Stats storage is not connected" : "Waiting for the server stats feed";
-    }
-  } catch {
-    $("#registeredCount").textContent = "—";
-    $("#communityRegistered").textContent = "—";
-    $("#registeredSub").textContent = "Stats endpoint unavailable";
-    $("#communityRegisteredSub").textContent = "Stats endpoint unavailable";
-  }
+  // Website registration is not connected yet. Never display Minecraft joins as accounts.
+  $("#registeredCount").textContent = "—";
+  $("#communityRegistered").textContent = "—";
+  $("#registeredSub").textContent = "Account registration not connected";
+  $("#communityRegisteredSub").textContent = "Account registration not connected";
 }
 
 async function copyServerIp() {
