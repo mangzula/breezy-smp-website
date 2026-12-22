@@ -81,6 +81,13 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
+    // Hide redundant namespaced command entries from the client command list.
+    // The normal commands and their aliases remain available.
+    @EventHandler
+    public void onCommandList(org.bukkit.event.player.PlayerCommandSendEvent event) {
+        event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:"));
+    }
+
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
     private final Set<UUID> earnedMoney = new HashSet<>();
     private final Map<UUID, Long> lastMovement = new HashMap<>();
