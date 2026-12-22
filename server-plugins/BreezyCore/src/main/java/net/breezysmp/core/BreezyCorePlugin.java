@@ -342,7 +342,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
             case "baltop" -> baltopCommand(sender);
-            case "bounties", "stats", "playtime" -> progress.command(sender, command.getName(), args);
+            case "bounties", "stats", "playtime" -> progress.command(sender, command.getName(), args, transactions);
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
