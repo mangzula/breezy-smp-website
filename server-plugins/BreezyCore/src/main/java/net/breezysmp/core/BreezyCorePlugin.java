@@ -1285,6 +1285,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    public void showSandboxTestKeys(Player player) {
+        UUID uuid = player.getUniqueId();
+        player.sendMessage("§eSandbox test keys (separate from normal crate keys):");
+        for (String type : List.of("combat", "elite", "breeze")) {
+            player.sendMessage("§7" + type + ": §f" + mangcoinsConfig.getInt("sandbox-test-keys." + uuid + "." + type, 0));
+        }
+    }
+
     private String processStoreDelivery(JsonObject delivery) {
         if (!delivery.has("delivery_id") || !delivery.has("minecraft_uuid")
                 || !delivery.has("product_id") || !delivery.has("quantity")) {
