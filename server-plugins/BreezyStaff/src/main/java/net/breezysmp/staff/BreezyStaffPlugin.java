@@ -171,6 +171,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
+            case "staffmode", "staffpanel", "punish", "stafflist", "staffstats", "stafflogs", "alts", "staffnotes", "ecsee" -> toolsCommand(sender, command.getName().toLowerCase(), args);
             case "staffrole" -> roleCommand(sender, args);
             case "staffhistory" -> historyCommand(sender, args);
             case "warns" -> warnsCommand(sender, args);
@@ -229,6 +230,111 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+    private final Set<UUID> staffMode = new HashSet<>();
+    private static final class StaffMenu implements org.bukkit.inventory.InventoryHolder {
+        final String target;
+        final boolean punish;
+        StaffMenu(String target, boolean punish) { this.target=target; this.punish=punish; }
+        public org.bukkit.inventory.Inventory getInventory() { return null; }
+    }
+    private org.bukkit.inventory.ItemStack icon(org.bukkit.Material material, String name) {
+        var item = new org.bukkit.inventory.ItemStack(material);
+        var meta = item.getItemMeta(); meta.setDisplayName(name); item.setItemMeta(meta); return item;
+    }
+    private void panel(Player p, String target, boolean punish) {
+        var inv = Bukkit.createInventory(new StaffMenu(target,punish), 27, punish ? "§8Punish: "+target : "§8Breezy Staff");
+        if (punish) {
+            inv.setItem(10,icon(org.bukkit.Material.PAPER,"§eWarn (command)"));
+            inv.setItem(13,icon(org.bukkit.Material.IRON_DOOR,"§cKick (command)"));
+            inv.setItem(16,icon(org.bukkit.Material.BARRIER,"§cBan (command)"));
+        } else {
+            inv.setItem(10,icon(org.bukkit.Material.COMPASS,"§eToggle staff mode"));
+            inv.setItem(12,icon(org.bukkit.Material.PLAYER_HEAD,"§eOnline staff"));
+            inv.setItem(14,icon(org.bukkit.Material.BOOK,"§eStaff activity"));
+            inv.setItem(16,icon(org.bukkit.Material.PAPER,"§eRecent staff logs"));
+        }
+        p.openInventory(inv);
+    }
+    private boolean toolsCommand(CommandSender sender, String cmd, String[] args) {
+        if (!(sender instanceof Player p) || !hasStaffPermission(p.getUniqueId(),"staff.chat")) {
+            sender.sendMessage("§cNo permission."); return true;
+        }
+        UUID id=p.getUniqueId();
+        switch(cmd) {
+            case "staffmode" -> {
+                if (staffMode.remove(id)) p.sendMessage("§cStaff mode off.");
+                else { staffMode.add(id); p.sendMessage("§aStaff mode on. Use /staffpanel for tools."); }
+                log(p.getName(),"STAFF_MODE",p.getName(),staffMode.contains(id)?"ON":"OFF");
+            }
+            case "staffpanel" -> panel(p,"",false);
+            case "punish" -> {
+                if(args.length!=1) { p.sendMessage("§e/punish <player>"); return true; }
+                panel(p,args[0],true);
+                p.sendMessage("§7Use /warn, /kick or /ban with a reason to complete punishment.");
+            }
+            case "stafflist" -> {
+                p.sendMessage("§6Online staff:");
+                for(Player q:Bukkit.getOnlinePlayers()) if(hasStaffPermission(q.getUniqueId(),"staff.chat"))
+                    p.sendMessage("§e"+q.getName()+" §7"+role(q.getUniqueId()));
+            }
+            case "staffstats", "stafflogs" -> {
+                if(!hasStaffPermission(id,"reports.review")) { p.sendMessage("§cNo permission."); return true; }
+                var entries=audit.getConfigurationSection("entries");
+                int count=0;
+                if(entries!=null) {
+                    var keys=new java.util.ArrayList<>(entries.getKeys(false));
+                    keys.sort((a,b)->{try{return Integer.compare(Integer.parseInt(b),Integer.parseInt(a));}catch(Exception ex){return b.compareTo(a);}});
+                    for(String key:keys) {
+                        String root="entries."+key, actor=audit.getString(root+".actor","");
+                        if(args.length>0 && !actor.equalsIgnoreCase(args[0])) continue;
+                        count++;
+                        if(cmd.equals("stafflogs") && count<=15) p.sendMessage("§e"+actor+" §7"+audit.getString(root+".action")+" "+audit.getString(root+".target",""));
+                    }
+                }
+                p.sendMessage("§eMatching staff actions: §f"+count);
+            }
+            case "staffnotes" -> {
+                if(!hasStaffPermission(id,"reports.review")) { p.sendMessage("§cNo permission."); return true; }
+                if(args.length<1) { p.sendMessage("§e/staffnotes <player> [note]"); return true; }
+                String key="notes."+Bukkit.getOfflinePlayer(args[0]).getUniqueId();
+                if(args.length>1) {
+                    int n=users.getInt(key+".count",0)+1;
+                    users.set(key+".count",n); users.set(key+".entries."+n,p.getName()+": "+String.join(" ",java.util.Arrays.copyOfRange(args,1,args.length)));
+                    save(users,usersFile); log(p.getName(),"NOTE",args[0],"Added staff note");
+                }
+                int n=users.getInt(key+".count",0);
+                p.sendMessage("§eStaff notes for "+args[0]+":");
+                for(int i=1;i<=n;i++) p.sendMessage("§7"+users.getString(key+".entries."+i,""));
+            }
+            case "alts" -> {
+                p.sendMessage("§eNo automatic account linking configured. Review reports and staff notes for "+(args.length>0?args[0]:"a player")+".");
+            }
+            case "ecsee" -> {
+                if(!hasStaffPermission(id,"moderation.inventory")) { p.sendMessage("§cNo permission."); return true; }
+                if(args.length!=1) { p.sendMessage("§e/ecsee <player>"); return true; }
+                Player target=Bukkit.getPlayerExact(args[0]);
+                if(target==null) { p.sendMessage("§cPlayer must be online."); return true; }
+                p.openInventory(target.getEnderChest()); log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened ender chest");
+            }
+        }
+        return true;
+    }
+    @EventHandler public void staffMenuClick(org.bukkit.event.inventory.InventoryClickEvent e) {
+        if(!(e.getInventory().getHolder() instanceof StaffMenu h)) return;
+        e.setCancelled(true);
+        if(!(e.getWhoClicked() instanceof Player p) || !hasStaffPermission(p.getUniqueId(),"staff.chat")) return;
+        int slot=e.getRawSlot();
+        if(h.punish) {
+            String cmd=switch(slot){case 10 -> "warn"; case 13 -> "kick"; case 16 -> "ban"; default -> "";};
+            if(!cmd.isEmpty()) { p.closeInventory(); p.sendMessage("§eUse /"+cmd+" "+h.target+(cmd.equals("ban")?" <duration|perm>":"")+" <reason>"); }
+        } else {
+            String cmd=switch(slot){case 10 -> "staffmode"; case 12 -> "stafflist"; case 14 -> "staffstats"; case 16 -> "stafflogs"; default -> "";};
+            if(!cmd.isEmpty()) { p.closeInventory(); toolsCommand(p,cmd,new String[0]); }
+        }
+    }
+    @EventHandler public void staffMenuDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if(e.getInventory().getHolder() instanceof StaffMenu) e.setCancelled(true);
+    }
     private void updateTabName(Player player) {
         String role = role(player.getUniqueId());
         String prefix = switch (role) {
