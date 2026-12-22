@@ -410,7 +410,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
         openWeekly(p,0); return true;
     }
-    private static final String[] WEEKLY_REWARDS = {"diamonds","gold","gear","template"};
+    private static final String[] WEEKLY_REWARDS = {"diamonds","template","gear","gear"};
     private ItemStack rewardItem(String kind, int amount) {
         Material mat;
         if (kind.equals("gear")) {
@@ -430,7 +430,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 addRewardEnchant(meta,"fire_aspect",2); addRewardEnchant(meta,"sweeping_edge",3); addRewardEnchant(meta,"knockback",2);
             } else {
                 addRewardEnchant(meta,"efficiency",5); addRewardEnchant(meta,"fortune",3);
-                if(piece.equals("AXE")) { addRewardEnchant(meta,"sharpness",5); addRewardEnchant(meta,"smite",0); }
+                if(piece.equals("AXE")) addRewardEnchant(meta,"sharpness",5);
             }
             item.setItemMeta(meta); return item;
         }
@@ -459,7 +459,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         p.sendMessage("§aReward claimed! §e"+amount+" "+rewardLabel(kind));
         return true;
     }
-    private static final int[] WEEKLY_AMOUNTS={16,32,1,1};
+    private static final int[] WEEKLY_AMOUNTS={64,4,1,1};
     private void openWeekly(Player p,int page) {
         UUID id=p.getUniqueId(); String base="weekly."+id;
         long last=mangcoinsConfig.getLong(base+".last-day",-1), today=dailyToday();
@@ -499,12 +499,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     // Daily rewards: four weekly pages, one claim per UTC calendar day.
     private static final String[] DAILY_KINDS={
-        "diamonds","gold","diamonds","gold","diamonds","gold","template",
-        "gold","diamonds","gold","diamonds","gold","diamonds","gear",
-        "diamonds","gold","diamonds","gold","diamonds","gold","template",
-        "gold","diamonds","gold","diamonds","gold","diamonds","gear"
+        "diamonds","diamonds","template","diamonds","gear","diamonds","gear",
+        "diamonds","template","diamonds","gear","diamonds","template","gear",
+        "diamonds","gear","template","diamonds","gear","diamonds","gear",
+        "diamonds","template","gear","diamonds","gear","template","gear"
     };
-    private static final int[] DAILY_REWARDS={3,8,4,10,6,12,1, 10,5,12,6,14,8,1, 6,12,8,16,10,20,1, 16,10,20,12,24,16,1};
+    private static final int[] DAILY_REWARDS={8,12,1,16,1,24,1, 16,1,24,1,32,2,1, 24,1,2,32,1,48,1, 32,2,1,64,1,3,1};
     private static final int[] DAILY_SLOTS = {10, 11, 12, 13, 14, 15, 16};
     private static class DailyHolder implements org.bukkit.inventory.InventoryHolder {
         final int page;
