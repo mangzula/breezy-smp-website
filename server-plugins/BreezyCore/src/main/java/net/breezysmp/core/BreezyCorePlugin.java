@@ -1197,6 +1197,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean homeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
+        if (args.length == 0) { openHomesGui(player, false, ""); return true; }
         if (args.length > 1) { player.sendMessage("Usage: /home [name]"); return true; }
         String name = args.length == 0 ? "home" : args[0].toLowerCase();
         String root = player.getUniqueId() + ".homes." + name;
@@ -1213,6 +1214,75 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("Teleported to home '" + name + "'.");
         }, 60L);
         return true;
+    }
+
+    private static final class HomesGui implements org.bukkit.inventory.InventoryHolder {
+        final boolean confirm;
+        final String name;
+        final java.util.Map<Integer,String> slots = new java.util.HashMap<>();
+        HomesGui(boolean confirm, String name) { this.confirm=confirm; this.name=name; }
+        @Override public Inventory getInventory() { return null; }
+    }
+
+    private ItemStack homeGuiItem(Material material, String title, String... lore) {
+        ItemStack item=new ItemStack(material);
+        ItemMeta meta=item.getItemMeta();
+        meta.setDisplayName(title);
+        meta.setLore(java.util.Arrays.asList(lore));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void openHomesGui(Player p, boolean confirm, String name) {
+        HomesGui holder=new HomesGui(confirm,name);
+        Inventory inv=Bukkit.createInventory(holder,27,confirm?"§8Delete home?":"§8Your Homes");
+        ItemStack border=homeGuiItem(Material.GRAY_STAINED_GLASS_PANE," ");
+        for(int i=0;i<27;i++) inv.setItem(i,border);
+        if(confirm) {
+            inv.setItem(11,homeGuiItem(Material.LIME_WOOL,"§aConfirm delete","§7Delete "+name));
+            inv.setItem(15,homeGuiItem(Material.RED_WOOL,"§cCancel"));
+        } else {
+            ConfigurationSection section=homes.getConfigurationSection(p.getUniqueId()+".homes");
+            java.util.List<String> names=section==null?new java.util.ArrayList<>():new java.util.ArrayList<>(section.getKeys(false));
+            java.util.Collections.sort(names);
+            int[] slots={11,13,15};
+            for(int i=0;i<Math.min(names.size(),slots.length);i++) {
+                String n=names.get(i); int slot=slots[i]; holder.slots.put(slot,n);
+                inv.setItem(slot,homeGuiItem(Material.RED_BED,"§e"+n,"§7World: "+homes.getString(p.getUniqueId()+".homes."+n+".world","unknown"),"§aLeft click: teleport","§cRight click: delete"));
+            }
+            inv.setItem(22,homeGuiItem(names.size()<3?Material.LIME_DYE:Material.GRAY_DYE,"§aCreate home","§7"+names.size()+"/3 homes","§7Saves your current location."));
+        }
+        p.openInventory(inv);
+    }
+
+    @EventHandler public void homesGuiClick(InventoryClickEvent e) {
+        if(!(e.getInventory().getHolder() instanceof HomesGui h)) return;
+        e.setCancelled(true);
+        if(!(e.getWhoClicked() instanceof Player p)) return;
+        int slot=e.getRawSlot();
+        if(h.confirm) {
+            if(!e.isLeftClick()) return;
+            if(slot==11) { deleteHomeCommand(p,new String[]{h.name}); openHomesGui(p,false,""); }
+            else if(slot==15) openHomesGui(p,false,"");
+            return;
+        }
+        if(slot==22 && e.isLeftClick()) {
+            ConfigurationSection section=homes.getConfigurationSection(p.getUniqueId()+".homes");
+            if(section!=null && section.getKeys(false).size()>=3) { p.sendMessage("You have reached the default limit of 3 homes."); return; }
+            int n=1;
+            while(section!=null && section.contains("home"+n)) n++;
+            setHomeCommand(p,new String[]{"home"+n});
+            openHomesGui(p,false,"");
+            return;
+        }
+        String name=h.slots.get(slot);
+        if(name==null) return;
+        if(e.isRightClick()) openHomesGui(p,true,name);
+        else if(e.isLeftClick()) { p.closeInventory(); homeCommand(p,new String[]{name}); }
+    }
+
+    @EventHandler public void homesGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if(e.getInventory().getHolder() instanceof HomesGui) e.setCancelled(true);
     }
 
     private boolean deleteHomeCommand(CommandSender sender, String[] args) {
