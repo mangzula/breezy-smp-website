@@ -131,7 +131,7 @@ body{padding:22px 20px;background:#080a0f}
   </main>
 </div>
 <section class="card hidden" id="publicProfileCard" style="margin-top:18px"><div class="row" style="justify-content:space-between;align-items:center"><h2>Player profile</h2><button class="btn secondary small" id="closePublicProfile">Close</button></div><div style="display:flex;align-items:center;gap:12px"><img id="publicAvatar" width="64" height="64" alt="Minecraft avatar" style="border-radius:10px;background:#090e16"><div><b id="publicName"></b><div class="muted">Breezy SMP player</div></div></div><p id="publicBio" class="muted">No bio added yet.</p></section>
-<section class="card hidden" id="signedOut"><h2>Sign in with Minecraft</h2><p class="muted">Join <b>breezysmp.net</b> and run <b>/breezylink</b> in chat. Enter your 8-character code below. It expires in 5 minutes.</p><div class="row"><input class="input" id="loginCode" maxlength="8" placeholder="ABCD2345" autocomplete="one-time-code"><button class="btn" id="loginBtn">Sign in</button></div><div class="status" id="loginStatus"></div></section>
+<section class="card hidden" id="signedOut"><h2>Sign in with Minecraft</h2><p class="muted">Join <b>play.breezysmp.net</b> and run <b>/breezylink</b> in chat. Enter your 8-character code below. It expires in 5 minutes.</p><div class="row"><input class="input" id="loginCode" maxlength="8" placeholder="ABCD2345" autocomplete="one-time-code"><button class="btn" id="loginBtn">Sign in</button></div><div class="status" id="loginStatus"></div></section>
 </main><script>
 const $=s=>document.querySelector(s);let me=null,lastMessage=0;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
