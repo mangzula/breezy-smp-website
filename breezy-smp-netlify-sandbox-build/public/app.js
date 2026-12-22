@@ -1,7 +1,7 @@
 const products = [
-  {id:"test-breeze",name:"Breeze Sandbox Test",desc:"Fixed reward: 2800 Mangcoins. Sandbox only; not a crate key.",price:7.99,category:"crates",amount:"2800 MC",icon:"▣",tone:"red",available:true},
-  {id:"test-elite",name:"Elite Sandbox Test",desc:"Fixed reward: 1200 Mangcoins. Sandbox only; not a crate key.",price:5.99,category:"crates",amount:"1200 MC",icon:"▣",tone:"red",available:true},
-  {id:"test-combat",name:"Combat Sandbox Test",desc:"Fixed reward: 500 Mangcoins. Sandbox only; not a crate key.",price:2.99,category:"crates",amount:"500 MC",icon:"▣",tone:"red",available:true},
+  {id:"test-breeze",name:"Breeze Sandbox Test",desc:"Sandbox-only test key, tracked separately from normal crate keys.",price:7.99,category:"crates",amount:"1 test key",icon:"▣",tone:"red",available:true},
+  {id:"test-elite",name:"Elite Sandbox Test",desc:"Sandbox-only test key, tracked separately from normal crate keys.",price:5.99,category:"crates",amount:"1 test key",icon:"▣",tone:"red",available:true},
+  {id:"test-combat",name:"Combat Sandbox Test",desc:"Sandbox-only test key, tracked separately from normal crate keys.",price:2.99,category:"crates",amount:"1 test key",icon:"▣",tone:"red",available:true},
   {id:"mc-starter",name:"Starter Mangcoins",desc:"A quick boost to get your journey moving.",price:0.99,category:"mangcoins",amount:"500 MC",icon:"◈",tone:"blue"},
   {id:"mc-silver",name:"Silver Mangcoins",desc:"More Mangcoins for your next upgrade.",price:1.99,category:"mangcoins",amount:"1,200 MC",icon:"✧",tone:"cyan"},
   {id:"mc-gold",name:"Gold Mangcoins",desc:"A solid stack for the shop.",price:3.99,category:"mangcoins",amount:"2,800 MC",icon:"◆",tone:"orange"},
