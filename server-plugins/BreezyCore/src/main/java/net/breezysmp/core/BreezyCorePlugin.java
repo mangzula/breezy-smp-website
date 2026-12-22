@@ -675,7 +675,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             tool = new ItemStack(Material.TOTEM_OF_UNDYING);
             meta = tool.getItemMeta();
             meta.setDisplayName("§b§lBreeze Totem");
-            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Consumed on use · No expiry"));
+            meta.setLore(List.of("§7Unbreaking III", "§7Curse of Vanishing", "§eWind Warden: push nearby players away", "§7On totem activation", "§8Expires 24 hours after issue"));
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("unbreaking")), 3, true);
             meta.addEnchant(Enchantment.getByKey(NamespacedKey.minecraft("vanishing_curse")), 1, true);
             meta.getPersistentDataContainer().set(toolIdKey, PersistentDataType.STRING, "breeze_totem");
