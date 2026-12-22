@@ -1,5 +1,5 @@
 import {
-  cents, json, normalizeCart, paypalRequest, paypalStore, paypalToken, sandboxOnly
+  cents, json, normalizeCart, paypalRequest, paypalStore, paypalToken, paypalEnvironment
 } from "../../_shared/paypal.js";
 
 const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -22,7 +22,7 @@ async function linkedAccount(request, env) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!sandboxOnly(env)) return json({ error: "This store build only supports Sandbox checkout." }, 403);
+  
   if (!env.BREEZY_LINK_DB) return json({ error: "Verified BreezyLink accounts are unavailable. Store checkout is paused." }, 503);
 
   const account = await linkedAccount(request, env).catch(() => null);
@@ -34,7 +34,7 @@ export async function onRequestPost({ request, env }) {
 
   const totalCents = cart.reduce((sum, line) => sum + cents(line.product.price) * line.quantity, 0);
   if (totalCents < 1 || totalCents > 100000) {
-    return json({ error: "Cart total is outside the allowed test range." }, 400);
+    return json({ error: "Cart total is outside the allowed range." }, 400);
   }
 
   try {
@@ -54,7 +54,7 @@ export async function onRequestPost({ request, env }) {
       purchase_units: [{
         reference_id: "breezy-store",
         custom_id: reference,
-        description: "Breezy SMP Store — Sandbox test only",
+        description: "Breezy SMP Store — Digital goods",
         amount: {
           currency_code: "USD",
           value: total,
@@ -77,7 +77,7 @@ export async function onRequestPost({ request, env }) {
 
     if (!response.ok || !data.id) {
       console.error("PayPal create order failed", data);
-      return json({ error: "PayPal could not create the Sandbox order. Check the Sandbox app configuration." }, 502);
+      return json({ error: "PayPal could not create the order. Check the PayPal app configuration." }, 502);
     }
 
     const record = {
@@ -92,7 +92,7 @@ export async function onRequestPost({ request, env }) {
       currency: "USD",
       status: "CREATED",
       deliveryStatus: "NOT_CONNECTED",
-      environment: "sandbox",
+      environment: paypalEnvironment(env),
       createdAt: new Date().toISOString()
     };
 
@@ -100,6 +100,6 @@ export async function onRequestPost({ request, env }) {
     return json({ id: data.id });
   } catch (error) {
     console.error("Create order error", error);
-    return json({ error: "The secure Sandbox checkout service could not be reached. Please try again shortly." }, 500);
+    return json({ error: "The secure checkout service could not be reached. Please try again shortly." }, 500);
   }
 }
