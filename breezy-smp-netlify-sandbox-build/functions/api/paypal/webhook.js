@@ -1,8 +1,8 @@
 import { json, paypalRequest, paypalStore, paypalToken, sandboxOnly } from "../../_shared/paypal.js";
 
 export async function onRequestPost({ request, env }) {
-  if (!sandboxOnly(env)) return json({ error: "This store build only supports Sandbox webhooks." }, 403);
-  if (!env.PAYPAL_WEBHOOK_ID) return json({ error: "Sandbox webhook ID is not configured." }, 503);
+  
+  if (!env.PAYPAL_WEBHOOK_ID) return json({ error: "PayPal webhook ID is not configured." }, 503);
 
   const raw = await request.text();
   let event;
