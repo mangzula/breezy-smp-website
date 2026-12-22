@@ -5,6 +5,9 @@ api-version: '1.21'
 author: Breezy SMP
 description: Independent staff roles, permissions, moderation and audit logging.
 commands:
+  announce:
+    description: Broadcast a server announcement.
+    usage: /announce <message>
   verify:
     description: Submit freeze verification code.
     usage: /verify <code>

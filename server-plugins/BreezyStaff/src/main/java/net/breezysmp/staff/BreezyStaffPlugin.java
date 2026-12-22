@@ -176,6 +176,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "staffhistory" -> historyCommand(sender, args);
             case "warns" -> warnsCommand(sender, args);
             case "staffchat" -> staffChat(sender, args);
+            case "announce" -> announceCommand(sender, args);
             case "vanish" -> vanish(sender);
             case "ban" -> banCommand(sender, args);
             case "unban" -> unbanCommand(sender, args);
@@ -418,6 +419,23 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "HELPER" -> 40;
             default -> 0;
         };
+    }
+
+    private boolean announceCommand(CommandSender sender, String[] args) {
+        if (sender instanceof Player p && !hasStaffPermission(p.getUniqueId(), "staff.announce")) {
+            sender.sendMessage("§cNo permission.");
+            return true;
+        }
+        if (args.length == 0) {
+            sender.sendMessage("§eUsage: /announce <message>");
+            return true;
+        }
+        String message = String.join(" ", args);
+        String formatted = "§8[§6§lBREEZY§8] §e" + message;
+        Bukkit.broadcastMessage(formatted);
+        if (!(sender instanceof Player)) sender.sendMessage("§aAnnouncement sent.");
+        log(sender.getName(), "ANNOUNCE", "SERVER", message);
+        return true;
     }
 
     private boolean staffChat(CommandSender sender, String[] args) {
@@ -694,6 +712,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private boolean showStaffCommand(Player player, String command) {
         UUID id = player.getUniqueId();
         String permission = switch (command) {
+            case "announce" -> "staff.announce";
             case "staffchat", "sc", "stafflist" -> "staff.chat";
             case "staffmode" -> rolePriority(role(id)) >= 50 ? "staff.chat" : "";
             case "staffpanel", "punish" -> rolePriority(role(id)) >= 60 ? "staff.chat" : "";
