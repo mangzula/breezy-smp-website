@@ -5,6 +5,14 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  rewards:
+    description: Open rewards menu.
+    usage: /rewards
+    permission: breezycore.daily
+  weekly:
+    description: Open weekly rewards.
+    usage: /weekly
+    permission: breezycore.daily
   daily:
     description: Open daily reward pages.
     usage: /daily
