@@ -184,6 +184,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "mute" -> muteCommand(sender, args);
             case "unmute" -> unmuteCommand(sender, args);
             case "freeze" -> freezeCommand(sender, args);
+            case "verify" -> verifyCommand(sender, args);
             case "invsee" -> inventoryCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
             case "report" -> reportCommand(sender, args);
@@ -307,7 +308,22 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 for(int i=1;i<=n;i++) p.sendMessage("§7"+users.getString(key+".entries."+i,""));
             }
             case "alts" -> {
-                p.sendMessage("§eNo automatic account linking configured. Review reports and staff notes for "+(args.length>0?args[0]:"a player")+".");
+                if(!hasStaffPermission(id,"reports.review")) { p.sendMessage("§cNo permission."); return true; }
+                if(args.length<1) { p.sendMessage("§e/alts <player> [link <other-player>]"); return true; }
+                String key="account-links."+Bukkit.getOfflinePlayer(args[0]).getUniqueId();
+                if(args.length==3 && args[1].equalsIgnoreCase("link")) {
+                    String other=Bukkit.getOfflinePlayer(args[2]).getUniqueId().toString();
+                    var links=new java.util.ArrayList<>(users.getStringList(key));
+                    if(!links.contains(other)) links.add(other);
+                    users.set(key,links); save(users,usersFile);
+                    log(p.getName(),"ACCOUNT_LINK",args[0],"Manually linked "+args[2]);
+                }
+                p.sendMessage("§eManually linked accounts for "+args[0]+":");
+                for(String link:users.getStringList(key)) {
+                    try { p.sendMessage("§7"+Bukkit.getOfflinePlayer(UUID.fromString(link)).getName()); }
+                    catch(IllegalArgumentException ignored) {}
+                }
+                p.sendMessage("§7Links are staff-entered, not automatically verified.");
             }
             case "ecsee" -> {
                 if(!hasStaffPermission(id,"moderation.inventory")) { p.sendMessage("§cNo permission."); return true; }
@@ -518,6 +534,18 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+    private boolean verifyCommand(CommandSender sender, String[] args) {
+        if(!(sender instanceof Player p) || !frozen.contains(p.getUniqueId())) return true;
+        if(args.length!=1) { p.sendMessage("§e/verify <code>"); return true; }
+        String code=verificationCodes.get(p.getUniqueId());
+        if(code==null || !code.equalsIgnoreCase(args[0])) { p.sendMessage("§cIncorrect verification code."); return true; }
+        verificationCodes.remove(p.getUniqueId());
+        p.sendMessage("§aVerification submitted. Wait for staff.");
+        for(Player q:Bukkit.getOnlinePlayers()) if(hasStaffPermission(q.getUniqueId(),"staff.chat"))
+            q.sendMessage("§e"+p.getName()+" completed freeze verification.");
+        log(p.getName(),"VERIFY",p.getName(),"Code accepted"); return true;
+    }
+    private final java.util.Map<UUID,String> verificationCodes=new java.util.HashMap<>();
     private boolean freezeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.freeze")) {
             sender.sendMessage("You do not have permission to freeze players."); return true;
@@ -526,11 +554,15 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
         if (frozen.remove(target.getUniqueId())) {
+            verificationCodes.remove(target.getUniqueId());
             target.sendMessage("§aYou have been unfrozen by staff.");
             sender.sendMessage("Unfroze " + target.getName() + ".");
             log(actor.getName(), "UNFREEZE", target.getName(), "");
         } else {
             frozen.add(target.getUniqueId());
+            String code=String.valueOf(java.util.concurrent.ThreadLocalRandom.current().nextInt(100000,1000000));
+            verificationCodes.put(target.getUniqueId(),code);
+            target.sendMessage("§eTo verify, type /verify "+code);
             target.sendMessage("§cYou have been frozen by staff.");
             sender.sendMessage("Froze " + target.getName() + ".");
             log(actor.getName(), "FREEZE", target.getName(), "");
