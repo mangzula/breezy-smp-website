@@ -132,6 +132,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
 
     private CrateService crates;
+    private ProgressService progress;
 
     @Override
     public void onEnable() {
@@ -164,12 +165,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
                 Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
+        progress = new ProgressService(this);
+        Bukkit.getPluginManager().registerEvents(progress, this);
+        Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
 
     @Override
     public void onDisable() {
+        if (progress != null) progress.save();
         if (crates != null) crates.save();
         saveBalances();
         saveTransactions();
@@ -252,6 +257,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    boolean progressPay(UUID id, BigDecimal amount) {
+        if (amount.signum() <= 0 || !earnedMoney.contains(id) || balance(id).compareTo(amount) < 0) return false;
+        balances.put(id, balance(id).subtract(amount)); saveBalances(); return true;
+    }
+    void progressCredit(UUID id, BigDecimal amount) {
+        balances.put(id, balance(id).add(amount)); earnedMoney.add(id); saveBalances();
+    }
+    void progressCoins(UUID id, int amount) {
+        mangcoins.put(id, mangcoins.getOrDefault(id, 0) + amount); saveMangcoins();
+    }
     private boolean saveMangcoins() {
         if (mangcoinsConfig == null || mangcoinsFile == null) return false;
         mangcoinsConfig.set("balances", null);
@@ -327,6 +342,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "money" -> moneyCommand(sender);
             case "pay" -> payCommand(sender, args);
             case "baltop" -> baltopCommand(sender);
+            case "bounties", "stats", "playtime" -> progress.command(sender, command.getName(), args);
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
@@ -1960,6 +1976,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private boolean auctionCommand(CommandSender sender, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("history")) return progress.auctionHistory(sender, transactions);
         if (!(sender instanceof Player player)) {
             sender.sendMessage("This command can only be used in-game.");
             return true;
@@ -2076,7 +2093,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 auctions.set(root, null);
                 saveBalances();
                 saveAuctions();
-                recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id);
+                recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
                 player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + format(price) + ".");
                 Player sellerOnline = Bukkit.getPlayer(seller);
                 if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + format(price) + ".");
