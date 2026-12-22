@@ -330,7 +330,38 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
-            case "rank" -> { if (sender instanceof Player p) p.sendMessage("§eStore rank: §f" + mangcoinsConfig.getString("store-ranks." + p.getUniqueId(), "Member")); else sender.sendMessage("Players only."); yield true; }
+            case "rank" -> {
+                if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
+                    if (!sender.hasPermission("breezycore.admin")) {
+                        sender.sendMessage("§cNo permission.");
+                        yield true;
+                    }
+                    if (args.length > 2 || (args.length == 1 && !(sender instanceof Player))) {
+                        sender.sendMessage("§cUsage: /rank reset [online-player]");
+                        yield true;
+                    }
+                    Player target = args.length == 2 ? Bukkit.getPlayerExact(args[1]) : (Player) sender;
+                    if (target == null) {
+                        sender.sendMessage("§cPlayer must be online.");
+                        yield true;
+                    }
+                    String path = "store-ranks." + target.getUniqueId();
+                    String previous = mangcoinsConfig.getString(path);
+                    mangcoinsConfig.set(path, null);
+                    if (!saveMangcoins()) {
+                        mangcoinsConfig.set(path, previous);
+                        sender.sendMessage("§cCould not save rank reset.");
+                        yield true;
+                    }
+                    applyStoreRank(target);
+                    sender.sendMessage("§aStore rank reset to Member for " + target.getName() + ".");
+                    if (!sender.equals(target)) target.sendMessage("§eYour store rank was reset to Member.");
+                    yield true;
+                }
+                if (sender instanceof Player p) p.sendMessage("§eStore rank: §f" + mangcoinsConfig.getString("store-ranks." + p.getUniqueId(), "Member"));
+                else sender.sendMessage("Players only.");
+                yield true;
+            }
             case "mangcoins" -> mangcoinsCommand(sender);
             case "orders" -> ordersCommand(sender, args);
             case "sethome" -> setHomeCommand(sender, args);
