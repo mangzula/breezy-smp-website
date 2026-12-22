@@ -7,9 +7,9 @@ const products = [
   {id:"mc-gold",name:"Gold Mangcoins",desc:"A solid stack for the shop.",price:3.99,category:"mangcoins",amount:"2,800 MC",icon:"◆",tone:"orange"},
   {id:"mc-diamond",name:"Diamond Mangcoins",desc:"A bigger balance for bigger plans.",price:6.99,category:"mangcoins",amount:"6,000 MC",icon:"💎",tone:"blue",tag:"POPULAR"},
   {id:"mc-mega",name:"Mega Mangcoins",desc:"The biggest Mangcoin package.",price:12.99,category:"mangcoins",amount:"13,000 MC",icon:"✦",tone:"purple",tag:"MEGA"},
-  {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Permanent Breeze rank access.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
-  {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Permanent Gust rank access.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
-  {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Permanent Storm rank access.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
+  {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Sandbox rank test; requires manual review.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
+  {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Sandbox rank test; requires manual review.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
+  {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Sandbox rank test; requires manual review.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
   {id:"crate-combat",name:"Combat Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:2.99,category:"crates",amount:"1 key",icon:"▣",tone:"red",available:false},
   {id:"crate-elite",name:"Elite Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:5.99,category:"crates",amount:"1 key",icon:"✧",tone:"purple",available:false},
   {id:"crate-breeze",name:"Breeze Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:7.99,category:"crates",amount:"1 key",icon:"☁",tone:"cyan",available:false},
@@ -169,7 +169,7 @@ async function startCheckout() {
         if (!response.ok || !result.ok) throw new Error(result.error || "Payment could not be verified.");
         cart = [];
         renderCart();
-        setCheckoutStatus("Sandbox payment verified and queued. No real money was charged; the BreezyCore server grant step is still being integrated, so rewards are not delivered yet.", "success");
+        setCheckoutStatus("Sandbox order verified and queued for BreezyCore. Test keys and Mangcoins are processed by the server; ranks require manual review. No real money was charged.", "success");
       },
       onCancel: () => setCheckoutStatus("Checkout cancelled. Your cart is still here."),
       onError: error => {
