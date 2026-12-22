@@ -10,7 +10,7 @@ function verifiedCapture(order, record, env) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!sandboxOnly(env)) return json({ error: "This store build only supports Sandbox checkout." }, 403);
+  
 
   const body = await request.json().catch(() => null);
   const orderId = typeof body?.orderID === "string" ? body.orderID : "";
@@ -22,7 +22,7 @@ export async function onRequestPost({ request, env }) {
     const record = await store.get(key, "json");
     if (!record) return json({ error: "This order was not created by the Breezy SMP store." }, 404);
     if (record.status === "COMPLETED" && record.deliveryStatus === "QUEUED") {
-      return json({ ok: true, status: "COMPLETED", deliveryStatus: "QUEUED", message: "This Sandbox order was already verified and queued." });
+      return json({ ok: true, status: "COMPLETED", deliveryStatus: "QUEUED", message: "This order was already verified and queued." });
     }
 
     const token = await paypalToken(env);
@@ -96,10 +96,10 @@ export async function onRequestPost({ request, env }) {
       status: "COMPLETED",
       deliveryStatus: "QUEUED",
       orderReference: record.reference,
-      message: "Sandbox payment verified and queued for server delivery."
+      message: "payment verified and queued for server delivery."
     });
   } catch (error) {
     console.error("Capture order error", error);
-    return json({ error: "The secure Sandbox payment verification service failed. Contact store support before retrying." }, 500);
+    return json({ error: "The secure payment verification service failed. Contact store support before retrying." }, 500);
   }
 }
