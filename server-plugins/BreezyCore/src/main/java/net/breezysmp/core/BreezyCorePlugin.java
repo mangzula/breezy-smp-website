@@ -1314,13 +1314,31 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int quantity = delivery.get("quantity").getAsInt();
         if (quantity < 1 || quantity > 10) return "NEEDS_MANUAL_REVIEW";
 
-        // Only Mangcoin products are mapped to automatic grants at this stage.
-        // Rank products stay queued for staff review until their exact rank
-        // permissions and expiry rules are approved and implemented.
+        // Sandbox-only test keys are separate from the random crate key balances.
+        String testType = switch (productId) {
+            case "test-combat" -> "combat";
+            case "test-elite" -> "elite";
+            case "test-breeze" -> "breeze";
+            default -> null;
+        };
+        if (testType != null) {
+            String path = "sandbox-test-keys." + uuid + "." + testType;
+            int old = mangcoinsConfig.getInt(path, 0);
+            if (old < 0 || old > Integer.MAX_VALUE - quantity) return "NEEDS_MANUAL_REVIEW";
+            mangcoinsConfig.set(path, old + quantity);
+            mangcoinsConfig.set(deliveredPath, true);
+            if (!saveMangcoins()) {
+                mangcoinsConfig.set(path, old);
+                mangcoinsConfig.set(deliveredPath, null);
+                return "NEEDS_MANUAL_REVIEW";
+            }
+            Player online = Bukkit.getPlayer(uuid);
+            if (online != null) online.sendMessage("§aSandbox test keys delivered: " + quantity + " " + testType);
+            getLogger().info("Delivered sandbox test keys " + deliveryId + " to " + uuid);
+            return "DELIVERED";
+        }
+        // Rank permissions are not configured here; never grant staff roles as store ranks.
         int perPack = switch (productId) {
-            case "test-combat" -> 500;
-            case "test-elite" -> 1200;
-            case "test-breeze" -> 2800;
             case "mc-starter" -> 500;
             case "mc-silver" -> 1200;
             case "mc-gold" -> 2800;
