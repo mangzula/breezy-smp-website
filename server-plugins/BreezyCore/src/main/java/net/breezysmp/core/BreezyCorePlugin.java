@@ -394,6 +394,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "home" -> homeCommand(sender, args);
             case "delhome" -> deleteHomeCommand(sender, args);
             case "spawn" -> spawnCommand(sender);
+            case "rtp" -> rtpCommand(sender);
             case "tpa" -> tpaCommand(sender, args);
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
@@ -1329,6 +1330,47 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         homes.set(root, null);
         saveHomes();
         player.sendMessage("Deleted home '" + args[0] + "'.");
+        return true;
+    }
+
+    private boolean rtpCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Players only.");
+            return true;
+        }
+        if (!player.hasPermission("breezycore.rtp")) {
+            player.sendMessage("§cNo permission.");
+            return true;
+        }
+        World world = player.getWorld();
+        var border = world.getWorldBorder();
+        Location center = border.getCenter();
+        double half = border.getSize() / 2.0 - 2;
+        if (half < 201) {
+            player.sendMessage("§cWorld border is too small for RTP.");
+            return true;
+        }
+        var random = ThreadLocalRandom.current();
+        for (int i = 0; i < 24; i++) {
+            int x = (int) Math.floor(center.getX() + random.nextDouble(-half, half));
+            int z = (int) Math.floor(center.getZ() + random.nextDouble(-half, half));
+            if (Math.hypot(x - world.getSpawnLocation().getX(), z - world.getSpawnLocation().getZ()) < 220) continue;
+            if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+            int y = world.getHighestBlockYAt(x, z);
+            if (y < world.getMinHeight() || y + 2 >= world.getMaxHeight()) continue;
+            var ground = world.getBlockAt(x, y, z);
+            var feet = world.getBlockAt(x, y + 1, z);
+            var head = world.getBlockAt(x, y + 2, z);
+            if (!ground.getType().isSolid() || !feet.getType().isAir() || !head.getType().isAir()) continue;
+            if (Set.of(Material.LAVA, Material.MAGMA_BLOCK, Material.CACTUS, Material.CAMPFIRE,
+                    Material.SOUL_CAMPFIRE, Material.POWDER_SNOW, Material.FIRE, Material.SOUL_FIRE,
+                    Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE).contains(ground.getType())) continue;
+            Location destination = new Location(world, x + 0.5, y + 1, z + 0.5);
+            if (!border.isInside(destination)) continue;
+            if (player.teleport(destination)) player.sendMessage("§aTeleported to a random location.");
+            return true;
+        }
+        player.sendMessage("§cNo safe loaded location found. Try again.");
         return true;
     }
 
