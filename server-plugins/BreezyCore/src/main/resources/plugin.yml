@@ -5,6 +5,10 @@ api-version: '1.21'
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  daily:
+    description: Open daily reward pages.
+    usage: /daily
+    permission: breezycore.daily
   rank:
     description: View your permanent store rank.
     usage: /rank
@@ -111,6 +115,8 @@ commands:
     usage: /baltop
     permission: breezycore.baltop
 permissions:
+  breezycore.daily:
+    default: true
   breezycore.mangshop:
     default: true
   breezycore.admin:
