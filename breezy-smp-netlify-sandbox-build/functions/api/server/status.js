@@ -1,6 +1,6 @@
 export async function onRequestGet() {
   try {
-    const response = await fetch("https://api.mcsrvstat.us/3/breezysmp.net", {
+    const response = await fetch("https://api.mcsrvstat.us/3/play.breezysmp.net", {
       headers: { "User-Agent": "BreezySMP-Website/3.0" },
       signal: AbortSignal.timeout(8000)
     });
