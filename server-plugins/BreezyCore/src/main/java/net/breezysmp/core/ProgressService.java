@@ -57,7 +57,7 @@ public final class ProgressService implements Listener {
         try { return new BigDecimal(s).setScale(2,RoundingMode.UNNECESSARY); }
         catch(RuntimeException e) { return BigDecimal.ZERO; }
     }
-    public boolean command(CommandSender sender,String cmd,String[] args) {
+    public boolean command(CommandSender sender,String cmd,String[] args,YamlConfiguration transactions) {
         if(!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
         switch(cmd.toLowerCase(Locale.ROOT)) {
             case "stats" -> {
@@ -65,6 +65,16 @@ public final class ProgressService implements Listener {
                 p.sendMessage("§6§lBreezy SMP Stats");
                 p.sendMessage("§eKills: §f"+data.getInt(root+".kills")+" §7| §eDeaths: §f"+data.getInt(root+".deaths"));
                 p.sendMessage("§ePlaytime: §f"+data.getInt(root+".minutes")+" minutes");
+                BigDecimal earned=BigDecimal.ZERO;
+                ConfigurationSection entries=transactions.getConfigurationSection("entries");
+                if(entries!=null) for(String key:entries.getKeys(false)) {
+                    String t="entries."+key, type=transactions.getString(t+".type","");
+                    if(type.equals("SELL") && p.getUniqueId().toString().equals(transactions.getString(t+".from")))
+                        earned=earned.add(amount(transactions.getString(t+".amount","0")));
+                    if(type.equals("AH_BUY") && p.getUniqueId().toString().equals(transactions.getString(t+".to")))
+                        earned=earned.add(amount(transactions.getString(t+".amount","0")));
+                }
+                p.sendMessage("§eMoney earned from sales: §a"+earned.toPlainString());
             }
             case "playtime" -> open(p);
             case "bounties" -> {
