@@ -690,8 +690,40 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
     }
 
+    // Filter command suggestions only. Execution checks remain unchanged.
+    private boolean showStaffCommand(Player player, String command) {
+        UUID id = player.getUniqueId();
+        String permission = switch (command) {
+            case "staffchat", "sc", "stafflist" -> "staff.chat";
+            case "staffmode" -> rolePriority(role(id)) >= 50 ? "staff.chat" : "";
+            case "staffpanel", "punish" -> rolePriority(role(id)) >= 60 ? "staff.chat" : "";
+            case "staffstats", "stafflogs", "alts" -> rolePriority(role(id)) >= 60 && hasStaffPermission(id, "staff.chat") ? "reports.review" : "";
+            case "staffnotes" -> hasStaffPermission(id, "staff.chat") ? "reports.review" : "";
+            case "ecsee", "echestsee", "ecs" -> hasStaffPermission(id, "staff.chat") ? "moderation.inventory" : "";
+            case "staffhistory", "reports", "reportclose" -> "reports.review";
+            case "staffrole" -> "staff.roles.manage";
+            case "warns", "warn" -> "moderation.warn";
+            case "ban" -> "moderation.ban";
+            case "unban" -> "moderation.unban";
+            case "kick" -> "moderation.kick";
+            case "mute", "unmute" -> "moderation.mute";
+            case "freeze" -> "moderation.freeze";
+            case "invsee", "is" -> "moderation.inventory";
+            case "stafftp" -> "moderation.teleport";
+            case "vanish" -> "staff.vanish";
+            default -> null;
+        };
+        return permission == null || (!permission.isEmpty() && hasStaffPermission(id, permission));
+    }
+
     @EventHandler
     public void onCommandSend(PlayerCommandSendEvent event) {
+        event.getCommands().removeIf(command -> {
+            String normalized = command.toLowerCase(java.util.Locale.ROOT);
+            String prefix = "breezystaff:";
+            if (normalized.startsWith(prefix)) normalized = normalized.substring(prefix.length());
+            return !showStaffCommand(event.getPlayer(), normalized);
+        });
         if (hasStaffPermission(event.getPlayer().getUniqueId(), "server.commands.inspect")) return;
         event.getCommands().removeIf(command -> {
             String normalized = command.toLowerCase();
