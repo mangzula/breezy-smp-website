@@ -5,6 +5,9 @@ api-version: '1.21'
 author: Breezy SMP
 description: Independent staff roles, permissions, moderation and audit logging.
 commands:
+  verify:
+    description: Submit freeze verification code.
+    usage: /verify <code>
   staffmode:
     description: Toggle staff mode.
   staffpanel:
