@@ -204,6 +204,9 @@ public final class CrateService implements Listener, CommandExecutor {
     }
     @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof LobbyHolder || e.getInventory().getHolder() instanceof OddsHolder || e.getInventory().getHolder() instanceof MenuHolder) e.setCancelled(true); }
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] a) {
+        if (a.length == 1 && a[0].equalsIgnoreCase("testkeys") && sender instanceof Player p) {
+            plugin.showSandboxTestKeys(p); return true;
+        }
         if ((cmd.getName().equalsIgnoreCase("crates") || a.length==0) && sender instanceof Player p) { lobby(p); return true; }
         if (cmd.getName().equalsIgnoreCase("crates") || a.length==0 || a[0].equalsIgnoreCase("list")) {
             for (String id:IDS) sender.sendMessage("§6"+id+" §7- "+name(id)+(sender instanceof Player p ? " §fKeys: "+keys(p.getUniqueId(),id) : ""));
