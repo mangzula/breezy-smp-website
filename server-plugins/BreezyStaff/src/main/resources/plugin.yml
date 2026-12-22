@@ -1,10 +1,32 @@
 name: BreezyStaff
-version: '0.2.0'
+version: '0.3.0'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
 author: Breezy SMP
 description: Independent staff roles, permissions, moderation and audit logging.
 commands:
+  staffmode:
+    description: Toggle staff mode.
+  staffpanel:
+    description: Open staff tools.
+  punish:
+    description: Open punishment shortcuts.
+    usage: /punish <player>
+  stafflist:
+    description: List online staff.
+  staffstats:
+    description: Count staff actions.
+  stafflogs:
+    description: View recent staff actions.
+  staffnotes:
+    description: View or add private staff notes.
+    usage: /staffnotes <player> [note]
+  alts:
+    description: Review account links.
+  ecsee:
+    description: Inspect a player ender chest.
+    usage: /ecsee <player>
+    aliases: [echestsee, ecs]
   staffhistory:
     description: View recent staff actions against a player.
     usage: /staffhistory <player>
@@ -45,6 +67,7 @@ commands:
   invsee:
     description: Inspect an online player's inventory.
     usage: /invsee <player>
+    aliases: [is]
   stafftp:
     description: Teleport to an online player.
     usage: /stafftp <player>
