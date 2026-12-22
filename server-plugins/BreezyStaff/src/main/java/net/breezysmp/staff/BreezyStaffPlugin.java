@@ -261,6 +261,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("§cNo permission."); return true;
         }
         UUID id=p.getUniqueId();
+        if ((cmd.equals("staffpanel") || cmd.equals("punish") || cmd.equals("stafflogs") || cmd.equals("staffstats") || cmd.equals("alts")) && rolePriority(role(id)) < 60) {
+            p.sendMessage("§cNo permission."); return true;
+        }
+        if (cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
+            p.sendMessage("§cNo permission."); return true;
+        }
         switch(cmd) {
             case "staffmode" -> {
                 if (staffMode.remove(id)) p.sendMessage("§cStaff mode off.");
