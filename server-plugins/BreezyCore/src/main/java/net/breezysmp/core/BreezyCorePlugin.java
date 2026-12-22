@@ -549,7 +549,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             boolean completed = day < next;
             String status = available ? "§aClick to claim!" : completed ? "§aClaimed" : "§cLocked";
             Material icon = available ? Material.LIME_STAINED_GLASS_PANE : completed ? Material.GREEN_STAINED_GLASS_PANE : Material.RED_STAINED_GLASS_PANE;
-            inv.setItem(DAILY_SLOTS[i], dailyIcon(icon, "§eDay " + (day + 1), "§6" + DAILY_REWARDS[day] + " " + rewardLabel(DAILY_KINDS[day]), status));
+            ItemStack preview = rewardPreview(DAILY_KINDS[day], DAILY_REWARDS[day]);
+            ItemMeta meta = preview.getItemMeta();
+            meta.setDisplayName("§eDay " + (day + 1));
+            meta.setLore(List.of("§6" + DAILY_REWARDS[day] + " " + rewardLabel(DAILY_KINDS[day]), status));
+            preview.setItemMeta(meta);
+            inv.setItem(DAILY_SLOTS[i], preview);
         }
         inv.setItem(4, dailyIcon(Material.CLOCK, "§eDaily Rewards", "§7Claim once per UTC day.", "§7Keep your streak to unlock rewards."));
         inv.setItem(22, dailyIcon(Material.SUNFLOWER, "§6Daily rewards", "§7Item rewards", claimed ? "§aClaimed today" : "§eReward available"));
