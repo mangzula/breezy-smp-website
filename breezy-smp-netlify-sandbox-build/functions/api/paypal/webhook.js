@@ -29,7 +29,7 @@ export async function onRequestPost({ request, env }) {
 
   try {
     const token = await paypalToken(env);
-    const { response, data } = await paypalRequest(
+    const { response, data } = await paypalRequest(env, 
       "/v1/notifications/verify-webhook-signature",
       token,
       { method: "POST", body: JSON.stringify(transmission) }
