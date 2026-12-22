@@ -169,7 +169,7 @@ async function startCheckout() {
         if (!response.ok || !result.ok) throw new Error(result.error || "Payment could not be verified.");
         cart = [];
         renderCart();
-        setCheckoutStatus("Sandbox order verified and queued for BreezyCore. Test keys and Mangcoins are processed by the server; ranks require manual review. No real money was charged.", "success");
+        setCheckoutStatus("Sandbox order verified and queued for BreezyCore. Permanent ranks, crate keys and Mangcoins are processed by the server. Join the server and check /rank for your rank. No real money was charged.", "success");
       },
       onCancel: () => setCheckoutStatus("Checkout cancelled. Your cart is still here."),
       onError: error => {
