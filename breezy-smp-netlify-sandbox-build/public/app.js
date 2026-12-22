@@ -1,7 +1,4 @@
 const products = [
-  {id:"test-breeze",name:"Breeze Sandbox Test",desc:"Sandbox-only test key, tracked separately from normal crate keys.",price:7.99,category:"crates",amount:"1 test key",icon:"▣",tone:"red",available:true},
-  {id:"test-elite",name:"Elite Sandbox Test",desc:"Sandbox-only test key, tracked separately from normal crate keys.",price:5.99,category:"crates",amount:"1 test key",icon:"▣",tone:"red",available:true},
-  {id:"test-combat",name:"Combat Sandbox Test",desc:"Sandbox-only test key, tracked separately from normal crate keys.",price:2.99,category:"crates",amount:"1 test key",icon:"▣",tone:"red",available:true},
   {id:"mc-starter",name:"Starter Mangcoins",desc:"A quick boost to get your journey moving.",price:0.99,category:"mangcoins",amount:"500 MC",icon:"◈",tone:"blue"},
   {id:"mc-silver",name:"Silver Mangcoins",desc:"More Mangcoins for your next upgrade.",price:1.99,category:"mangcoins",amount:"1,200 MC",icon:"✧",tone:"cyan"},
   {id:"mc-gold",name:"Gold Mangcoins",desc:"A solid stack for the shop.",price:3.99,category:"mangcoins",amount:"2,800 MC",icon:"◆",tone:"orange"},
@@ -10,12 +7,6 @@ const products = [
   {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Sandbox permanent rank; delivered in-game.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
   {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Sandbox permanent rank; delivered in-game.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
   {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Sandbox permanent rank; delivered in-game.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
-  {id:"crate-combat",name:"Combat Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:2.99,category:"crates",amount:"1 key",icon:"▣",tone:"red",available:false},
-  {id:"crate-elite",name:"Elite Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:5.99,category:"crates",amount:"1 key",icon:"✧",tone:"purple",available:false},
-  {id:"crate-breeze",name:"Breeze Crate Key",desc:"Unavailable: random-reward purchases are disabled.",price:7.99,category:"crates",amount:"1 key",icon:"☁",tone:"cyan",available:false},
-  {id:"bundle-combat",name:"Combat Bundle",desc:"Unavailable: random-reward purchases are disabled.",price:12.99,category:"bundles",amount:"4 keys",icon:"▣",tone:"red",tag:"BUNDLE",available:false},
-  {id:"bundle-elite",name:"Elite Bundle",desc:"Unavailable: random-reward purchases are disabled.",price:24.99,category:"bundles",amount:"5 keys",icon:"✦",tone:"purple",tag:"POPULAR",available:false},
-  {id:"bundle-ultimate",name:"Ultimate Bundle",desc:"Unavailable: random-reward purchases are disabled.",price:34.99,category:"bundles",amount:"10 keys",icon:"♛",tone:"orange",tag:"BEST VALUE",available:false}
 ];
 
 let cart = [];
@@ -35,7 +26,7 @@ function toast(message) {
 }
 
 function showPage(page, updateHash = true) {
-  const valid = ["home", "store", "ranks", "crates", "community"];
+  const valid = ["home", "store", "ranks", "community"];
   const target = valid.includes(page) ? page : "home";
   document.querySelectorAll(".page").forEach(section => section.classList.toggle("active", section.dataset.page === target));
   document.querySelectorAll("[data-page-link]").forEach(link => {
@@ -169,7 +160,7 @@ async function startCheckout() {
         if (!response.ok || !result.ok) throw new Error(result.error || "Payment could not be verified.");
         cart = [];
         renderCart();
-        setCheckoutStatus("Sandbox order verified and queued for BreezyCore. Permanent ranks, crate keys and Mangcoins are processed by the server. Join the server and check /rank for your rank. No real money was charged.", "success");
+        setCheckoutStatus("Sandbox order verified and queued for BreezyCore. Permanent ranks and Mangcoins are processed by the server. Join the server and check /rank for your rank. No real money was charged.", "success");
       },
       onCancel: () => setCheckoutStatus("Checkout cancelled. Your cart is still here."),
       onError: error => {
