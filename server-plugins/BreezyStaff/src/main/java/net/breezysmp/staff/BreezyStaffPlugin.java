@@ -357,6 +357,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "OWNER" -> "§4[OWNER] ";
             case "CO_OWNER" -> "§c[CO-OWNER] ";
             case "ADMIN" -> "§c[ADMIN] ";
+            case "SR_MOD" -> "§6[SR MOD] ";
+            case "MOD" -> "§2[MOD] ";
+            case "JR_MOD" -> "§a[JR MOD] ";
             case "MODERATOR" -> "§2[MOD] ";
             case "HELPER" -> "§a[HELPER] ";
             default -> "§7[MEMBER] ";
@@ -371,7 +374,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return true;
         }
         if (args.length != 2) {
-            sender.sendMessage("Usage: /staffrole <player> <OWNER|CO_OWNER|ADMIN|MODERATOR|HELPER|MEMBER>");
+            sender.sendMessage("Usage: /staffrole <player> <OWNER|CO_OWNER|ADMIN|SR_MOD|MOD|JR_MOD|HELPER|MEMBER>");
             return true;
         }
         String requested = args[1].toUpperCase();
@@ -403,7 +406,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "OWNER" -> 100;
             case "CO_OWNER" -> 90;
             case "ADMIN" -> 80;
-            case "MODERATOR" -> 60;
+            case "SR_MOD" -> 70;
+            case "MOD", "MODERATOR" -> 60;
+            case "JR_MOD" -> 50;
             case "HELPER" -> 40;
             default -> 0;
         };
