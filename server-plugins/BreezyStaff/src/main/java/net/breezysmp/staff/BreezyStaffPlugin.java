@@ -172,6 +172,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
             case "staffrole" -> roleCommand(sender, args);
+            case "staffhistory" -> historyCommand(sender, args);
+            case "warns" -> warnsCommand(sender, args);
             case "staffchat" -> staffChat(sender, args);
             case "vanish" -> vanish(sender);
             case "ban" -> banCommand(sender, args);
@@ -190,6 +192,42 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         };
     }
 
+
+    private boolean historyCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player p) || !hasStaffPermission(p.getUniqueId(), "reports.review")) {
+            sender.sendMessage("§cNo permission."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("§eUsage: /staffhistory <player>"); return true; }
+        var entries = audit.getConfigurationSection("entries");
+        int count = 0;
+        if (entries != null) {
+            var keys = new java.util.ArrayList<>(entries.getKeys(false));
+            keys.sort((a,b) -> { try { return Integer.compare(Integer.parseInt(b), Integer.parseInt(a)); } catch (NumberFormatException ex) { return b.compareTo(a); } });
+            for (String key : keys) {
+                String root = "entries." + key;
+                if (!args[0].equalsIgnoreCase(audit.getString(root + ".target", ""))) continue;
+                sender.sendMessage("§e" + audit.getString(root + ".action") + " §7by " + audit.getString(root + ".actor") + " — " + audit.getString(root + ".details", ""));
+                if (++count >= 15) break;
+            }
+        }
+        if (count == 0) sender.sendMessage("§7No matching staff actions.");
+        return true;
+    }
+    private boolean warnsCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player p) || !hasStaffPermission(p.getUniqueId(), "moderation.warn")) {
+            sender.sendMessage("§cNo permission."); return true;
+        }
+        if (args.length != 1) { sender.sendMessage("§eUsage: /warns <player>"); return true; }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
+        String root = "warnings." + target.getUniqueId();
+        int count = punishments.getInt(root + ".count", 0);
+        sender.sendMessage("§eWarnings for " + args[0] + ": " + count);
+        for (int i = 1; i <= count; i++) {
+            String entry = root + ".entries." + i;
+            sender.sendMessage("§7#" + i + " §f" + punishments.getString(entry + ".reason", "Unknown") + " §8" + punishments.getString(entry + ".time", ""));
+        }
+        return true;
+    }
 
     private void updateTabName(Player player) {
         String role = role(player.getUniqueId());
