@@ -40,8 +40,8 @@ export async function onRequestPost({ request, env }) {
     const username = typeof item?.username === "string" ? item.username : "";
     const money = typeof item?.money === "string" ? item.money : "";
     const mangcoins = item?.mangcoins;
-    if (!uuid || !/^[A-Za-z0-9_]{3,16}$/.test(username)
-        || !/^\d{1,100}(?:\.\d{1,2})?$/.test(money)
+    if (!uuid || !/^[A-Za-z0-9_. -]{1,32}$/.test(username)
+        || !/^\d{1,100}(?:\.\d{1,100})?$/.test(money)
         || !Number.isSafeInteger(mangcoins) || mangcoins < 0 || mangcoins > 2147483647) {
       return json({ error: "A player record contains invalid UUID, username, Money, or Mangcoin data." }, 400);
     }
