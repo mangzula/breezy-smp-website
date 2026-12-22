@@ -76,7 +76,7 @@ export async function paypalToken(env) {
   return data.access_token;
 }
 
-export async function paypalRequest(path, token, options = {}) {
+export async function paypalRequest(env, path, token, options = {}) {
   const response = await fetch(`${paypalApi(env)}${path}`, {
     ...options,
     headers: {
