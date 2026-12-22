@@ -203,7 +203,7 @@ async function refreshServerStats() {
       $("#onlineSub").textContent = "No players online";
       $("#communityOnlineSub").textContent = "Server is offline";
       $("#serverState").textContent = "OFFLINE";
-      $("#serverVersion").textContent = "breezysmp.net";
+      $("#serverVersion").textContent = "play.breezysmp.net";
       $("#headerOnline").textContent = "Server offline";
       $("#headerStatusDot").classList.add("offline");
     } else {
@@ -248,11 +248,11 @@ async function refreshRegisteredStats() {
 
 async function copyServerIp() {
   try {
-    await navigator.clipboard.writeText("breezysmp.net");
+    await navigator.clipboard.writeText("play.breezysmp.net");
     $("#copyFeedback").textContent = "Copied!";
-    toast("Server IP copied: breezysmp.net");
+    toast("Server IP copied: play.breezysmp.net");
   } catch {
-    toast("Server IP: breezysmp.net");
+    toast("Server IP: play.breezysmp.net");
   }
 }
 
