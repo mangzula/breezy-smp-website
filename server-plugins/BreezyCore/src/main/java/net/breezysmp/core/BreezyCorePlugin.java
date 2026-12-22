@@ -1350,28 +1350,46 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("§cWorld border is too small for RTP.");
             return true;
         }
-        var random = ThreadLocalRandom.current();
-        for (int i = 0; i < 24; i++) {
-            int x = (int) Math.floor(center.getX() + random.nextDouble(-half, half));
-            int z = (int) Math.floor(center.getZ() + random.nextDouble(-half, half));
-            if (Math.hypot(x - world.getSpawnLocation().getX(), z - world.getSpawnLocation().getZ()) < 220) continue;
-            if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
-            int y = world.getHighestBlockYAt(x, z);
-            if (y < world.getMinHeight() || y + 2 >= world.getMaxHeight()) continue;
-            var ground = world.getBlockAt(x, y, z);
-            var feet = world.getBlockAt(x, y + 1, z);
-            var head = world.getBlockAt(x, y + 2, z);
-            if (!ground.getType().isSolid() || !feet.getType().isAir() || !head.getType().isAir()) continue;
-            if (Set.of(Material.LAVA, Material.MAGMA_BLOCK, Material.CACTUS, Material.CAMPFIRE,
-                    Material.SOUL_CAMPFIRE, Material.POWDER_SNOW, Material.FIRE, Material.SOUL_FIRE,
-                    Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE).contains(ground.getType())) continue;
-            Location destination = new Location(world, x + 0.5, y + 1, z + 0.5);
-            if (!border.isInside(destination)) continue;
-            if (player.teleport(destination)) player.sendMessage("§aTeleported to a random location.");
-            return true;
-        }
-        player.sendMessage("§cNo safe loaded location found. Try again.");
+        player.sendMessage("§eFinding a random location...");
+        findRtp(player, world, center, half, 0);
         return true;
+    }
+
+    private void findRtp(Player player, World world, Location center, double half, int attempt) {
+        if (!player.isOnline() || player.getWorld() != world) return;
+        if (attempt >= 24) {
+            player.sendMessage("§cNo safe location found. Try again.");
+            return;
+        }
+        var random = ThreadLocalRandom.current();
+        int x = (int) Math.floor(center.getX() + random.nextDouble(-half, half));
+        int z = (int) Math.floor(center.getZ() + random.nextDouble(-half, half));
+        if (Math.hypot(x - world.getSpawnLocation().getX(), z - world.getSpawnLocation().getZ()) < 220) {
+            findRtp(player, world, center, half, attempt + 1);
+            return;
+        }
+        world.getChunkAtAsync(x >> 4, z >> 4, true).whenComplete((chunk, error) ->
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (!player.isOnline() || player.getWorld() != world) return;
+                if (error == null && chunk != null) {
+                    int y = world.getHighestBlockYAt(x, z);
+                    if (y >= world.getMinHeight() && y + 2 < world.getMaxHeight()) {
+                        var ground = world.getBlockAt(x, y, z);
+                        var feet = world.getBlockAt(x, y + 1, z);
+                        var head = world.getBlockAt(x, y + 2, z);
+                        Location dest = new Location(world, x + 0.5, y + 1, z + 0.5);
+                        if (ground.getType().isSolid() && feet.getType().isAir() && head.getType().isAir()
+                            && !Set.of(Material.LAVA, Material.MAGMA_BLOCK, Material.CACTUS, Material.CAMPFIRE,
+                                Material.SOUL_CAMPFIRE, Material.POWDER_SNOW, Material.FIRE, Material.SOUL_FIRE,
+                                Material.SWEET_BERRY_BUSH, Material.WITHER_ROSE).contains(ground.getType())
+                            && world.getWorldBorder().isInside(dest)) {
+                            if (player.teleport(dest)) player.sendMessage("§aTeleported to a random location.");
+                            return;
+                        }
+                    }
+                }
+                findRtp(player, world, center, half, attempt + 1);
+            }));
     }
 
     private boolean spawnCommand(CommandSender sender) {
