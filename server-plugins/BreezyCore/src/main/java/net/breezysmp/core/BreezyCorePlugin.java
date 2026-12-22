@@ -1342,11 +1342,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("§cNo permission.");
             return true;
         }
+        if (!isSpawnSafe(player.getLocation())) {
+            player.sendMessage("§cYou can only use /rtp inside spawn.");
+            return true;
+        }
         World world = player.getWorld();
         var border = world.getWorldBorder();
         Location center = border.getCenter();
         double half = border.getSize() / 2.0 - 2;
-        if (half < 201) {
+        if (half < 5000) {
             player.sendMessage("§cWorld border is too small for RTP.");
             return true;
         }
@@ -1357,6 +1361,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private void findRtp(Player player, World world, Location center, double half, int attempt) {
         if (!player.isOnline() || player.getWorld() != world) return;
+        if (!isSpawnSafe(player.getLocation())) {
+            player.sendMessage("§cRTP cancelled: you left spawn.");
+            return;
+        }
         if (attempt >= 24) {
             player.sendMessage("§cNo safe location found. Try again.");
             return;
@@ -1364,13 +1372,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         var random = ThreadLocalRandom.current();
         int x = (int) Math.floor(center.getX() + random.nextDouble(-half, half));
         int z = (int) Math.floor(center.getZ() + random.nextDouble(-half, half));
-        if (Math.hypot(x - world.getSpawnLocation().getX(), z - world.getSpawnLocation().getZ()) < 220) {
+        if (Math.hypot(x - world.getSpawnLocation().getX(), z - world.getSpawnLocation().getZ()) < 5000) {
             findRtp(player, world, center, half, attempt + 1);
             return;
         }
         world.getChunkAtAsync(x >> 4, z >> 4, true).whenComplete((chunk, error) ->
             Bukkit.getScheduler().runTask(this, () -> {
                 if (!player.isOnline() || player.getWorld() != world) return;
+                if (!isSpawnSafe(player.getLocation())) {
+                    player.sendMessage("§cRTP cancelled: you left spawn.");
+                    return;
+                }
                 if (error == null && chunk != null) {
                     int y = world.getHighestBlockYAt(x, z);
                     if (y >= world.getMinHeight() && y + 2 < world.getMaxHeight()) {
