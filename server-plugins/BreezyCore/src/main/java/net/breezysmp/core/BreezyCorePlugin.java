@@ -1198,7 +1198,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
         if (args.length == 0) { openHomesGui(player, false, ""); return true; }
-        if (args.length > 1) { player.sendMessage("Usage: /home [name]"); return true; }
+        if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
+            String oldName = args[1].toLowerCase(Locale.ROOT), newName = args[2].toLowerCase(Locale.ROOT);
+            if (!newName.matches("[a-z0-9_-]{1,24}")) { player.sendMessage("§cUse 1-24 letters, numbers, _ or -."); return true; }
+            String base = player.getUniqueId() + ".homes.";
+            if (!homes.contains(base + oldName + ".world")) { player.sendMessage("§cThat home does not exist."); return true; }
+            if (homes.contains(base + newName)) { player.sendMessage("§cThat name is already used."); return true; }
+            Map<String, Object> data = homes.getConfigurationSection(base + oldName).getValues(false);
+            homes.createSection(base + newName, data);
+            homes.set(base + oldName, null);
+            saveHomes();
+            player.sendMessage("§aRenamed " + oldName + " to " + newName + ".");
+            return true;
+        }
+        if (args.length > 1) { player.sendMessage("Usage: /home [name] or /home rename <old> <new>"); return true; }
         String name = args.length == 0 ? "home" : args[0].toLowerCase();
         String root = player.getUniqueId() + ".homes." + name;
         if (!homes.contains(root + ".world")) { player.sendMessage("That home does not exist."); return true; }
@@ -1248,7 +1261,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             int[] slots={11,13,15};
             for(int i=0;i<Math.min(names.size(),slots.length);i++) {
                 String n=names.get(i); int slot=slots[i]; holder.slots.put(slot,n);
-                inv.setItem(slot,homeGuiItem(Material.RED_BED,"§e"+n,"§7World: "+homes.getString(p.getUniqueId()+".homes."+n+".world","unknown"),"§aLeft click: teleport","§cRight click: delete"));
+                inv.setItem(slot,homeGuiItem(Material.RED_BED,"§e"+n,"§7World: "+homes.getString(p.getUniqueId()+".homes."+n+".world","unknown"),"§aLeft click: teleport","§cRight click: delete","§eShift + left click: rename"));
             }
             inv.setItem(22,homeGuiItem(names.size()<3?Material.LIME_DYE:Material.GRAY_DYE,"§aCreate home","§7"+names.size()+"/3 homes","§7Saves your current location."));
         }
