@@ -8,15 +8,7 @@ roles:
   CO_OWNER:
     permissions: ["*"]
   ADMIN:
-    permissions:
-      - "staff.chat"
-      - "staff.vanish"
-      - "moderation.ban"
-      - "moderation.unban"
-      - "moderation.freeze"
-      - "moderation.inventory"
-      - "moderation.teleport"
-      - "reports.review"
+    permissions: ["*"]
   MODERATOR:
     permissions:
       - "staff.chat"
@@ -29,40 +21,13 @@ roles:
       - "moderation.warn"
       - "reports.review"
   SR_MOD:
-    permissions:
-      - "staff.chat"
-      - "staff.vanish"
-      - "moderation.mute"
-      - "moderation.kick"
-      - "moderation.freeze"
-      - "moderation.inventory"
-      - "moderation.teleport"
-      - "moderation.warn"
-      - "reports.review"
+    permissions: ["staff.chat","staff.vanish","moderation.ban","moderation.unban","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","reports.review"]
   JR_MOD:
-    permissions:
-      - "staff.chat"
-      - "moderation.mute"
-      - "moderation.kick"
-      - "moderation.freeze"
-      - "moderation.inventory"
-      - "moderation.teleport"
-      - "moderation.warn"
-      - "reports.review"
+    permissions: ["staff.chat","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","reports.review"]
   MOD:
-    permissions:
-      - "staff.chat"
-      - "moderation.mute"
-      - "moderation.kick"
-      - "moderation.freeze"
-      - "moderation.inventory"
-      - "moderation.warn"
-      - "reports.review"
+    permissions: ["staff.chat","staff.vanish","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","reports.review"]
   HELPER:
-    permissions:
-      - "staff.chat"
-      - "moderation.warn"
-      - "reports.review"
+    permissions: ["staff.chat","moderation.warn","reports.review"]
   MEMBER:
     permissions: []
 storage:
