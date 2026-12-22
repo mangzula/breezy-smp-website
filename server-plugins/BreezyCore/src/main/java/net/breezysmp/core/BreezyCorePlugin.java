@@ -860,7 +860,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 "§7Money: §a" + format(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Ping: §f" + Math.max(0, player.getPing()) + "ms"
+                "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
+                    case "breeze" -> "Breeze";
+                    case "gust" -> "Gust";
+                    case "storm" -> "Storm";
+                    default -> "Member";
+                },
+                "§8breezysmp.net"
         );
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
