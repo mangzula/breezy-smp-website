@@ -4,9 +4,9 @@ const products = [
   {id:"mc-gold",name:"Gold Mangcoins",desc:"A solid stack for the shop.",price:3.99,category:"mangcoins",amount:"2,800 MC",icon:"◆",tone:"orange"},
   {id:"mc-diamond",name:"Diamond Mangcoins",desc:"A bigger balance for bigger plans.",price:6.99,category:"mangcoins",amount:"6,000 MC",icon:"💎",tone:"blue",tag:"POPULAR"},
   {id:"mc-mega",name:"Mega Mangcoins",desc:"The biggest Mangcoin package.",price:12.99,category:"mangcoins",amount:"13,000 MC",icon:"✦",tone:"purple",tag:"MEGA"},
-  {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Sandbox permanent rank; delivered in-game.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
-  {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Sandbox permanent rank; delivered in-game.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
-  {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Sandbox permanent rank; delivered in-game.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
+  {id:"rank-breeze-perm",name:"Breeze Rank · Permanent",desc:"Permanent rank; delivered in-game.",price:4.99,category:"ranks",amount:"Permanent",icon:"☁",tone:"cyan"},
+  {id:"rank-gust-perm",name:"Gust Rank · Permanent",desc:"Permanent rank; delivered in-game.",price:9.99,category:"ranks",amount:"Permanent",icon:"♜",tone:"purple"},
+  {id:"rank-storm-perm",name:"Storm Rank · Permanent",desc:"Permanent rank; delivered in-game.",price:19.99,category:"ranks",amount:"Permanent",icon:"⚡",tone:"orange",tag:"TOP RANK"},
 ];
 
 let cart = [];
@@ -110,15 +110,15 @@ async function loadPayPalSdk() {
   paypalSdkPromise = (async () => {
     const response = await fetch("/api/paypal/config", { headers: { Accept: "application/json" } });
     const config = await response.json().catch(() => ({}));
-    if (!response.ok || !config.clientId || config.environment !== "sandbox") {
-      throw new Error(config.error || "PayPal Sandbox is not configured yet.");
+    if (!response.ok || !config.clientId || !['sandbox', 'live'].includes(config.environment)) {
+      throw new Error(config.error || "PayPal checkout is not configured yet.");
     }
     if (!window.paypal) {
       await new Promise((resolve, reject) => {
         const script = document.createElement("script");
         script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(config.clientId)}&currency=${config.currency || "USD"}&intent=capture&components=buttons`;
         script.onload = resolve;
-        script.onerror = () => reject(new Error("PayPal Sandbox checkout could not load. Check the connection and Sandbox Client ID."));
+        script.onerror = () => reject(new Error("PayPal checkout could not load. Check the connection and Client ID."));
         document.head.appendChild(script);
       });
     }
@@ -135,7 +135,7 @@ async function startCheckout() {
   if (!cart.length) return setCheckoutStatus("Your cart is empty.", "error");
   checkoutStarted = true;
   $("#checkoutBtn").disabled = true;
-  setCheckoutStatus("Loading secure PayPal Sandbox checkout…");
+  setCheckoutStatus("Loading secure PayPal checkout…");
   try {
     const paypal = await loadPayPalSdk();
     $("#checkoutBtn").hidden = true;
@@ -147,11 +147,11 @@ async function startCheckout() {
           body: JSON.stringify({ items: cartLines().map(({ product, quantity }) => ({ id: product.id, quantity })) })
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.id) throw new Error(data.error || "Could not create the Sandbox order.");
+        if (!response.ok || !data.id) throw new Error(data.error || "Could not create the PayPal order.");
         return data.id;
       },
       onApprove: async data => {
-        setCheckoutStatus("Approval received. Verifying the Sandbox capture with PayPal…");
+        setCheckoutStatus("Approval received. Verifying the payment capture with PayPal…");
         const response = await fetch("/api/paypal/capture-order", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ orderID: data.orderID })
@@ -160,7 +160,7 @@ async function startCheckout() {
         if (!response.ok || !result.ok) throw new Error(result.error || "Payment could not be verified.");
         cart = [];
         renderCart();
-        setCheckoutStatus("Sandbox order verified and queued for BreezyCore. Permanent ranks and Mangcoins are processed by the server. Join the server and check /rank for your rank. No real money was charged.", "success");
+        setCheckoutStatus("Order verified and queued for BreezyCore. Permanent ranks and Mangcoins are processed by the server. Join the server and check /rank for your rank.", "success");
       },
       onCancel: () => setCheckoutStatus("Checkout cancelled. Your cart is still here."),
       onError: error => {
@@ -173,7 +173,7 @@ async function startCheckout() {
         $("#paypalButtonContainer").innerHTML = "";
       }
     }).render("#paypalButtonContainer");
-    setCheckoutStatus("Sandbox mode: test checkout only. No real money is charged.");
+    setCheckoutStatus("PayPal checkout is ready. Review your order before approving.");
   } catch (error) {
     console.error("Checkout startup error", error);
     setCheckoutStatus(error?.message || "Checkout could not start. Refresh and try again.", "error");
