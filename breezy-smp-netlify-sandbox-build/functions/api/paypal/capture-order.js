@@ -26,7 +26,7 @@ export async function onRequestPost({ request, env }) {
     }
 
     const token = await paypalToken(env);
-    const result = await paypalRequest(`/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, token, {
+    const result = await paypalRequest(env, `/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`, token, {
       method: "POST",
       headers: {
         "PayPal-Request-Id": `breezy-capture-${orderId}`,
@@ -37,7 +37,7 @@ export async function onRequestPost({ request, env }) {
 
     let order = result.data;
     if (!result.response.ok) {
-      const lookup = await paypalRequest(`/v2/checkout/orders/${encodeURIComponent(orderId)}`, token, { method: "GET" });
+      const lookup = await paypalRequest(env, `/v2/checkout/orders/${encodeURIComponent(orderId)}`, token, { method: "GET" });
       if (!lookup.response.ok) {
         console.error("PayPal capture failed", result.data);
         return json({ error: "PayPal could not confirm this payment. No store delivery was triggered." }, 502);
@@ -47,7 +47,7 @@ export async function onRequestPost({ request, env }) {
 
     let capture = verifiedCapture(order, record, env);
     if (order.status !== "COMPLETED" || !capture) {
-      const lookup = await paypalRequest(`/v2/checkout/orders/${encodeURIComponent(orderId)}`, token, { method: "GET" });
+      const lookup = await paypalRequest(env, `/v2/checkout/orders/${encodeURIComponent(orderId)}`, token, { method: "GET" });
       if (lookup.response.ok) {
         order = lookup.data;
         capture = verifiedCapture(order, record, env);
