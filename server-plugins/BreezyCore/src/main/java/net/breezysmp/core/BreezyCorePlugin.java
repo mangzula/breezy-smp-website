@@ -331,6 +331,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
             case "daily" -> dailyCommand(sender);
+            case "rewards" -> rewardsCommand(sender);
+            case "weekly" -> weeklyCommand(sender);
             case "rank" -> {
                 if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
                     if (!sender.hasPermission("breezycore.admin")) {
@@ -388,6 +390,77 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
 
 
+
+    private static class RewardsHolder implements org.bukkit.inventory.InventoryHolder {
+        final boolean weekly;
+        final int page;
+        RewardsHolder(boolean weekly, int page) { this.weekly = weekly; this.page = page; }
+        public Inventory getInventory() { return null; }
+    }
+    private boolean rewardsCommand(CommandSender sender) {
+        if (!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
+        Inventory inv = Bukkit.createInventory(new RewardsHolder(false, -1), 27, "§8Rewards");
+        ItemStack border = dailyIcon(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i=0;i<27;i++) inv.setItem(i,border);
+        inv.setItem(11,dailyIcon(Material.CLOCK,"§eDaily Rewards","§7Click to open daily rewards."));
+        inv.setItem(15,dailyIcon(Material.CHEST,"§6Weekly Rewards","§7Click to open weekly rewards."));
+        p.openInventory(inv); return true;
+    }
+    private boolean weeklyCommand(CommandSender sender) {
+        if (!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
+        openWeekly(p,0); return true;
+    }
+    private static final int[] WEEKLY_REWARDS = {100,150,200,250};
+    private void openWeekly(Player p,int page) {
+        UUID id=p.getUniqueId();
+        String base="weekly."+id;
+        long last=mangcoinsConfig.getLong(base+".last-day",-1);
+        long today=dailyToday();
+        int next=mangcoinsConfig.getInt(base+".next",0);
+        Inventory inv=Bukkit.createInventory(new RewardsHolder(true,page),36,"§8Weekly Rewards §7("+ (page+1)+"/4)");
+        ItemStack border=dailyIcon(Material.GRAY_STAINED_GLASS_PANE," ");
+        for(int i=0;i<36;i++) inv.setItem(i,border);
+        boolean ready=last<0 || today-last>=7;
+        inv.setItem(13,dailyIcon(page==next && ready?Material.LIME_STAINED_GLASS_PANE:Material.RED_STAINED_GLASS_PANE,
+            "§eWeek "+(page+1),"§6"+WEEKLY_REWARDS[page]+" Mangcoins",
+            page==next?(ready?"§aClick to claim!":"§cAvailable in "+(7-(today-last))+" day(s)"):"§7Not available"));
+        inv.setItem(22,dailyIcon(Material.SUNFLOWER,"§6Your Mangcoins","§eBalance: "+mangcoins.getOrDefault(id,0)));
+        inv.setItem(27,dailyIcon(Material.ARROW,"§ePrevious page"));
+        inv.setItem(31,dailyIcon(Material.COMPASS,"§eRewards menu"));
+        if(page<3) inv.setItem(35,dailyIcon(Material.ARROW,"§eNext page"));
+        p.openInventory(inv);
+    }
+    @EventHandler public void rewardsClick(InventoryClickEvent e) {
+        if (!(e.getInventory().getHolder() instanceof RewardsHolder h)) return;
+        e.setCancelled(true);
+        if (!(e.getWhoClicked() instanceof Player p) || !e.isLeftClick()) return;
+        int slot=e.getRawSlot();
+        if(h.page<0) {
+            if(slot==11) dailyCommand(p);
+            else if(slot==15) weeklyCommand(p);
+            return;
+        }
+        if(slot==31) { rewardsCommand(p); return; }
+        if(slot==27) { if(h.page>0) openWeekly(p,h.page-1); else rewardsCommand(p); return; }
+        if(slot==35 && h.page<3) { openWeekly(p,h.page+1); return; }
+        if(slot!=13) return;
+        UUID id=p.getUniqueId(); String base="weekly."+id;
+        long today=dailyToday(), last=mangcoinsConfig.getLong(base+".last-day",-1);
+        int next=mangcoinsConfig.getInt(base+".next",0);
+        if(next!=h.page || (last>=0 && today-last<7)) return;
+        int old=mangcoins.getOrDefault(id,0), reward=WEEKLY_REWARDS[next];
+        if(old>Integer.MAX_VALUE-reward) return;
+        Object previous=mangcoinsConfig.get(base);
+        mangcoinsConfig.set(base+".last-day",today);
+        mangcoinsConfig.set(base+".next",(next+1)%WEEKLY_REWARDS.length);
+        mangcoins.put(id,old+reward);
+        if(!saveMangcoins()) { mangcoins.put(id,old); mangcoinsConfig.set(base,previous); p.sendMessage("§cCould not save reward."); return; }
+        p.sendMessage("§aWeekly reward claimed! §6+"+reward+" Mangcoins");
+        openWeekly(p,h.page);
+    }
+    @EventHandler public void rewardsDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if(e.getInventory().getHolder() instanceof RewardsHolder) e.setCancelled(true);
+    }
 
     // Daily rewards: four weekly pages, one claim per UTC calendar day.
     private static final int[] DAILY_REWARDS = {
