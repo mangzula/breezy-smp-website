@@ -83,6 +83,13 @@ import com.google.gson.JsonParser;
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
+        return Bukkit.getOnlinePlayers().stream().map(Player::getName)
+                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .sorted(String.CASE_INSENSITIVE_ORDER).collect(Collectors.toList());
+    }
+
     @EventHandler
     public void onCommandList(org.bukkit.event.player.PlayerCommandSendEvent event) {
         event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:"));
@@ -156,6 +163,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        for (String commandName : getDescription().getCommands().keySet()) {
+            Command registered = getCommand(commandName);
+            if (registered != null) registered.setTabCompleter(this::onTabComplete);
+        }
         crates = new CrateService(this);
         crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
@@ -1159,7 +1170,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (player == null) return;
             for (Map.Entry<String, ChatGameSession> entry : new ArrayList<>(activeChatGames.entrySet())) {
                 ChatGameSession session = entry.getValue();
-                if (session.answer != null && answer.equalsIgnoreCase(session.answer)) {
+                if (!entry.getKey().equals("item") && session.answer != null && answer.equalsIgnoreCase(session.answer)) {
                     finishChatGame(entry.getKey(), session, player);
                 }
             }
@@ -1999,12 +2010,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     // Each chat game stores its own generated answer so prompts are randomized per launch.
     private boolean mangcoinsGameCommand(CommandSender sender, String[] args) {
         if (args.length != 3) {
-            sender.sendMessage("§eUsage: /mangcoins game <steak|math|mango|scramble|trivia|guess|reaction> <reward>");
+            sender.sendMessage("§eUsage: /mangcoins game <item|math|scramble|trivia|guess|reaction> <reward>");
             return true;
         }
         String type = args[1].toLowerCase(Locale.ROOT);
-        if (!Set.of("steak", "math", "mango", "scramble", "trivia", "guess", "reaction").contains(type)) {
-            sender.sendMessage("§cChoose a game: steak, math, mango, scramble, trivia, guess, or reaction.");
+        if (!Set.of("item", "math", "scramble", "trivia", "guess", "reaction").contains(type)) {
+            sender.sendMessage("§cChoose a game: item, math, scramble, trivia, guess, or reaction.");
             return true;
         }
         int reward = parseMangcoinAmount(sender, args[2]);
@@ -2018,7 +2029,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String prompt;
         ThreadLocalRandom random = ThreadLocalRandom.current();
         switch (type) {
-            case "steak" -> prompt = "HOLD A STEAK! First player holding cooked beef in either hand wins " + reward + " Mangcoins!";
+            case "item" -> {
+                Material[] items = {
+                    Material.DIAMOND, Material.EMERALD, Material.NETHERITE_INGOT,
+                    Material.TOTEM_OF_UNDYING, Material.ELYTRA, Material.GOLDEN_APPLE,
+                    Material.TRIDENT, Material.BREEZE_ROD, Material.HEART_OF_THE_SEA,
+                    Material.NETHER_STAR, Material.ENCHANTED_GOLDEN_APPLE, Material.SHULKER_SHELL,
+                    Material.DRAGON_EGG, Material.WITHER_SKELETON_SKULL, Material.MACE,
+                    Material.TURTLE_HELMET, Material.ENDER_PEARL, Material.BLAZE_ROD
+                };
+                answer = items[random.nextInt(items.length)].name();
+                prompt = "HOLD THE ITEM! First player holding §f" + answer.replace('_', ' ') + "§e in either hand wins " + reward + " Mangcoins!";
+            }
             case "math" -> {
                 int operation = random.nextInt(4);
                 int left;
@@ -2053,10 +2075,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 answer = Integer.toString(result);
                 prompt = "MATH QUIZ! What is " + left + " " + symbol + " " + right + "? Type the answer to win " + reward + " Mangcoins!";
-            }
-            case "mango" -> {
-                answer = "wildin";
-                prompt = "MANGO SAYS! What does Mango say when something is crazy? Type your answer to win " + reward + " Mangcoins!";
             }
             case "scramble" -> {
                 String[][] words = {
@@ -2100,13 +2118,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + "The " + type + " game ended with no winner.");
             }
         }, 20L * 60L).getTaskId();
-        if (type.equals("steak")) {
+        if (type.equals("item")) {
             session.pollTaskId = Bukkit.getScheduler().runTaskTimer(this, () -> {
                 for (Player player : Bukkit.getOnlinePlayers()) {
+                    Material target = Material.valueOf(session.answer);
                     Material main = player.getInventory().getItemInMainHand().getType();
                     Material off = player.getInventory().getItemInOffHand().getType();
-                    if (main == Material.COOKED_BEEF || off == Material.COOKED_BEEF) {
-                        finishChatGame("steak", session, player);
+                    if (main == target || off == target) {
+                        finishChatGame("item", session, player);
                         break;
                     }
                 }
