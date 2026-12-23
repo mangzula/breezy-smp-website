@@ -143,6 +143,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
+    private File marketFile;
+    private YamlConfiguration market;
     private File homesFile;
     private File socialFile;
     private YamlConfiguration social;
@@ -181,6 +183,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         auctions = YamlConfiguration.loadConfiguration(auctionFile);
         ordersFile = new File(getDataFolder(), "orders.yml");
         orders = YamlConfiguration.loadConfiguration(ordersFile);
+        marketFile = new File(getDataFolder(), "market.yml");
+        market = YamlConfiguration.loadConfiguration(marketFile);
+        initializeMarketPrices();
         homesFile = new File(getDataFolder(), "homes.yml");
         homes = YamlConfiguration.loadConfiguration(homesFile);
         socialFile = new File(getDataFolder(), "social.yml");
@@ -210,6 +215,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveTransactions();
         saveAuctions();
         saveOrders();
+        saveMarket();
         saveHomes();
         saveSocial();
         saveMangcoins();
@@ -362,8 +368,246 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private String format(BigDecimal amount) {
-        return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString();
+    private String format(BigDecimal amount) { return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString(); }
+
+    private String formatCompact(BigDecimal amount) {
+        BigDecimal abs=amount.abs(), divisor=BigDecimal.ONE; String suffix="";
+        if(abs.compareTo(new BigDecimal("1000000000000"))>=0){divisor=new BigDecimal("1000000000000");suffix="t";}
+        else if(abs.compareTo(new BigDecimal("1000000000"))>=0){divisor=new BigDecimal("1000000000");suffix="b";}
+        else if(abs.compareTo(new BigDecimal("1000000"))>=0){divisor=new BigDecimal("1000000");suffix="m";}
+        else if(abs.compareTo(new BigDecimal("1000"))>=0){divisor=new BigDecimal("1000");suffix="k";}
+        return suffix.isEmpty()?format(amount):"$"+amount.divide(divisor,2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+suffix;
+    }
+
+    private BigDecimal defaultMarketPrice(Material m) {
+        String n=m.name();
+        if(n.equals("DRAGON_EGG"))return new BigDecimal("100000");
+        if(n.equals("NETHER_STAR"))return new BigDecimal("50000");
+        if(n.equals("ELYTRA"))return new BigDecimal("25000");
+        if(n.contains("NETHERITE"))return new BigDecimal("8000");
+        if(n.contains("ANCIENT_DEBRIS"))return new BigDecimal("5000");
+        if(n.contains("SHULKER"))return new BigDecimal("1500");
+        if(n.contains("ENCHANTED_GOLDEN_APPLE"))return new BigDecimal("12000");
+        if(n.contains("GOLDEN_APPLE"))return new BigDecimal("350");
+        if(n.contains("TOTEM"))return new BigDecimal("5000");
+        if(n.contains("TRIDENT"))return new BigDecimal("4000");
+        if(n.contains("MACE"))return new BigDecimal("6500");
+        if(n.contains("DIAMOND"))return new BigDecimal(n.contains("ORE")?"1800":"1200");
+        if(n.contains("EMERALD"))return new BigDecimal(n.contains("ORE")?"900":"600");
+        if(n.contains("GOLD"))return new BigDecimal(n.contains("ORE")?"220":"140");
+        if(n.contains("IRON"))return new BigDecimal(n.contains("ORE")?"100":"65");
+        if(n.contains("COPPER"))return new BigDecimal(n.contains("ORE")?"45":"25");
+        if(n.contains("LAPIS"))return new BigDecimal("35");
+        if(n.contains("REDSTONE"))return new BigDecimal("25");
+        if(n.contains("QUARTZ"))return new BigDecimal("45");
+        if(n.contains("AMETHYST"))return new BigDecimal("55");
+        if(n.contains("COAL"))return new BigDecimal("20");
+        if(n.endsWith("_SWORD")||n.endsWith("_PICKAXE")||n.endsWith("_AXE")||n.endsWith("_SHOVEL")||n.endsWith("_HOE"))return new BigDecimal("150");
+        if(n.endsWith("_HELMET")||n.endsWith("_CHESTPLATE")||n.endsWith("_LEGGINGS")||n.endsWith("_BOOTS"))return new BigDecimal("200");
+        if(n.contains("LOG")||n.contains("WOOD")||n.contains("PLANKS"))return new BigDecimal("5");
+        if(n.contains("WHEAT")||n.contains("CARROT")||n.contains("POTATO")||n.contains("BEETROOT")||n.contains("MELON")||n.contains("PUMPKIN"))return new BigDecimal("4");
+        if(n.contains("BEEF")||n.contains("PORKCHOP")||n.contains("CHICKEN")||n.contains("MUTTON")||n.contains("RABBIT")||n.contains("COD")||n.contains("SALMON"))return new BigDecimal("8");
+        return m.isBlock()?new BigDecimal("2"):new BigDecimal("10");
+    }
+
+    private void initializeMarketPrices() {
+        for(Material m:Material.values()) if(m.isItem()&&!m.isAir()) {
+            String key=m.name();
+            if(!market.contains("base-prices."+key))market.set("base-prices."+key,defaultMarketPrice(m).toPlainString());
+            if(!market.contains("prices."+key))market.set("prices."+key,market.getString("base-prices."+key));
+        }
+        saveMarket();
+    }
+    private BigDecimal marketPrice(Material m) {
+        try{return new BigDecimal(market.getString("prices."+m.name(),market.getString("base-prices."+m.name(),defaultMarketPrice(m).toPlainString()))).max(new BigDecimal("0.01"));}
+        catch(NumberFormatException ex){return defaultMarketPrice(m);}
+    }
+    private void saveMarket() {
+        if(market==null||marketFile==null)return;
+        try{market.save(marketFile);}catch(IOException ex){getLogger().severe("Could not save market prices: "+ex.getMessage());}
+    }
+    private void applyMarketSale(UUID seller,Material material,int amount) {
+        String path="seller-sales."+seller+"."+material.name();
+        int previous=Math.max(0,market.getInt(path,0)), next=Math.min(100,previous+amount);
+        int influence=Math.max(0,next-5)-Math.max(0,previous-5);
+        market.set(path,next);
+        if(influence>0) {
+            BigDecimal multiplier=BigDecimal.ONE.add(new BigDecimal("0.0001").multiply(BigDecimal.valueOf(influence)));
+            market.set("prices."+material.name(),marketPrice(material).multiply(multiplier).setScale(6,RoundingMode.DOWN).toPlainString());
+        }
+        saveMarket();
+    }
+
+    private static final class EconomyGuiHolder implements org.bukkit.inventory.InventoryHolder {
+        final String type; final List<String> ids; final List<Integer> sourceSlots;
+        EconomyGuiHolder(String type,List<String> ids,List<Integer> sourceSlots){this.type=type;this.ids=ids;this.sourceSlots=sourceSlots;}
+        @Override public Inventory getInventory(){return null;}
+    }
+
+    private void openSellGui(Player p) {
+        EconomyGuiHolder h=new EconomyGuiHolder("sell",new ArrayList<>(),new ArrayList<>());
+        Inventory inv=Bukkit.createInventory(h,54,"§8Sell Items");
+        ItemStack[] contents=p.getInventory().getStorageContents();
+        for(int i=0;i<Math.min(contents.length,45);i++){
+            ItemStack stack=contents[i]; if(stack==null||stack.getType().isAir())continue;
+            BigDecimal unit=bestAuctionUnitPrice(stack.getType(),p.getUniqueId());
+            if(unit==null)unit=marketPrice(stack.getType());
+            ItemStack shown=stack.clone(); ItemMeta meta=shown.getItemMeta();
+            meta.setLore(List.of("§7Quantity: §f"+stack.getAmount(),"§7Reference unit price: §a"+formatCompact(unit),"§eClick to sell this stack"));
+            shown.setItemMeta(meta); inv.setItem(h.sourceSlots.size(),shown); h.sourceSlots.add(i);
+        }
+        ItemStack info=new ItemStack(Material.BOOK); ItemMeta im=info.getItemMeta();
+        im.setDisplayName("§6How selling works");
+        im.setLore(List.of("§7The best valid /orders offer is compared","§7against the highest /ah unit price.","§7If /ah pays more, the server buys it","§7at that price and removes the item."));
+        info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
+    }
+
+    private void openAuctionGui(Player p) {
+        expireAuctions(); List<String> ids=new ArrayList<>();
+        EconomyGuiHolder h=new EconomyGuiHolder("ah",ids,new ArrayList<>());
+        Inventory inv=Bukkit.createInventory(h,54,"§8Breezy Auction House");
+        List<String> ordered=new ArrayList<>(auctionListings().getKeys(false));
+        ordered.sort((a,b)->money(auctions.getString("listings."+b+".price","0")).compareTo(money(auctions.getString("listings."+a+".price","0"))));
+        int slot=0;
+        for(String id:ordered){
+            ItemStack item=auctions.getItemStack("listings."+id+".item");if(item==null||slot>=45)continue;
+            ItemStack shown=item.clone();ItemMeta meta=shown.getItemMeta();
+            BigDecimal total=money(auctions.getString("listings."+id+".price","0"));
+            BigDecimal unit=total.divide(BigDecimal.valueOf(Math.max(1,item.getAmount())),4,RoundingMode.HALF_UP);
+            meta.setLore(List.of("§7Listing: §f#"+id,"§7Total: §a"+formatCompact(total),"§7Unit: §a"+formatCompact(unit),
+                    "§7Seller: §f"+auctions.getString("listings."+id+".seller-name","Unknown"),"§eClick to purchase"));
+            shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
+        }
+        ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
+        im.setLore(List.of("§7Click a listing to begin purchase.","§7Use /ah list <total-price> to list","§7the item in your main hand."));
+        info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
+    }
+
+    private BigDecimal orderUnitPrice(String id) {
+        int amount=Math.max(1,orders.getInt("entries."+id+".amount",1));
+        return money(orders.getString("entries."+id+".price","0")).divide(BigDecimal.valueOf(amount),6,RoundingMode.HALF_UP);
+    }
+    private void openOrdersGui(Player p) {
+        expireOrders();List<String> ids=new ArrayList<>();EconomyGuiHolder h=new EconomyGuiHolder("orders",ids,new ArrayList<>());
+        Inventory inv=Bukkit.createInventory(h,54,"§8Player Buy Orders");
+        ConfigurationSection entries=orders.getConfigurationSection("entries");
+        if(entries!=null){
+            List<String> ordered=new ArrayList<>(entries.getKeys(false));ordered.sort((a,b)->orderUnitPrice(b).compareTo(orderUnitPrice(a)));
+            int slot=0;
+            for(String id:ordered){
+                if(slot>=45)break;Material m=Material.matchMaterial(orders.getString("entries."+id+".material",""));
+                if(m==null||m.isAir())continue;int amount=orders.getInt("entries."+id+".amount",0);
+                ItemStack shown=new ItemStack(m,Math.max(1,Math.min(amount,m.getMaxStackSize())));ItemMeta meta=shown.getItemMeta();
+                meta.setDisplayName("§e"+m.name().replace('_',' '));
+                meta.setLore(List.of("§7Order: §f#"+id,"§7Quantity wanted: §f"+amount,
+                    "§7Total offer: §a"+formatCompact(money(orders.getString("entries."+id+".price","0"))),
+                    "§7Unit offer: §a"+formatCompact(orderUnitPrice(id)),
+                    "§7Buyer: §f"+orders.getString("entries."+id+".buyer-name","Unknown"),"§eClick to fulfill"));
+                shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
+            }
+        }
+        ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Player Buy Orders");
+        im.setLore(List.of("§7Click an order to fulfill it.","§7Use /orders create <material> <quantity>","§7<total-price> to post a buy order."));
+        info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
+    }
+    private void openBaltopGui(CommandSender sender) {
+        int limit=Math.max(1,Math.min(45,getConfig().getInt("economy.baltop-size",10)));
+        List<Map.Entry<UUID,BigDecimal>> ranked=balances.entrySet().stream().filter(e->e.getValue().signum()>0)
+            .sorted(Map.Entry.<UUID,BigDecimal>comparingByValue(Comparator.reverseOrder())).limit(limit).collect(Collectors.toList());
+        if(!(sender instanceof Player p)){
+            sender.sendMessage("§6§lBreezy SMP — Richest Players");int pos=1;
+            for(Map.Entry<UUID,BigDecimal> e:ranked){String name=Bukkit.getOfflinePlayer(e.getKey()).getName();sender.sendMessage("§e#"+pos+++" §f"+(name==null?"Unknown":name)+" §7— §a"+formatCompact(e.getValue()));}
+            return;
+        }
+        Inventory inv=Bukkit.createInventory(new EconomyGuiHolder("baltop",new ArrayList<>(),new ArrayList<>()),54,"§8Richest Players");
+        int slot=0,pos=1;
+        for(Map.Entry<UUID,BigDecimal> e:ranked){
+            OfflinePlayer op=Bukkit.getOfflinePlayer(e.getKey());ItemStack head=new ItemStack(Material.PLAYER_HEAD);
+            org.bukkit.inventory.meta.SkullMeta sm=(org.bukkit.inventory.meta.SkullMeta)head.getItemMeta();
+            if(op.getName()!=null)sm.setOwningPlayer(op);
+            sm.setDisplayName("§e#"+pos+++" §f"+(op.getName()==null?"Unknown":op.getName()));
+            sm.setLore(List.of("§7Balance: §a"+formatCompact(e.getValue())));head.setItemMeta(sm);inv.setItem(slot++,head);
+        }
+        if(ranked.isEmpty()){ItemStack empty=new ItemStack(Material.PAPER);ItemMeta m=empty.getItemMeta();m.setDisplayName("§7No balances recorded yet.");empty.setItemMeta(m);inv.setItem(22,empty);}
+        p.openInventory(inv);
+    }
+
+    @EventHandler public void economyGuiClick(InventoryClickEvent e) {
+        if(!(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder h))return;
+        e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
+        int raw=e.getRawSlot();if(raw<0||raw>=e.getView().getTopInventory().getSize())return;
+        if(h.type.equals("sell")){if(raw<h.sourceSlots.size()){sellInventorySlot(p,h.sourceSlots.get(raw));openSellGui(p);}}
+        else if(h.type.equals("ah")){if(raw<h.ids.size())auctionCommand(p,new String[]{"buy",h.ids.get(raw)});}
+        else if(h.type.equals("orders")){if(raw<h.ids.size())ordersCommand(p,new String[]{"fulfill",h.ids.get(raw)});}
+    }
+    @EventHandler public void economyGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder)e.setCancelled(true);
+    }
+
+    private BigDecimal bestAuctionUnitPrice(Material material,UUID seller) {
+        BigDecimal best=null;long now=Instant.now().toEpochMilli();
+        for(String id:auctionListings().getKeys(false)){
+            String root="listings."+id;ItemStack item=auctions.getItemStack(root+".item");
+            if(item==null||item.getType()!=material||auctions.getLong(root+".expires",Long.MAX_VALUE)<=now)continue;
+            if(seller.toString().equals(auctions.getString(root+".seller","")))continue;
+            BigDecimal unit=money(auctions.getString(root+".price","0")).divide(BigDecimal.valueOf(Math.max(1,item.getAmount())),6,RoundingMode.HALF_UP);
+            if(unit.signum()>0&&(best==null||unit.compareTo(best)>0))best=unit;
+        }return best;
+    }
+    private String bestValidOrder(Material material,UUID seller) {
+        ConfigurationSection entries=orders.getConfigurationSection("entries");if(entries==null)return null;
+        long now=Instant.now().toEpochMilli();String bestId=null;BigDecimal best=BigDecimal.ZERO;
+        for(String id:entries.getKeys(false)){
+            String root="entries."+id;if(!material.name().equals(orders.getString(root+".material","")))continue;
+            if(orders.getLong(root+".expires",Long.MAX_VALUE)<=now||orders.getInt(root+".amount",0)<=0)continue;
+            String text=orders.getString(root+".buyer","");if(seller.toString().equals(text))continue;
+            UUID buyer;try{buyer=UUID.fromString(text);}catch(IllegalArgumentException ex){continue;}
+            BigDecimal unit=orderUnitPrice(id);if(unit.signum()<=0||balance(buyer).compareTo(unit)<0)continue;
+            Player online=Bukkit.getPlayer(buyer);
+            if(online!=null){Inventory test=Bukkit.createInventory(null,36);test.setStorageContents(online.getInventory().getStorageContents());if(!test.addItem(new ItemStack(material,1)).isEmpty())continue;}
+            if(bestId==null||unit.compareTo(best)>0){bestId=id;best=unit;}
+        }return bestId;
+    }
+    private BigDecimal sellInventorySlot(Player seller,int inventorySlot) {
+        ItemStack source=seller.getInventory().getItem(inventorySlot);if(source==null||source.getType().isAir())return BigDecimal.ZERO;
+        Material material=source.getType();int original=source.getAmount();
+        BigDecimal ah=bestAuctionUnitPrice(material,seller.getUniqueId());
+        BigDecimal reference=ah==null?marketPrice(material):ah;
+        String orderId=bestValidOrder(material,seller.getUniqueId());UUID buyer=null;Player onlineBuyer=null;
+        Inventory buyerInventory=null;int orderQuantity=0,orderAmount=0;BigDecimal orderUnit=BigDecimal.ZERO,orderPayment=BigDecimal.ZERO;
+        if(orderId!=null){
+            String root="entries."+orderId;try{buyer=UUID.fromString(orders.getString(root+".buyer",""));}catch(IllegalArgumentException ignored){}
+            orderAmount=orders.getInt(root+".amount",0);orderUnit=orderUnitPrice(orderId);
+            if(buyer!=null&&orderUnit.compareTo(reference)>0){
+                int affordable=balance(buyer).divide(orderUnit,0,RoundingMode.DOWN).min(BigDecimal.valueOf(Integer.MAX_VALUE)).intValue();
+                orderQuantity=Math.min(original,Math.min(orderAmount,affordable));onlineBuyer=Bukkit.getPlayer(buyer);
+                if(orderQuantity>0&&onlineBuyer!=null){buyerInventory=Bukkit.createInventory(null,36);buyerInventory.setStorageContents(onlineBuyer.getInventory().getStorageContents());if(!buyerInventory.addItem(new ItemStack(material,orderQuantity)).isEmpty())orderQuantity=0;}
+                if(orderQuantity>0)orderPayment=orderUnit.multiply(BigDecimal.valueOf(orderQuantity)).setScale(2,RoundingMode.DOWN);
+            }
+        }
+        int serverQuantity=original-orderQuantity;
+        BigDecimal serverPayment=reference.multiply(BigDecimal.valueOf(serverQuantity)).setScale(2,RoundingMode.DOWN);
+        BigDecimal total=orderPayment.add(serverPayment);
+        if(total.signum()<=0){seller.sendMessage("§cThat item has no valid market price.");return BigDecimal.ZERO;}
+        seller.getInventory().setItem(inventorySlot,null);
+        if(orderQuantity>0&&buyer!=null){
+            if(onlineBuyer!=null&&buyerInventory!=null)onlineBuyer.getInventory().setStorageContents(buyerInventory.getStorageContents());
+            else{List<ItemStack> pending=new ArrayList<>(orders.getList("pending-items."+buyer,List.of()).stream().filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());pending.add(new ItemStack(material,orderQuantity));orders.set("pending-items."+buyer,pending);}
+            String root="entries."+orderId;int remaining=orderAmount-orderQuantity;
+            BigDecimal remainingPrice=money(orders.getString(root+".price","0")).subtract(orderPayment);
+            if(remaining<=0||remainingPrice.signum()<=0)orders.set(root,null);
+            else{orders.set(root+".amount",remaining);orders.set(root+".price",remainingPrice.toPlainString());}
+            balances.put(buyer,balance(buyer).subtract(orderPayment));
+            recordTransaction("ORDER_FULFILL",buyer,seller.getUniqueId(),orderPayment,"Auto-fulfilled buy order #"+orderId+" for "+orderQuantity+"x "+material.name());
+            if(onlineBuyer!=null)onlineBuyer.sendMessage("§aYour buy order #"+orderId+" received "+orderQuantity+"x "+material.name()+".");
+        }
+        if(serverQuantity>0)recordTransaction("SELL_SERVER",seller.getUniqueId(),null,serverPayment,"Server purchase of "+serverQuantity+"x "+material.name());
+        balances.put(seller.getUniqueId(),balance(seller.getUniqueId()).add(total));earnedMoney.add(seller.getUniqueId());
+        applyMarketSale(seller.getUniqueId(),material,original);saveBalances();saveOrders();
+        String msg="§aSold "+original+"x "+material.name()+" for "+formatCompact(total)+".";
+        if(orderQuantity>0)msg+=" §7"+orderQuantity+" went to order #"+orderId+".";
+        if(serverQuantity>0)msg+=" §7"+serverQuantity+" were bought by the server.";
+        seller.sendMessage(msg);return total;
     }
 
     @Override
@@ -2244,42 +2488,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean sellCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player player)) {
-            sender.sendMessage("This command can only be used in-game.");
+    private boolean sellCommand(CommandSender sender,String[] args) {
+        if(!(sender instanceof Player p)){sender.sendMessage("This command can only be used in-game.");return true;}
+        if(args.length==0){openSellGui(p);return true;}
+        if(args.length==1&&args[0].equalsIgnoreCase("all")){
+            BigDecimal total=BigDecimal.ZERO;
+            for(int slot=0;slot<p.getInventory().getStorageContents().length;slot++){
+                ItemStack item=p.getInventory().getItem(slot);
+                if(item!=null&&!item.getType().isAir())total=total.add(sellInventorySlot(p,slot));
+            }
+            if(total.signum()==0)p.sendMessage("§7You do not have any items to sell.");
+            else p.sendMessage("§aTotal sold: "+formatCompact(total));
             return true;
         }
-        if (args.length != 1 || !args[0].equalsIgnoreCase("all")) {
-            sender.sendMessage("Usage: /sell all");
-            return true;
-        }
-        ConfigurationSection prices = getConfig().getConfigurationSection("sell-prices");
-        if (prices == null || prices.getKeys(false).isEmpty()) {
-            sender.sendMessage("The server has not configured any sell prices yet.");
-            return true;
-        }
-        BigDecimal total = BigDecimal.ZERO.setScale(2, RoundingMode.DOWN);
-        List<ItemStack> emptied = new ArrayList<>();
-        for (ItemStack stack : player.getInventory().getStorageContents()) {
-            if (stack == null || stack.getType().isAir()) continue;
-            String key = stack.getType().name();
-            if (!prices.contains(key)) continue;
-            BigDecimal unitPrice = money(String.valueOf(prices.get(key)));
-            if (unitPrice.signum() <= 0) continue;
-            total = total.add(unitPrice.multiply(BigDecimal.valueOf(stack.getAmount())));
-            emptied.add(stack);
-        }
-        if (emptied.isEmpty() || total.signum() <= 0) {
-            player.sendMessage("You do not have any eligible items to sell.");
-            return true;
-        }
-        for (ItemStack stack : emptied) player.getInventory().removeItem(stack);
-        balances.put(player.getUniqueId(), balance(player.getUniqueId()).add(total));
-        earnedMoney.add(player.getUniqueId());
-        saveBalances();
-        recordTransaction("SELL", player.getUniqueId(), null, total, "Bulk inventory sale");
-        player.sendMessage("Sold eligible items for " + format(total) + ".");
-        return true;
+        p.sendMessage("Usage: /sell [all]");return true;
     }
 
     private boolean transactionsCommand(CommandSender sender) {
@@ -2330,23 +2552,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         expireAuctions();
-        if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
-            String search = args.length > 1 ? String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length)).toLowerCase() : "";
-            sender.sendMessage("§6§lBreezy Auction House");
-            ConfigurationSection listings = auctionListings();
-            int shown = 0;
-            for (String id : listings.getKeys(false)) {
-                String root = "listings." + id;
-                ItemStack item = auctions.getItemStack(root + ".item");
-                if (item == null) continue;
-                String itemName = item.getType().name().toLowerCase();
-                if (!search.isEmpty() && !itemName.contains(search)) continue;
-                sender.sendMessage("§e#" + id + " §f" + item.getAmount() + "x " + item.getType().name() + " §7— §a" + format(money(auctions.getString(root + ".price", "0"))) + " §8by " + auctions.getString(root + ".seller-name", "Unknown"));
-                shown++;
-            }
-            if (shown == 0) sender.sendMessage("§7No matching active listings.");
-            return true;
-        }
+        if(args.length==0||args[0].equalsIgnoreCase("browse")){openAuctionGui(player);return true;}
         switch (args[0].toLowerCase()) {
             case "list" -> {
                 if (args.length != 2) {
@@ -2541,24 +2747,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("This command can only be used in-game."); return true;
         }
-        if (args.length == 0 || args[0].equalsIgnoreCase("browse")) {
-            expireOrders();
-            String filter = args.length > 1 ? args[1].toUpperCase() : "";
-            ConfigurationSection entries = orders.getConfigurationSection("entries");
-            sender.sendMessage("§6§lBreezy Player Buy Orders");
-            int shown = 0;
-            if (entries != null) for (String id : entries.getKeys(false)) {
-                String root = "entries." + id;
-                String material = orders.getString(root + ".material", "");
-                if (!filter.isEmpty() && !material.contains(filter)) continue;
-                sender.sendMessage("§e#" + id + " §f" + orders.getInt(root + ".amount") + "x " + material
-                        + " §7for §a" + format(money(orders.getString(root + ".price", "0")))
-                        + " §8by " + orders.getString(root + ".buyer-name", "Unknown"));
-                shown++;
-            }
-            if (shown == 0) sender.sendMessage("§7No matching open buy orders.");
-            return true;
-        }
+        if(args.length==0||args[0].equalsIgnoreCase("browse")){openOrdersGui(player);return true;}
         switch (args[0].toLowerCase()) {
             case "create" -> {
                 if (!earnedMoney.contains(player.getUniqueId())) {
@@ -2674,25 +2863,5 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean baltopCommand(CommandSender sender) {
-        int limit = Math.max(1, getConfig().getInt("economy.baltop-size", 10));
-        var ranked = balances.entrySet().stream()
-                .filter(entry -> entry.getValue().signum() > 0)
-                .sorted(Map.Entry.<UUID, BigDecimal>comparingByValue(Comparator.reverseOrder()))
-                .limit(limit)
-                .collect(Collectors.toList());
-
-        sender.sendMessage("§6§lBreezy SMP — Richest Players");
-        if (ranked.isEmpty()) {
-            sender.sendMessage("§7No balances have been recorded yet.");
-            return true;
-        }
-        int position = 1;
-        for (Map.Entry<UUID, BigDecimal> entry : ranked) {
-            OfflinePlayer offline = Bukkit.getOfflinePlayer(entry.getKey());
-            String name = offline.getName() == null ? "Unknown" : offline.getName();
-            sender.sendMessage("§e#" + position++ + " §f" + name + " §7— §a" + format(entry.getValue()));
-        }
-        return true;
-    }
+    private boolean baltopCommand(CommandSender sender){openBaltopGui(sender);return true;}
 }
