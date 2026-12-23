@@ -545,7 +545,30 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Player Buy Orders");
         im.setLore(List.of("§7Click an order to fulfill it.","§7Use /orders create <material> <quantity>","§7<total-price> to post a buy order."));
-        info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
+        info.setItemMeta(im);inv.setItem(49,info);
+        ItemStack make=new ItemStack(Material.WRITABLE_BOOK);ItemMeta mm=make.getItemMeta();mm.setDisplayName("§a§lMAKE ORDER");
+        mm.setLore(List.of("§7Create a player buy order.","§7Use /orders create <material> <quantity> <total-price>"));make.setItemMeta(mm);inv.setItem(48,make);
+        ItemStack mine=new ItemStack(Material.CHEST);ItemMeta mineMeta=mine.getItemMeta();mineMeta.setDisplayName("§e§lMY ORDERS");
+        mineMeta.setLore(List.of("§7View and manage your buy orders."));mine.setItemMeta(mineMeta);inv.setItem(50,mine);
+        p.openInventory(inv);
+    }
+    private void openMyOrdersGui(Player p) {
+        List<String> ids=new ArrayList<>();EconomyGuiHolder h=new EconomyGuiHolder("ordersmine",ids,new ArrayList<>());
+        Inventory inv=Bukkit.createInventory(h,54,"§8My Buy Orders");
+        ConfigurationSection entries=orders.getConfigurationSection("entries");int slot=0;
+        if(entries!=null) for(String id:entries.getKeys(false)) {
+            String root="entries."+id;if(!p.getUniqueId().toString().equals(orders.getString(root+".buyer","")))continue;
+            Material m=Material.matchMaterial(orders.getString(root+".material",""));if(m==null||slot>=45)continue;
+            ItemStack shown=new ItemStack(m,Math.max(1,Math.min(orders.getInt(root+".amount",1),m.getMaxStackSize())));
+            ItemMeta meta=shown.getItemMeta();meta.setDisplayName("§e"+m.name().replace('_',' '));
+            meta.setLore(List.of("§7Order: §f#"+id,"§7Quantity: §f"+orders.getInt(root+".amount",0),
+                "§7Total offer: §a"+formatCompact(money(orders.getString(root+".price","0"))),
+                "§7Status: §aOpen"));shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
+        }
+        if(ids.isEmpty()){ItemStack empty=new ItemStack(Material.PAPER);ItemMeta em=empty.getItemMeta();em.setDisplayName("§7You have no open orders.");empty.setItemMeta(em);inv.setItem(22,empty);}
+        ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6My Buy Orders");
+        im.setLore(List.of("§7Your orders stay open until fulfilled","§7or cancelled with /orders cancel <id>."));info.setItemMeta(im);inv.setItem(49,info);
+        p.openInventory(inv);
     }
     private void openBaltopGui(CommandSender sender) {
         int limit=Math.max(1,Math.min(45,getConfig().getInt("economy.baltop-size",10)));
@@ -615,7 +638,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 auctions.set(root,null);saveAuctions();p.sendMessage("§aListing removed and item returned to your inventory.");openMyAuctionListings(p);
             }
         }
-        else if(h.type.equals("orders")){if(raw<h.ids.size())ordersCommand(p,new String[]{"fulfill",h.ids.get(raw)});}
+        else if(h.type.equals("orders")){
+            if(raw==48){p.closeInventory();p.sendMessage("§aCreate a buy order with: §f/orders create <material> <quantity> <total-price>");}
+            else if(raw==50)openMyOrdersGui(p);
+            else if(raw<h.ids.size())ordersCommand(p,new String[]{"fulfill",h.ids.get(raw)});
+        }
+        else if(h.type.equals("ordersmine")){if(raw<h.ids.size())p.sendMessage("§eOrder #"+h.ids.get(raw)+" §7— cancel it with §f/orders cancel "+h.ids.get(raw));}
     }
     @EventHandler public void economyGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
         if(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder)e.setCancelled(true);
@@ -636,7 +664,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         long now=Instant.now().toEpochMilli();String bestId=null;BigDecimal best=BigDecimal.ZERO;
         for(String id:entries.getKeys(false)){
             String root="entries."+id;if(!material.name().equals(orders.getString(root+".material","")))continue;
-            if(orders.getLong(root+".expires",Long.MAX_VALUE)<=now||orders.getInt(root+".amount",0)<=0)continue;
+            if(orders.getInt(root+".amount",0)<=0)continue;
             String text=orders.getString(root+".buyer","");if(seller.toString().equals(text))continue;
             UUID buyer;try{buyer=UUID.fromString(text);}catch(IllegalArgumentException ex){continue;}
             BigDecimal unit=orderUnitPrice(id);if(unit.signum()<=0||balance(buyer).compareTo(unit)<0)continue;
@@ -2793,16 +2821,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void expireOrders() {
-        if (orders == null) return;
-        ConfigurationSection entries = orders.getConfigurationSection("entries");
-        if (entries == null) return;
-        long now = Instant.now().toEpochMilli();
-        for (String id : new ArrayList<>(entries.getKeys(false))) {
-            if (orders.getLong("entries." + id + ".expires", Long.MAX_VALUE) <= now) {
-                orders.set("entries." + id, null);
-            }
-        }
-        saveOrders();
+        // Buy orders do not expire; they remain open until fulfilled or cancelled.
     }
 
     private boolean ordersCommand(CommandSender sender, String[] args) {
@@ -2846,7 +2865,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 orders.set(root + ".amount", quantity);
                 orders.set(root + ".price", price.toPlainString());
                 orders.set(root + ".created", Instant.now().toEpochMilli());
-                orders.set(root + ".expires", Instant.now().plusSeconds(86400).toEpochMilli());
                 orders.set("next-id", id + 1);
                 saveOrders();
                 player.sendMessage("Created buy order #" + id + " for " + quantity + "x " + material.name()
