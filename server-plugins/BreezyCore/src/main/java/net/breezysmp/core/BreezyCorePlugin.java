@@ -917,7 +917,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
             BigDecimal totalListingPrice = money(auctions.getString(root + ".price", "0"));
             if (totalListingPrice.signum() <= 0
-                    || totalPlayerMoneyExcluding(sellerIdentity).compareTo(totalListingPrice) < 0) continue;
+                    || totalPlayerMoneyExcluding(sellingIdentity).compareTo(totalListingPrice) < 0) continue;
 
             BigDecimal unitPrice = totalListingPrice.divide(BigDecimal.valueOf(item.getAmount()), 6, RoundingMode.HALF_UP);
             if (unitPrice.signum() <= 0) continue;
