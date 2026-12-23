@@ -428,12 +428,25 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
     private void applyMarketSale(UUID seller,Material material,int amount) {
         String path="seller-sales."+seller+"."+material.name();
-        int previous=Math.max(0,market.getInt(path,0)), next=Math.min(100,previous+amount);
+        int previous=Math.max(0,market.getInt(path,0)), next=Math.min(200,previous+amount);
         int influence=Math.max(0,next-5)-Math.max(0,previous-5);
         market.set(path,next);
         if(influence>0) {
-            BigDecimal multiplier=BigDecimal.ONE.add(new BigDecimal("0.0001").multiply(BigDecimal.valueOf(influence)));
-            market.set("prices."+material.name(),marketPrice(material).multiply(multiplier).setScale(6,RoundingMode.DOWN).toPlainString());
+            String boostPath="seller-market-boosts."+seller+"."+material.name();
+            BigDecimal previousBoost;
+            if(market.contains(boostPath)) {
+                previousBoost=new BigDecimal(market.getString(boostPath,"1"));
+            } else {
+                int previousInfluence=Math.max(0,Math.min(200,previous)-5);
+                previousBoost=BigDecimal.ONE.add(new BigDecimal("0.06").multiply(BigDecimal.valueOf(previousInfluence))
+                        .divide(BigDecimal.valueOf(195),12,RoundingMode.HALF_UP));
+            }
+            int totalInfluence=Math.max(0,next-5);
+            BigDecimal targetBoost=BigDecimal.ONE.add(new BigDecimal("0.06").multiply(BigDecimal.valueOf(totalInfluence))
+                    .divide(BigDecimal.valueOf(195),12,RoundingMode.HALF_UP));
+            BigDecimal adjustment=targetBoost.divide(previousBoost,12,RoundingMode.HALF_UP);
+            market.set("prices."+material.name(),marketPrice(material).multiply(adjustment).setScale(6,RoundingMode.DOWN).toPlainString());
+            market.set(boostPath,targetBoost.toPlainString());
         }
         saveMarket();
     }
