@@ -163,6 +163,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
     private final HttpClient storeHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private YamlConfiguration homes;
+    private YamlConfiguration staffPunishmentsCache;
+    private long staffPunishmentsCacheAt;
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
     private record TpaRequest(UUID requester, long expiresAt) {}
@@ -475,8 +477,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack[] contents=p.getInventory().getStorageContents();
         for(int i=0;i<Math.min(contents.length,45);i++){
             ItemStack stack=contents[i]; if(stack==null||stack.getType().isAir())continue;
-            BigDecimal unit=bestAuctionUnitPrice(stack.getType(),p.getUniqueId());
-            if(unit==null)unit=marketPrice(stack.getType());
+            BigDecimal unit=sellServerUnitPrice(stack.getType(),p.getUniqueId());
             String orderId=bestValidOrder(stack.getType(),p.getUniqueId());
             if(orderId!=null&&orderUnitPrice(orderId).compareTo(unit)>0)unit=orderUnitPrice(orderId);
             ItemStack shown=stack.clone(); ItemMeta meta=shown.getItemMeta();
@@ -849,15 +850,130 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder)e.setCancelled(true);
     }
 
-    private BigDecimal bestAuctionUnitPrice(Material material,UUID seller) {
-        BigDecimal best=null;long now=Instant.now().toEpochMilli();
-        for(String id:auctionListings().getKeys(false)){
-            String root="listings."+id;ItemStack item=auctions.getItemStack(root+".item");
-            if(item==null||item.getType()!=material||auctions.getLong(root+".expires",Long.MAX_VALUE)<=now)continue;
-            if(seller.toString().equals(auctions.getString(root+".seller","")))continue;
-            BigDecimal unit=money(auctions.getString(root+".price","0")).divide(BigDecimal.valueOf(Math.max(1,item.getAmount())),6,RoundingMode.HALF_UP);
-            if(unit.signum()>0&&(best==null||unit.compareTo(best)>0))best=unit;
-        }return best;
+    private UUID marketSellerIdentity(UUID playerId) {
+        String linked = market.getString("linked-accounts." + playerId, playerId.toString());
+        try { return UUID.fromString(linked); }
+        catch (IllegalArgumentException ignored) { return playerId; }
+    }
+
+    private YamlConfiguration staffPunishments() {
+        long now = System.currentTimeMillis();
+        if (staffPunishmentsCache == null || now - staffPunishmentsCacheAt > 5000L) {
+            var staffPlugin = Bukkit.getPluginManager().getPlugin("BreezyStaff");
+            if (staffPlugin == null) return null;
+            File file = new File(staffPlugin.getDataFolder(), "punishments.yml");
+            staffPunishmentsCache = YamlConfiguration.loadConfiguration(file);
+            staffPunishmentsCacheAt = now;
+        }
+        return staffPunishmentsCache;
+    }
+
+    private boolean marketSellerEligible(UUID sellerId, long now) {
+        org.bukkit.OfflinePlayer seller = Bukkit.getOfflinePlayer(sellerId);
+        long firstPlayed = seller.getFirstPlayed();
+        if (firstPlayed <= 0L || now - firstPlayed < 14L * 24L * 60L * 60L * 1000L || seller.isBanned()) return false;
+        YamlConfiguration staffData = staffPunishments();
+        if (staffData != null && staffData.contains("bans." + sellerId)) {
+            long expires = staffData.getLong("bans." + sellerId + ".expires", 0L);
+            if (expires <= 0L || expires > now) return false;
+        }
+        return true;
+    }
+
+    private BigDecimal medianPrice(List<BigDecimal> values) {
+        if (values.isEmpty()) return BigDecimal.ZERO;
+        List<BigDecimal> sorted = new ArrayList<>(values);
+        sorted.sort(BigDecimal::compareTo);
+        int middle = sorted.size() / 2;
+        if (sorted.size() % 2 == 1) return sorted.get(middle);
+        return sorted.get(middle - 1).add(sorted.get(middle)).divide(new BigDecimal("2"), 6, RoundingMode.HALF_UP);
+    }
+
+    private BigDecimal totalPlayerMoneyExcluding(UUID sellerIdentity) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (Map.Entry<UUID, BigDecimal> entry : balances.entrySet()) {
+            if (!marketSellerIdentity(entry.getKey()).equals(sellerIdentity)) {
+                total = total.add(entry.getValue().max(BigDecimal.ZERO));
+            }
+        }
+        return total;
+    }
+
+    private BigDecimal validAuctionMedianUnitPrice(Material material, UUID sellingPlayer) {
+        long now = System.currentTimeMillis();
+        UUID sellingIdentity = marketSellerIdentity(sellingPlayer);
+        Map<UUID, BigDecimal> cheapestBySeller = new HashMap<>();
+        for (String id : auctionListings().getKeys(false)) {
+            String root = "listings." + id;
+            if (auctions.getLong(root + ".expires", Long.MAX_VALUE) <= now) continue;
+            ItemStack item = auctions.getItemStack(root + ".item");
+            if (item == null || item.getType() != material || item.getAmount() <= 0) continue;
+            String sellerText = auctions.getString(root + ".seller", "");
+            UUID sellerId;
+            try { sellerId = UUID.fromString(sellerText); }
+            catch (IllegalArgumentException ignored) { continue; }
+            UUID sellerIdentity = marketSellerIdentity(sellerId);
+            if (sellerIdentity.equals(sellingIdentity) || !marketSellerEligible(sellerId, now)) continue;
+
+            BigDecimal totalListingPrice = money(auctions.getString(root + ".price", "0"));
+            if (totalListingPrice.signum() <= 0
+                    || totalPlayerMoneyExcluding(sellerIdentity).compareTo(totalListingPrice) < 0) continue;
+
+            BigDecimal unitPrice = totalListingPrice.divide(BigDecimal.valueOf(item.getAmount()), 6, RoundingMode.HALF_UP);
+            if (unitPrice.signum() <= 0) continue;
+            cheapestBySeller.merge(sellerIdentity, unitPrice,
+                    (existing, candidate) -> existing.min(candidate));
+        }
+
+        if (cheapestBySeller.size() < 3) return null;
+        List<BigDecimal> prices = new ArrayList<>(cheapestBySeller.values());
+        BigDecimal initialMedian = medianPrice(prices);
+        List<BigDecimal> filtered = prices.stream()
+                .filter(price -> price.multiply(new BigDecimal("3")).compareTo(initialMedian) >= 0
+                        && price.compareTo(initialMedian.multiply(new BigDecimal("3"))) <= 0)
+                .toList();
+        if (filtered.size() < 3) return null;
+        return medianPrice(filtered);
+    }
+
+    private BigDecimal sellServerUnitPrice(Material material, UUID seller) {
+        String root = "ah-market." + material.name();
+        BigDecimal median = validAuctionMedianUnitPrice(material, seller);
+        if (median != null && median.signum() > 0) {
+            market.set(root + ".last-price", median.toPlainString());
+            market.set(root + ".last-qualified-at", System.currentTimeMillis());
+            saveMarket();
+            return median.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
+        }
+
+        BigDecimal defaultPrice;
+        try {
+            defaultPrice = new BigDecimal(market.getString("base-prices." + material.name(),
+                    defaultMarketPrice(material).toPlainString()));
+        } catch (NumberFormatException ignored) {
+            defaultPrice = defaultMarketPrice(material);
+        }
+        BigDecimal lastPrice;
+        try { lastPrice = new BigDecimal(market.getString(root + ".last-price", "")); }
+        catch (NumberFormatException ignored) { lastPrice = null; }
+        long lastQualifiedAt = market.getLong(root + ".last-qualified-at", 0L);
+        if (lastPrice == null || lastQualifiedAt <= 0L) {
+            return defaultPrice.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
+        }
+
+        long age = Math.max(0L, System.currentTimeMillis() - lastQualifiedAt);
+        long grace = 24L * 60L * 60L * 1000L;
+        long decayDuration = 3L * 24L * 60L * 60L * 1000L;
+        BigDecimal retainedPrice;
+        if (age <= grace) {
+            retainedPrice = lastPrice;
+        } else {
+            BigDecimal progress = BigDecimal.valueOf(Math.min(decayDuration, age - grace))
+                    .divide(BigDecimal.valueOf(decayDuration), 12, RoundingMode.HALF_UP);
+            retainedPrice = lastPrice.subtract(defaultPrice).multiply(BigDecimal.ONE.subtract(progress))
+                    .add(defaultPrice).max(BigDecimal.ZERO);
+        }
+        return retainedPrice.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
     }
     private String bestValidOrder(Material material,UUID seller) {
         ConfigurationSection entries=orders.getConfigurationSection("entries");if(entries==null)return null;
@@ -876,8 +992,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private BigDecimal sellInventorySlot(Player seller,int inventorySlot) {
         ItemStack source=seller.getInventory().getItem(inventorySlot);if(source==null||source.getType().isAir())return BigDecimal.ZERO;
         Material material=source.getType();int original=source.getAmount();
-        BigDecimal ah=bestAuctionUnitPrice(material,seller.getUniqueId());
-        BigDecimal reference=ah==null?marketPrice(material):ah;
+        BigDecimal reference=sellServerUnitPrice(material,seller.getUniqueId());
         String orderId=bestValidOrder(material,seller.getUniqueId());UUID buyer=null;Player onlineBuyer=null;
         Inventory buyerInventory=null;int orderQuantity=0,orderAmount=0;BigDecimal orderUnit=BigDecimal.ZERO,orderPayment=BigDecimal.ZERO;
         if(orderId!=null){
