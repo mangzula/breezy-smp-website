@@ -148,6 +148,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int quantity;
         BigDecimal price;
         ItemStack item;
+        String priceInput = "";
         GuiCreationDraft(String type) { this.type = type; }
     }
     private final Map<UUID, GuiCreationDraft> pendingGuiCreations = new java.util.concurrent.ConcurrentHashMap<>();
@@ -509,6 +510,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         p.openInventory(inv);
     }
 
+    private void openAuctionPriceGui(Player p, GuiCreationDraft draft) {
+        EconomyGuiHolder holder = new EconomyGuiHolder("ahprice", new ArrayList<>(), new ArrayList<>());
+        Inventory inv = Bukkit.createInventory(holder, 27, "§8Enter Listing Price");
+        inv.setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE", List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
+        int[] slots = {10,11,12,13,14,15,16,19,20,21};
+        for (int digit = 0; digit <= 9; digit++) inv.setItem(slots[digit], guiButton(Material.YELLOW_STAINED_GLASS_PANE, "§f§l" + digit, List.of("§7Add " + digit)));
+        inv.setItem(22, guiButton(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "§b§l.", List.of("§7Add decimal point")));
+        inv.setItem(23, guiButton(Material.RED_STAINED_GLASS_PANE, "§c§lDELETE", List.of("§7Remove last character")));
+        inv.setItem(25, guiButton(Material.LIME_CONCRETE, "§a§lCONFIRM PRICE", List.of("§7Save this listing price")));
+        inv.setItem(26, guiButton(Material.BARRIER, "§c§lCANCEL", List.of("§7Return to listing creation")));
+        p.openInventory(inv);
+    }
+
     private void openAuctionCreationGui(Player p) {
         GuiCreationDraft draft = pendingGuiCreations.computeIfAbsent(p.getUniqueId(), ignored -> new GuiCreationDraft("auction"));
         EconomyGuiHolder holder = new EconomyGuiHolder("ahcreate", new ArrayList<>(), new ArrayList<>());
@@ -793,10 +807,34 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 ordersCommand(p,new String[]{"create",draft.material,String.valueOf(draft.quantity),draft.price.toPlainString()});
             } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Order creation cancelled."); }
         }
+        else if(h.type.equals("ahprice")) {
+            GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
+            if (draft == null || !draft.type.equals("auction")) return;
+            if (raw >= 10 && raw <= 16) draft.priceInput += String.valueOf(raw - 9);
+            else if (raw >= 19 && raw <= 21) draft.priceInput += raw == 19 ? "8" : raw == 20 ? "9" : "0";
+            else if (raw == 22 && !draft.priceInput.contains(".")) draft.priceInput += ".";
+            else if (raw == 23 && !draft.priceInput.isEmpty()) draft.priceInput = draft.priceInput.substring(0, draft.priceInput.length() - 1);
+            else if (raw == 25) {
+                try {
+                    BigDecimal price = new BigDecimal(draft.priceInput).setScale(2, RoundingMode.UNNECESSARY);
+                    if (price.signum() <= 0) throw new NumberFormatException();
+                    draft.price = price;
+                    openAuctionCreationGui(p);
+                } catch (NumberFormatException | ArithmeticException ex) {
+                    p.sendMessage("§cEnter a positive price with up to two decimals.");
+                }
+                return;
+            } else if (raw == 26) {
+                openAuctionCreationGui(p);
+                return;
+            } else return;
+            e.getView().getTopInventory().setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE",
+                    List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
+        }
         else if(h.type.equals("ahcreate")) {
             GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
             if(draft == null)return;
-            if(raw==13) { draft.stage=3; p.closeInventory(); p.sendMessage("§eEnter the total listing price (example: 250.00), or type cancel."); }
+            if(raw==13) { draft.priceInput = draft.price == null ? "" : draft.price.toPlainString(); openAuctionPriceGui(p, draft); }
             else if(raw==22) {
                 ItemStack hand = p.getInventory().getItemInMainHand();
                 if(draft.item==null||hand==null||hand.getType().isAir()||!hand.isSimilar(draft.item)||hand.getAmount()!=draft.item.getAmount()) { p.sendMessage("§cHold the same item stack you selected, then reopen the listing menu."); return; }
