@@ -141,6 +141,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File auctionFile;
     private YamlConfiguration auctions;
     private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
+    private static final class GuiCreationDraft {
+        final String type;
+        int stage;
+        String material;
+        int quantity;
+        BigDecimal price;
+        ItemStack item;
+        GuiCreationDraft(String type) { this.type = type; }
+    }
+    private final Map<UUID, GuiCreationDraft> pendingGuiCreations = new java.util.concurrent.ConcurrentHashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
     private File marketFile;
@@ -267,6 +277,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         tpaRequests.remove(quittingId);
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingAuctionConfirmations.remove(quittingId);
+        pendingGuiCreations.remove(quittingId);
         lastChatMessage.remove(quittingId);
         abilityCooldowns.remove(quittingId);
         lastMessaged.remove(quittingId);
@@ -477,6 +488,110 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
     }
 
+    private ItemStack guiButton(Material material, String name, List<String> lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        meta.setLore(lore);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void openOrderCreationGui(Player p) {
+        GuiCreationDraft draft = pendingGuiCreations.computeIfAbsent(p.getUniqueId(), ignored -> new GuiCreationDraft("order"));
+        EconomyGuiHolder holder = new EconomyGuiHolder("orderscreate", new ArrayList<>(), new ArrayList<>());
+        Inventory inv = Bukkit.createInventory(holder, 27, "§8Create Buy Order");
+        inv.setItem(10, guiButton(Material.BOOK, "§e§lITEM TYPE", List.of("§7Selected: §f" + (draft.material == null ? "Not set" : draft.material), "§eClick to enter material")));
+        inv.setItem(12, guiButton(Material.CHEST, "§e§lQUANTITY", List.of("§7Selected: §f" + (draft.quantity <= 0 ? "Not set" : draft.quantity), "§eClick to enter quantity")));
+        inv.setItem(14, guiButton(Material.GOLD_INGOT, "§e§lTOTAL PRICE", List.of("§7Selected: §a" + (draft.price == null ? "Not set" : formatCompact(draft.price)), "§eClick to enter total price")));
+        inv.setItem(22, guiButton(Material.LIME_CONCRETE, "§a§lCREATE ORDER", List.of("§7Post this buy order to the market.")));
+        inv.setItem(26, guiButton(Material.BARRIER, "§c§lCANCEL", List.of("§7Discard this order.")));
+        p.openInventory(inv);
+    }
+
+    private void openAuctionCreationGui(Player p) {
+        GuiCreationDraft draft = pendingGuiCreations.computeIfAbsent(p.getUniqueId(), ignored -> new GuiCreationDraft("auction"));
+        EconomyGuiHolder holder = new EconomyGuiHolder("ahcreate", new ArrayList<>(), new ArrayList<>());
+        Inventory inv = Bukkit.createInventory(holder, 27, "§8Create Auction Listing");
+        ItemStack held = p.getInventory().getItemInMainHand();
+        if (held == null || held.getType().isAir()) {
+            inv.setItem(4, guiButton(Material.BARRIER, "§c§lHOLD AN ITEM FIRST", List.of("§7Hold the item you want to list", "§7before creating an auction.")));
+        } else {
+            draft.item = held.clone();
+            ItemStack preview = held.clone();
+            ItemMeta meta = preview.getItemMeta();
+            meta.setLore(List.of("§7This item will be listed."));
+            preview.setItemMeta(meta);
+            inv.setItem(4, preview);
+        }
+        inv.setItem(13, guiButton(Material.GOLD_INGOT, "§e§lSET TOTAL PRICE", List.of("§7Selected: §a" + (draft.price == null ? "Not set" : formatCompact(draft.price)), "§eClick to enter listing price")));
+        inv.setItem(22, guiButton(Material.LIME_CONCRETE, "§a§lCREATE LISTING", List.of("§7List the held item for 24 hours.")));
+        inv.setItem(26, guiButton(Material.BARRIER, "§c§lCANCEL", List.of("§7Discard this listing.")));
+        p.openInventory(inv);
+    }
+
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
+    public void onEconomyGuiCreationChat(AsyncPlayerChatEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        GuiCreationDraft draft = pendingGuiCreations.get(playerId);
+        if (draft == null || draft.stage == 0) return;
+        event.setCancelled(true);
+        String input = event.getMessage().trim();
+        int stage = draft.stage;
+        Bukkit.getScheduler().runTask(this, () -> {
+            Player player = Bukkit.getPlayer(playerId);
+            GuiCreationDraft current = pendingGuiCreations.get(playerId);
+            if (player == null || current == null || current.stage != stage) return;
+            if (input.equalsIgnoreCase("cancel")) {
+                pendingGuiCreations.remove(playerId);
+                player.sendMessage("§7Creation cancelled.");
+                return;
+            }
+            if (current.type.equals("order")) {
+                if (stage == 1) {
+                    Material material = Material.matchMaterial(input);
+                    if (material == null || !material.isItem() || material.isAir()) {
+                        player.sendMessage("§cInvalid item material. Try again, or type cancel.");
+                        return;
+                    }
+                    current.material = material.name();
+                    current.stage = 0;
+                } else if (stage == 2) {
+                    try {
+                        int quantity = Integer.parseInt(input);
+                        if (quantity < 1 || quantity > 2304) throw new NumberFormatException();
+                        current.quantity = quantity;
+                        current.stage = 0;
+                    } catch (NumberFormatException ex) {
+                        player.sendMessage("§cEnter a whole number from 1 to 2304, or type cancel.");
+                        return;
+                    }
+                } else if (stage == 3) {
+                    try {
+                        BigDecimal price = new BigDecimal(input).setScale(2, RoundingMode.UNNECESSARY);
+                        if (price.signum() <= 0) throw new NumberFormatException();
+                        current.price = price;
+                        current.stage = 0;
+                    } catch (NumberFormatException | ArithmeticException ex) {
+                        player.sendMessage("§cEnter a positive price with up to two decimals, or type cancel.");
+                        return;
+                    }
+                }
+                openOrderCreationGui(player);
+            } else if (current.type.equals("auction") && stage == 3) {
+                try {
+                    BigDecimal price = new BigDecimal(input).setScale(2, RoundingMode.UNNECESSARY);
+                    if (price.signum() <= 0) throw new NumberFormatException();
+                    current.price = price;
+                    current.stage = 0;
+                    openAuctionCreationGui(player);
+                } catch (NumberFormatException | ArithmeticException ex) {
+                    player.sendMessage("§cEnter a positive price with up to two decimals, or type cancel.");
+                }
+            }
+        });
+    }
+
     private void openAuctionGui(Player p) {
         expireAuctions(); List<String> ids=new ArrayList<>();
         EconomyGuiHolder h=new EconomyGuiHolder("ah",ids,new ArrayList<>());
@@ -498,6 +613,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
         im.setLore(List.of("§7Click a listing to begin purchase.","§7Use /ah list <total-price> to list","§7the item in your main hand."));
         info.setItemMeta(im);inv.setItem(49,info);
+        inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING", List.of("§7Open the listing creation menu.", "§7Hold the item you want to sell.")));
         ItemStack listingsButton=new ItemStack(Material.CHEST);ItemMeta lm=listingsButton.getItemMeta();
         lm.setDisplayName("§e§lMY LISTINGS");lm.setLore(List.of("§7View your active and expired listings."));
         listingsButton.setItemMeta(lm);inv.setItem(53,listingsButton);
@@ -621,7 +737,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
         }
         else if(h.type.equals("ah")){
-            if(raw==53)openMyAuctionListings(p);
+            if(raw==48) {
+                ItemStack hand = p.getInventory().getItemInMainHand();
+                if(hand==null||hand.getType().isAir()) { p.sendMessage("§cHold the item you want to list first."); return; }
+                GuiCreationDraft draft = new GuiCreationDraft("auction");
+                draft.item = hand.clone();
+                pendingGuiCreations.put(p.getUniqueId(),draft);
+                openAuctionCreationGui(p);
+            } else if(raw==53)openMyAuctionListings(p);
             else if(raw<h.ids.size())auctionCommand(p,new String[]{"buy",h.ids.get(raw)});
         }
         else if(h.type.equals("ahmine")){
@@ -652,9 +775,35 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
         }
         else if(h.type.equals("orders")){
-            if(raw==48){p.closeInventory();p.sendMessage("§aCreate a buy order with: §f/orders create <material> <quantity> <total-price>");}
-            else if(raw==50)openMyOrdersGui(p);
+            if(raw==48) {
+                pendingGuiCreations.put(p.getUniqueId(), new GuiCreationDraft("order"));
+                openOrderCreationGui(p);
+            } else if(raw==50)openMyOrdersGui(p);
             else if(raw<h.ids.size())ordersCommand(p,new String[]{"fulfill",h.ids.get(raw)});
+        }
+        else if(h.type.equals("orderscreate")) {
+            GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
+            if(draft == null)return;
+            if(raw==10) { draft.stage=1; p.closeInventory(); p.sendMessage("§eType the material name (example: DIAMOND), or type cancel."); }
+            else if(raw==12) { draft.stage=2; p.closeInventory(); p.sendMessage("§eEnter the total quantity (1–2304), or type cancel."); }
+            else if(raw==14) { draft.stage=3; p.closeInventory(); p.sendMessage("§eEnter the total Money offer (example: 250.00), or type cancel."); }
+            else if(raw==22) {
+                if(draft.material==null||draft.quantity<1||draft.price==null) { p.sendMessage("§cSet the item, quantity, and total price first."); return; }
+                pendingGuiCreations.remove(p.getUniqueId());
+                ordersCommand(p,new String[]{"create",draft.material,String.valueOf(draft.quantity),draft.price.toPlainString()});
+            } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Order creation cancelled."); }
+        }
+        else if(h.type.equals("ahcreate")) {
+            GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
+            if(draft == null)return;
+            if(raw==13) { draft.stage=3; p.closeInventory(); p.sendMessage("§eEnter the total listing price (example: 250.00), or type cancel."); }
+            else if(raw==22) {
+                ItemStack hand = p.getInventory().getItemInMainHand();
+                if(draft.item==null||hand==null||hand.getType().isAir()||!hand.isSimilar(draft.item)||hand.getAmount()!=draft.item.getAmount()) { p.sendMessage("§cHold the same item stack you selected, then reopen the listing menu."); return; }
+                if(draft.price==null) { p.sendMessage("§cSet the listing price first."); return; }
+                pendingGuiCreations.remove(p.getUniqueId());
+                auctionCommand(p,new String[]{"list",draft.price.toPlainString()});
+            } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Listing creation cancelled."); }
         }
         else if(h.type.equals("ordersmine")){if(raw<h.ids.size())p.sendMessage("§eOrder #"+h.ids.get(raw)+" §7— cancel it with §f/orders cancel "+h.ids.get(raw));}
     }
