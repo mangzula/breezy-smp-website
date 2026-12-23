@@ -1,4 +1,4 @@
-version = "0.1.10"
+version = "0.1.11"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// Rebuild BreezyCore 0.1.10 economy market update.
+// Rebuild BreezyCore 0.1.11 protected AH market pricing.
