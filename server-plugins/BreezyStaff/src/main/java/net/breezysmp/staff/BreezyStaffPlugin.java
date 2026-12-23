@@ -160,7 +160,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         // Built-in staff tool grants also apply to existing installs whose config.yml has not been refreshed.
         return switch (role) {
             case "MODERATOR", "MOD" -> Set.of("moderation.teleport", "staff.gamemode", "grim.alerts").contains(permission);
-            case "SR_MOD", "JR_MOD" -> Set.of("staff.gamemode", "grim.alerts").contains(permission);
+            case "JR_MOD" -> Set.of("staff.vanish", "staff.gamemode", "grim.alerts").contains(permission);
+            case "SR_MOD" -> Set.of("staff.gamemode", "grim.alerts").contains(permission);
             default -> false;
         };
     }
@@ -424,8 +425,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "CO_OWNER" -> 90;
             case "ADMIN" -> 80;
             case "SR_MOD" -> 70;
-            case "MOD", "MODERATOR" -> 60;
-            case "JR_MOD" -> 50;
+            case "JR_MOD" -> 60;
+            case "MOD", "MODERATOR" -> 50;
             case "HELPER" -> 40;
             default -> 0;
         };
