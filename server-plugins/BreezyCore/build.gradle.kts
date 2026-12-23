@@ -8,3 +8,5 @@ dependencies {
 tasks.processResources {
     filteringCharset = "UTF-8"
 }
+
+// Rebuild BreezyCore 0.1.8 chat-game update.
