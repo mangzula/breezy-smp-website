@@ -1365,7 +1365,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void applyWorldRules() {
         for (World world : Bukkit.getWorlds()) {
             world.setDifficulty(Difficulty.HARD);
-            world.getWorldBorder().setSize(50_000.0);
+            world.getWorldBorder().setSize(100_000.0);
             world.setGameRule(GameRule.KEEP_INVENTORY, false);
             world.setGameRule(GameRule.DO_INSOMNIA, true);
             world.setGameRule(GameRule.NATURAL_REGENERATION, true);
