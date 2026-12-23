@@ -164,7 +164,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         saveDefaultConfig();
         for (String commandName : getDescription().getCommands().keySet()) {
-            Command registered = getCommand(commandName);
+            org.bukkit.command.PluginCommand registered = getCommand(commandName);
             if (registered != null) registered.setTabCompleter(this::onTabComplete);
         }
         crates = new CrateService(this);
