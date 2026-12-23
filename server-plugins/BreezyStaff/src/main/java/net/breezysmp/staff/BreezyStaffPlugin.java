@@ -8,9 +8,11 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.GameMode;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
@@ -34,6 +36,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private YamlConfiguration punishments;
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
+    private final java.util.Map<UUID, PermissionAttachment> coreAdminAttachments = new java.util.HashMap<>();
 
     @Override
     public void onEnable() {
@@ -81,6 +84,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 joining.hidePlayer(this, hidden);
             }
         }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        PermissionAttachment attachment = coreAdminAttachments.remove(event.getPlayer().getUniqueId());
+        if (attachment != null) event.getPlayer().removeAttachment(attachment);
     }
 
     @EventHandler
@@ -153,6 +162,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean hasStaffPermission(UUID uuid, String permission) {
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null && online.isOp()) return true;
         String role = role(uuid);
         if (role.equals("OWNER") || role.equals("CO_OWNER")) return true;
         // Mod and Jr Mod can both vanish, including on servers retaining an older config.
@@ -275,10 +286,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("§cNo permission."); return true;
         }
         UUID id=p.getUniqueId();
-        if ((cmd.equals("staffpanel") || cmd.equals("punish") || cmd.equals("stafflogs") || cmd.equals("staffstats") || cmd.equals("alts")) && rolePriority(role(id)) < 60) {
+        if (!p.isOp() && (cmd.equals("staffpanel") || cmd.equals("punish") || cmd.equals("stafflogs") || cmd.equals("staffstats") || cmd.equals("alts")) && rolePriority(role(id)) < 60) {
             p.sendMessage("§cNo permission."); return true;
         }
-        if (cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
+        if (!p.isOp() && cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
             p.sendMessage("§cNo permission."); return true;
         }
         switch(cmd) {
@@ -403,7 +414,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return true;
         }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
-        if (actor != null) {
+        if (actor != null && !actor.isOp()) {
             int actorPriority = rolePriority(role(actor.getUniqueId()));
             int targetPriority = rolePriority(role(target.getUniqueId()));
             int requestedPriority = rolePriority(requested);
@@ -481,7 +492,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
         int actorPriority = rolePriority(role(actor.getUniqueId()));
-        boolean tempBanOnly = actorPriority == 50 || actorPriority == 60;
+        boolean tempBanOnly = !actor.isOp() && (actorPriority == 50 || actorPriority == 60);
         if (tempBanOnly && (args[1].equalsIgnoreCase("perm") || args[1].equalsIgnoreCase("permanent"))) {
             sender.sendMessage("§cMods and Jr Mods can only issue temporary bans (maximum 7 days).");
             return true;
@@ -638,6 +649,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
     private void applyGrimAlerts(Player player) {
         player.addAttachment(this, "grim.alerts", hasStaffPermission(player.getUniqueId(), "grim.alerts"));
+        UUID id = player.getUniqueId();
+        PermissionAttachment previous = coreAdminAttachments.remove(id);
+        if (previous != null) player.removeAttachment(previous);
+        if (rolePriority(role(id)) >= 80) {
+            coreAdminAttachments.put(id, player.addAttachment(this, "breezycore.admin", true));
+        }
     }
 
     private boolean staffGameMode(CommandSender sender, GameMode mode) {
@@ -751,6 +768,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
     // Filter command suggestions only. Execution checks remain unchanged.
     private boolean showStaffCommand(Player player, String command) {
+        if (player.isOp()) return true;
         UUID id = player.getUniqueId();
         String permission = switch (command) {
             case "announce" -> "staff.announce";

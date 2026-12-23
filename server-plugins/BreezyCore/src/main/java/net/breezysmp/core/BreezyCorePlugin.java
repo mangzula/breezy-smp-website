@@ -93,6 +93,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Long> lastMovement = new HashMap<>();
     private final Map<UUID, Integer> activeMinutes = new HashMap<>();
     private final Map<UUID, Integer> mangcoins = new HashMap<>();
+    private final Map<String, ChatGameSession> activeChatGames = new HashMap<>();
+    private static final String BREEZY_ANNOUNCEMENT_PREFIX = "§8[§6§lBREEZY§8] §e";
+    private static final class ChatGameSession {
+        final int reward;
+        int timeoutTaskId = -1;
+        int pollTaskId = -1;
+        ChatGameSession(int reward) { this.reward = reward; }
+    }
     private File mangcoinsFile;
     private YamlConfiguration mangcoinsConfig;
     private final Map<UUID, org.bukkit.permissions.PermissionAttachment> storeRankAttachments = new HashMap<>();
@@ -388,7 +396,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 else sender.sendMessage("Players only.");
                 yield true;
             }
-            case "mangcoins" -> mangcoinsCommand(sender);
+            case "mangcoins" -> mangcoinsCommand(sender, args);
             case "orders" -> ordersCommand(sender, args);
             case "sethome" -> setHomeCommand(sender, args);
             case "home" -> homeCommand(sender, args);
@@ -1138,6 +1146,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
 
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChatGameAnswer(AsyncPlayerChatEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        String answer = event.getMessage().trim();
+        Bukkit.getScheduler().runTask(this, () -> {
+            Player player = Bukkit.getPlayer(playerId);
+            if (player == null) return;
+            ChatGameSession math = activeChatGames.get("math");
+            if (math != null && answer.equalsIgnoreCase("121")) finishChatGame("math", math, player);
+            ChatGameSession mango = activeChatGames.get("mango");
+            if (mango != null && answer.equalsIgnoreCase("wildin")) finishChatGame("mango", mango, player);
+        });
+    }
+
     @EventHandler
     public void onGlobalChat(AsyncPlayerChatEvent event) {
         long now = System.currentTimeMillis();
@@ -1877,14 +1899,162 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean mangcoinsCommand(CommandSender sender) {
+    private boolean mangcoinsCommand(CommandSender sender, String[] args) {
+        if (args.length > 0) {
+            if (!sender.hasPermission("breezycore.admin")) {
+                sender.sendMessage("§cYou do not have permission to manage Mangcoins or start chat games.");
+                return true;
+            }
+            return switch (args[0].toLowerCase(Locale.ROOT)) {
+                case "give" -> mangcoinsGiveCommand(sender, args);
+                case "giveaway" -> mangcoinsGiveawayCommand(sender, args);
+                case "game" -> mangcoinsGameCommand(sender, args);
+                default -> {
+                    sender.sendMessage("§eUsage: /mangcoins [give <player> <amount>|giveaway <amount>|game <steak|math|mango> <amount>]");
+                    yield true;
+                }
+            };
+        }
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("This command can only be used in-game.");
+            sender.sendMessage("§eUsage: /mangcoins give <player> <amount> | giveaway <amount> | game <steak|math|mango> <amount>");
             return true;
         }
-        int balance = mangcoins.getOrDefault(player.getUniqueId(), 0);
-        sender.sendMessage("§6Your Mangcoins: §e" + balance);
+        sender.sendMessage("§6Your Mangcoins: §e" + mangcoins.getOrDefault(player.getUniqueId(), 0));
         return true;
+    }
+
+    private boolean mangcoinsGiveCommand(CommandSender sender, String[] args) {
+        if (args.length != 3) {
+            sender.sendMessage("§eUsage: /mangcoins give <player> <amount>");
+            return true;
+        }
+        OfflinePlayer target = Bukkit.getOfflinePlayer(args[1]);
+        if (target.getName() == null && !target.hasPlayedBefore() && !target.isOnline()) {
+            sender.sendMessage("§cThat player has never joined this server.");
+            return true;
+        }
+        int amount = parseMangcoinAmount(sender, args[2]);
+        if (amount <= 0) return true;
+        UUID id = target.getUniqueId();
+        int previous = mangcoins.getOrDefault(id, 0);
+        try { mangcoins.put(id, Math.addExact(previous, amount)); }
+        catch (ArithmeticException exception) { sender.sendMessage("§cThat balance would be too large."); return true; }
+        if (!saveMangcoins()) {
+            mangcoins.put(id, previous);
+            sender.sendMessage("§cCould not save Mangcoin balance.");
+            return true;
+        }
+        sender.sendMessage("§aGave " + amount + " Mangcoins to " + (target.getName() == null ? args[1] : target.getName()) + ".");
+        Player online = target.getPlayer();
+        if (online != null) online.sendMessage("§6You received §e" + amount + " Mangcoins§6.");
+        return true;
+    }
+
+    private boolean mangcoinsGiveawayCommand(CommandSender sender, String[] args) {
+        if (args.length != 2) {
+            sender.sendMessage("§eUsage: /mangcoins giveaway <amount>");
+            return true;
+        }
+        int amount = parseMangcoinAmount(sender, args[1]);
+        if (amount <= 0) return true;
+        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
+        if (players.isEmpty()) { sender.sendMessage("§cThere are no online players to receive the giveaway."); return true; }
+        Map<UUID, Integer> previous = new HashMap<>();
+        for (Player player : players) {
+            UUID id = player.getUniqueId();
+            int balance = mangcoins.getOrDefault(id, 0);
+            try { Math.addExact(balance, amount); }
+            catch (ArithmeticException exception) { sender.sendMessage("§cGiveaway cancelled: " + player.getName() + " would exceed the maximum balance."); return true; }
+            previous.put(id, balance);
+        }
+        for (Player player : players) mangcoins.put(player.getUniqueId(), previous.get(player.getUniqueId()) + amount);
+        if (!saveMangcoins()) {
+            previous.forEach(mangcoins::put);
+            sender.sendMessage("§cGiveaway failed because Mangcoin balances could not be saved.");
+            return true;
+        }
+        for (Player player : players) player.sendMessage("§6Mangcoin giveaway! You received §e" + amount + " Mangcoins§6.");
+        Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + "Mangcoin giveaway! Everyone online received §6" + amount + " Mangcoins§e!");
+        sender.sendMessage("§aGave " + amount + " Mangcoins to " + players.size() + " online player(s).");
+        return true;
+    }
+
+    private int parseMangcoinAmount(CommandSender sender, String input) {
+        try {
+            int amount = Integer.parseInt(input);
+            if (amount <= 0) throw new NumberFormatException();
+            return amount;
+        } catch (NumberFormatException exception) {
+            sender.sendMessage("§cEnter a whole-number amount greater than zero.");
+            return 0;
+        }
+    }
+
+    private boolean mangcoinsGameCommand(CommandSender sender, String[] args) {
+        if (args.length != 3) {
+            sender.sendMessage("§eUsage: /mangcoins game <steak|math|mango> <reward>");
+            return true;
+        }
+        String type = args[1].toLowerCase(Locale.ROOT);
+        if (!Set.of("steak", "math", "mango").contains(type)) {
+            sender.sendMessage("§cChoose a separate game: steak, math, or mango.");
+            return true;
+        }
+        int reward = parseMangcoinAmount(sender, args[2]);
+        if (reward <= 0) return true;
+        if (activeChatGames.containsKey(type)) {
+            sender.sendMessage("§cThat game is already running.");
+            return true;
+        }
+        ChatGameSession session = new ChatGameSession(reward);
+        activeChatGames.put(type, session);
+        String prompt = switch (type) {
+            case "steak" -> "HOLD A STEAK! First player holding cooked beef in either hand wins " + reward + " Mangcoins!";
+            case "math" -> "MATH QUIZ! What is 11 x 11? Type your answer in chat to win " + reward + " Mangcoins!";
+            default -> "MANGO SAYS! What does Mango say when something is crazy? Type your answer in chat to win " + reward + " Mangcoins!";
+        };
+        Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + prompt);
+        session.timeoutTaskId = Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (activeChatGames.remove(type, session)) {
+                if (session.pollTaskId != -1) Bukkit.getScheduler().cancelTask(session.pollTaskId);
+                Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + "The " + type + " game ended with no winner.");
+            }
+        }, 20L * 60L).getTaskId();
+        if (type.equals("steak")) {
+            session.pollTaskId = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                for (Player player : Bukkit.getOnlinePlayers()) {
+                    Material main = player.getInventory().getItemInMainHand().getType();
+                    Material off = player.getInventory().getItemInOffHand().getType();
+                    if (main == Material.COOKED_BEEF || off == Material.COOKED_BEEF) {
+                        finishChatGame("steak", session, player);
+                        break;
+                    }
+                }
+            }, 1L, 5L).getTaskId();
+        }
+        sender.sendMessage("§aStarted the separate " + type + " chat game for " + reward + " Mangcoins.");
+        return true;
+    }
+
+    private void finishChatGame(String type, ChatGameSession session, Player winner) {
+        if (!activeChatGames.remove(type, session)) return;
+        if (session.timeoutTaskId != -1) Bukkit.getScheduler().cancelTask(session.timeoutTaskId);
+        if (session.pollTaskId != -1) Bukkit.getScheduler().cancelTask(session.pollTaskId);
+        UUID id = winner.getUniqueId();
+        int previous = mangcoins.getOrDefault(id, 0);
+        try { mangcoins.put(id, Math.addExact(previous, session.reward)); }
+        catch (ArithmeticException exception) {
+            mangcoins.put(id, previous);
+            Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + winner.getName() + " won, but the Mangcoin reward could not be added because their balance is full.");
+            return;
+        }
+        if (!saveMangcoins()) {
+            mangcoins.put(id, previous);
+            Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + "The game winner was found, but the reward could not be saved. Contact staff.");
+            return;
+        }
+        winner.sendMessage("§6You earned §e" + session.reward + " Mangcoins§6!");
+        Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + winner.getName() + " won the " + type + " game and earned §6" + session.reward + " Mangcoins§e!");
     }
 
     private boolean moneyCommand(CommandSender sender) {
