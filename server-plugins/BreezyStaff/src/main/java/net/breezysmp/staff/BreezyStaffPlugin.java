@@ -155,6 +155,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private boolean hasStaffPermission(UUID uuid, String permission) {
         String role = role(uuid);
         if (role.equals("OWNER") || role.equals("CO_OWNER")) return true;
+        // Enforce the corrected hierarchy even when an existing server config is retained.
+        if ((role.equals("MOD") || role.equals("MODERATOR")) && permission.equals("staff.vanish")) return false;
+        if (role.equals("JR_MOD") && permission.equals("staff.vanish")) return true;
         if (getConfig().getStringList("roles." + role + ".permissions").contains("*")
                 || getConfig().getStringList("roles." + role + ".permissions").contains(permission)) return true;
         // Built-in staff tool grants also apply to existing installs whose config.yml has not been refreshed.
