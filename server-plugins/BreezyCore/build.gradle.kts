@@ -1,4 +1,4 @@
-version = "0.1.8"
+version = "0.1.9"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// Rebuild BreezyCore 0.1.8 chat-game update.
+// Rebuild BreezyCore 0.1.9 item-game and tab-completion update.
