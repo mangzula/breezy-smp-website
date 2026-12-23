@@ -155,15 +155,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private boolean hasStaffPermission(UUID uuid, String permission) {
         String role = role(uuid);
         if (role.equals("OWNER") || role.equals("CO_OWNER")) return true;
-        // Enforce the corrected hierarchy even when an existing server config is retained.
-        if ((role.equals("MOD") || role.equals("MODERATOR")) && permission.equals("staff.vanish")) return false;
-        if (role.equals("JR_MOD") && permission.equals("staff.vanish")) return true;
+        // Mod and Jr Mod can both vanish, including on servers retaining an older config.
+        if ((role.equals("MOD") || role.equals("MODERATOR") || role.equals("JR_MOD")) && permission.equals("staff.vanish")) return true;
         if (getConfig().getStringList("roles." + role + ".permissions").contains("*")
                 || getConfig().getStringList("roles." + role + ".permissions").contains(permission)) return true;
         // Built-in staff tool grants also apply to existing installs whose config.yml has not been refreshed.
         return switch (role) {
-            case "MODERATOR", "MOD" -> Set.of("moderation.teleport", "staff.gamemode", "grim.alerts").contains(permission);
-            case "JR_MOD" -> Set.of("staff.vanish", "staff.gamemode", "grim.alerts").contains(permission);
+            case "MODERATOR", "MOD" -> Set.of("staff.vanish", "moderation.ban", "moderation.teleport", "staff.gamemode", "grim.alerts").contains(permission);
+            case "JR_MOD" -> Set.of("staff.vanish", "moderation.ban", "staff.gamemode", "grim.alerts").contains(permission);
             case "SR_MOD" -> Set.of("staff.gamemode", "grim.alerts").contains(permission);
             default -> false;
         };
@@ -481,10 +480,20 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return true;
         }
         if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
+        int actorPriority = rolePriority(role(actor.getUniqueId()));
+        boolean tempBanOnly = actorPriority == 50 || actorPriority == 60;
+        if (tempBanOnly && (args[1].equalsIgnoreCase("perm") || args[1].equalsIgnoreCase("permanent"))) {
+            sender.sendMessage("§cMods and Jr Mods can only issue temporary bans (maximum 7 days).");
+            return true;
+        }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
         long expires;
         try { expires = parseDuration(args[1]); }
         catch (RuntimeException ex) { sender.sendMessage("Invalid duration. Use 30m, 2h, 7d, or perm."); return true; }
+        if (tempBanOnly && expires - System.currentTimeMillis() > 7L * 24 * 60 * 60 * 1000) {
+            sender.sendMessage("§cMods and Jr Mods can ban for a maximum of 7 days.");
+            return true;
+        }
         String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 2, args.length));
         String root = "bans." + target.getUniqueId();
         punishments.set(root + ".expires", expires);
