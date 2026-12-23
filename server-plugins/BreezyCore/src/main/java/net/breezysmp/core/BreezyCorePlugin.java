@@ -452,6 +452,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             ItemStack stack=contents[i]; if(stack==null||stack.getType().isAir())continue;
             BigDecimal unit=bestAuctionUnitPrice(stack.getType(),p.getUniqueId());
             if(unit==null)unit=marketPrice(stack.getType());
+            String orderId=bestValidOrder(stack.getType(),p.getUniqueId());
+            if(orderId!=null&&orderUnitPrice(orderId).compareTo(unit)>0)unit=orderUnitPrice(orderId);
             ItemStack shown=stack.clone(); ItemMeta meta=shown.getItemMeta();
             meta.setLore(List.of("§7Quantity: §f"+stack.getAmount(),"§7Reference unit price: §a"+formatCompact(unit),"§eClick to sell this stack"));
             shown.setItemMeta(meta); inv.setItem(h.sourceSlots.size(),shown); h.sourceSlots.add(i);
@@ -2586,7 +2588,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 auctions.set("next-id", Integer.parseInt(id) + 1);
                 saveAuctions();
                 player.getInventory().setItemInMainHand(null);
-                player.sendMessage("Listed " + hand.getAmount() + "x " + hand.getType().name() + " as auction #" + id + " for " + format(price) + ".");
+                player.sendMessage("Listed " + hand.getAmount() + "x " + hand.getType().name() + " as auction #" + id + " for " + formatCompact(price) + ".");
                 return true;
             }
             case "buy" -> {
@@ -2601,7 +2603,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     return true;
                 }
                 pendingAuctionConfirmations.put(player.getUniqueId(), id);
-                player.sendMessage("§eConfirm purchase of " + auctions.getItemStack(root + ".item").getType().name() + " for " + format(money(auctions.getString(root + ".price", "0"))) + " with §a/ah confirm " + id + "§e.");
+                player.sendMessage("§eConfirm purchase of " + auctions.getItemStack(root + ".item").getType().name() + " for " + formatCompact(money(auctions.getString(root + ".price", "0"))) + " with §a/ah confirm " + id + "§e.");
                 return true;
             }
             case "confirm" -> {
@@ -2648,9 +2650,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 saveBalances();
                 saveAuctions();
                 recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
-                player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + format(price) + ".");
+                player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + formatCompact(price) + ".");
                 Player sellerOnline = Bukkit.getPlayer(seller);
-                if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + format(price) + ".");
+                if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + formatCompact(price) + ".");
                 return true;
             }
             case "cancel" -> {
@@ -2788,7 +2790,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 orders.set("next-id", id + 1);
                 saveOrders();
                 player.sendMessage("Created buy order #" + id + " for " + quantity + "x " + material.name()
-                        + " at a total price of " + format(price) + ". Funds are only checked when fulfilled.");
+                        + " at a total price of " + formatCompact(price) + ". Funds are only checked when fulfilled.");
                 return true;
             }
             case "fulfill" -> {
@@ -2841,7 +2843,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 saveBalances();
                 saveOrders();
                 recordTransaction("ORDER_FULFILL", buyer, player.getUniqueId(), price, "Buy order #" + id);
-                player.sendMessage("Fulfilled order #" + id + " and received " + format(price) + ".");
+                player.sendMessage("Fulfilled order #" + id + " and received " + formatCompact(price) + ".");
                 if (onlineBuyer != null) onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
                 return true;
             }
