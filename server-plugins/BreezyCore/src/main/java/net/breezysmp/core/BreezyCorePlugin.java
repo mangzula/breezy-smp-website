@@ -459,8 +459,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             shown.setItemMeta(meta); inv.setItem(h.sourceSlots.size(),shown); h.sourceSlots.add(i);
         }
         ItemStack info=new ItemStack(Material.BOOK); ItemMeta im=info.getItemMeta();
-        im.setDisplayName("§6How selling works");
-        im.setLore(List.of("§7The best valid /orders offer is compared","§7against the highest /ah unit price.","§7If /ah pays more, the server buys it","§7at that price and removes the item."));
+        im.setDisplayName("§a§lSELL EVERYTHING");
+        im.setLore(List.of("§7Click to sell every item shown","§7in this menu at the best available price.","§eClick to sell all"));
         info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
     }
 
@@ -538,7 +538,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if(!(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder h))return;
         e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
         int raw=e.getRawSlot();if(raw<0||raw>=e.getView().getTopInventory().getSize())return;
-        if(h.type.equals("sell")){if(raw<h.sourceSlots.size()){sellInventorySlot(p,h.sourceSlots.get(raw));openSellGui(p);}}
+        if(h.type.equals("sell")){
+            if(raw==49){
+                BigDecimal total=BigDecimal.ZERO;
+                for(int sourceSlot:h.sourceSlots)total=total.add(sellInventorySlot(p,sourceSlot));
+                if(total.signum()==0)p.sendMessage("§7You do not have any eligible items to sell.");
+                else p.sendMessage("§aTotal sold: "+formatCompact(total));
+                openSellGui(p);
+            }else if(raw<h.sourceSlots.size()){
+                sellInventorySlot(p,h.sourceSlots.get(raw));openSellGui(p);
+            }
+        }
         else if(h.type.equals("ah")){if(raw<h.ids.size())auctionCommand(p,new String[]{"buy",h.ids.get(raw)});}
         else if(h.type.equals("orders")){if(raw<h.ids.size())ordersCommand(p,new String[]{"fulfill",h.ids.get(raw)});}
     }
