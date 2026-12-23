@@ -6,6 +6,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.GameMode;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.player.PlayerLoginEvent;
@@ -73,6 +74,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player joining = event.getPlayer();
         updateTabName(joining);
+        applyGrimAlerts(joining);
         for (UUID uuid : vanished) {
             Player hidden = Bukkit.getPlayer(uuid);
             if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) {
@@ -188,6 +190,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "verify" -> verifyCommand(sender, args);
             case "invsee" -> inventoryCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
+            case "staffspec" -> staffGameMode(sender, GameMode.SPECTATOR);
+            case "staffsurvival" -> staffGameMode(sender, GameMode.SURVIVAL);
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender);
             case "reportclose" -> reportCloseCommand(sender, args);
@@ -402,7 +406,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         users.set("roles." + target.getUniqueId(), requested);
         save(users, usersFile);
         Player onlineTarget = Bukkit.getPlayer(target.getUniqueId());
-        if (onlineTarget != null) updateTabName(onlineTarget);
+        if (onlineTarget != null) { updateTabName(onlineTarget); applyGrimAlerts(onlineTarget); }
         log(sender.getName(), "ROLE_CHANGE", target.getName() == null ? args[0] : target.getName(), requested);
         sender.sendMessage("Assigned " + requested + " to " + (target.getName() == null ? args[0] : target.getName()) + ".");
         return true;
@@ -612,6 +616,24 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+
+    private void applyGrimAlerts(Player player) {
+        player.addAttachment(this, "grim.alerts", hasStaffPermission(player.getUniqueId(), "grim.alerts"));
+    }
+
+    private boolean staffGameMode(CommandSender sender, GameMode mode) {
+        if (!(sender instanceof Player player) || !hasStaffPermission(player.getUniqueId(), "staff.gamemode")) {
+            sender.sendMessage("§cYou do not have permission to use staff gamemode tools.");
+            return true;
+        }
+        player.setGameMode(mode);
+        player.sendMessage(mode == GameMode.SPECTATOR
+                ? "§aStaff spectator mode enabled. Use /staffsurvival to return to survival."
+                : "§aReturned to survival mode.");
+        log(player.getName(), "STAFF_GAMEMODE", player.getName(), mode.name());
+        return true;
+    }
+
     private boolean teleportCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.teleport")) {
             sender.sendMessage("You do not have permission to teleport to players."); return true;
@@ -729,6 +751,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "freeze" -> "moderation.freeze";
             case "invsee", "is" -> "moderation.inventory";
             case "stafftp" -> "moderation.teleport";
+            case "staffspec", "staffsurvival" -> "staff.gamemode";
             case "vanish" -> "staff.vanish";
             default -> null;
         };
