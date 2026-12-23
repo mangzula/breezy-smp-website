@@ -12,7 +12,6 @@ roles:
   MODERATOR:
     permissions:
       - "staff.chat"
-      - "staff.vanish"
       - "moderation.mute"
       - "moderation.kick"
       - "moderation.freeze"
@@ -25,9 +24,9 @@ roles:
   SR_MOD:
     permissions: ["staff.chat","staff.vanish","moderation.ban","moderation.unban","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
   JR_MOD:
-    permissions: ["staff.chat","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
-  MOD:
     permissions: ["staff.chat","staff.vanish","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
+  MOD:
+    permissions: ["staff.chat","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
   HELPER:
     permissions: ["staff.chat","moderation.warn","reports.review"]
   MEMBER:
