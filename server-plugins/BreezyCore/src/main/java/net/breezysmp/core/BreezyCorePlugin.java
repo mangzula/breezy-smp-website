@@ -514,7 +514,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         EconomyGuiHolder holder = new EconomyGuiHolder("ahprice", new ArrayList<>(), new ArrayList<>());
         Inventory inv = Bukkit.createInventory(holder, 27, "§8Enter Listing Price");
         inv.setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE", List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
-        int[] slots = {10,11,12,13,14,15,16,19,20,21};
+        int[] slots = {21,10,11,12,13,14,15,16,19,20};
         for (int digit = 0; digit <= 9; digit++) inv.setItem(slots[digit], guiButton(Material.YELLOW_STAINED_GLASS_PANE, "§f§l" + digit, List.of("§7Add " + digit)));
         inv.setItem(22, guiButton(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "§b§l.", List.of("§7Add decimal point")));
         inv.setItem(23, guiButton(Material.RED_STAINED_GLASS_PANE, "§c§lDELETE", List.of("§7Remove last character")));
