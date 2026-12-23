@@ -1996,6 +1996,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    // Each chat game stores its own generated answer so prompts are randomized per launch.
     private boolean mangcoinsGameCommand(CommandSender sender, String[] args) {
         if (args.length != 3) {
             sender.sendMessage("§eUsage: /mangcoins game <steak|math|mango|scramble|trivia|guess|reaction> <reward>");
