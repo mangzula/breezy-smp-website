@@ -1159,7 +1159,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (player == null) return;
             for (Map.Entry<String, ChatGameSession> entry : new ArrayList<>(activeChatGames.entrySet())) {
                 ChatGameSession session = entry.getValue();
-                if (answer.equalsIgnoreCase(session.answer)) {
+                if (session.answer != null && answer.equalsIgnoreCase(session.answer)) {
                     finishChatGame(entry.getKey(), session, player);
                 }
             }
@@ -2014,7 +2014,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
 
-        String answer = "";
+        String answer = null;
         String prompt;
         ThreadLocalRandom random = ThreadLocalRandom.current();
         switch (type) {
