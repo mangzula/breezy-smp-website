@@ -383,19 +383,41 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if(e.getInventory().getHolder() instanceof StaffMenu) e.setCancelled(true);
     }
     private void updateTabName(Player player) {
-        String role = role(player.getUniqueId());
-        String prefix = switch (role) {
+        String staffRole = role(player.getUniqueId());
+        String rank = staffRole;
+        if (staffRole.equals("MEMBER")) {
+            if (player.hasPermission("breezy.rank.storm")) rank = "STORM";
+            else if (player.hasPermission("breezy.rank.gust")) rank = "GUST";
+            else if (player.hasPermission("breezy.rank.breeze")) rank = "BREEZE";
+        }
+        int order = switch (rank) {
+            case "OWNER" -> 0;
+            case "CO_OWNER" -> 1;
+            case "ADMIN" -> 2;
+            case "SR_MOD" -> 3;
+            case "JR_MOD" -> 4;
+            case "MOD", "MODERATOR" -> 5;
+            case "HELPER" -> 6;
+            case "STORM" -> 7;
+            case "GUST" -> 8;
+            case "BREEZE" -> 9;
+            default -> 10;
+        };
+        String prefix = switch (rank) {
             case "OWNER" -> "§4[OWNER] ";
             case "CO_OWNER" -> "§c[CO-OWNER] ";
             case "ADMIN" -> "§c[ADMIN] ";
             case "SR_MOD" -> "§6[SR MOD] ";
-            case "MOD" -> "§2[MOD] ";
             case "JR_MOD" -> "§a[JR MOD] ";
-            case "MODERATOR" -> "§2[MOD] ";
+            case "MOD", "MODERATOR" -> "§2[MOD] ";
             case "HELPER" -> "§a[HELPER] ";
+            case "STORM" -> "§5[STORM] ";
+            case "GUST" -> "§b[GUST] ";
+            case "BREEZE" -> "§3[BREEZE] ";
             default -> "§7[MEMBER] ";
         };
         player.setPlayerListName(prefix + "§f" + player.getName());
+        player.setPlayerListOrder(order);
     }
 
     private boolean roleCommand(CommandSender sender, String[] args) {
