@@ -242,7 +242,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         applyStoreRank(event.getPlayer());
-        if (subscriptionHomeBonus(uuid) == 0) expireSubscriptionHomes(uuid);
         if (!balances.containsKey(uuid)) {
             balances.put(uuid, startingBalance);
             saveBalances();
@@ -2039,7 +2038,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         Location loc = player.getLocation();
         String home = root + "." + name;
-        boolean subscriptionSlot = !replacing && count >= permanentHomeLimit(uuid);
+        boolean subscriptionSlot = replacing
+                ? homes.getBoolean(home + ".subscription-slot", false)
+                : count >= permanentHomeLimit(uuid);
         homes.set(home + ".world", loc.getWorld().getName());
         homes.set(home + ".x", loc.getX());
         homes.set(home + ".y", loc.getY());
