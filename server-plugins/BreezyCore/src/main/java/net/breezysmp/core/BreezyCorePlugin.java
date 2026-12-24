@@ -208,6 +208,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
+        scheduleAutomaticMangcoinsGame();
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
@@ -1834,7 +1835,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (player == null) return;
             for (Map.Entry<String, ChatGameSession> entry : new ArrayList<>(activeChatGames.entrySet())) {
                 ChatGameSession session = entry.getValue();
-                if (!entry.getKey().equals("item") && session.answer != null && answer.equalsIgnoreCase(session.answer)) {
+                if (!entry.getKey().equals("item") && session.answer != null
+                        && (entry.getKey().equals("missing") || entry.getKey().equals("mobquiz")
+                            ? answer.replaceAll("[^A-Za-z0-9]", "").equalsIgnoreCase(session.answer.replaceAll("[^A-Za-z0-9]", ""))
+                            : answer.equalsIgnoreCase(session.answer))) {
                     finishChatGame(entry.getKey(), session, player);
                 }
             }
@@ -2590,6 +2594,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "give" -> mangcoinsGiveCommand(sender, args);
                 case "giveaway" -> mangcoinsGiveawayCommand(sender, args);
                 case "game" -> mangcoinsGameCommand(sender, args);
+                case "panel" -> mangcoinsGamesPanelCommand(sender);
                 default -> {
                     sender.sendMessage("§eUsage: /mangcoins [give <player> <amount>|giveaway <amount>|game <steak|math|mango> <amount>]");
                     yield true;
@@ -2673,22 +2678,58 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     // Each chat game stores its own generated answer so prompts are randomized per launch.
     private boolean mangcoinsGameCommand(CommandSender sender, String[] args) {
-        if (args.length != 3) {
-            sender.sendMessage("§eUsage: /mangcoins game <item|math|scramble|trivia|guess|reaction> <reward>");
+        if (args.length < 3) {
+            sender.sendMessage("§eUsage: /mangcoins game <item|math|scramble|trivia|guess|reaction|mobquiz|missing> <reward>");
             return true;
         }
         String type = args[1].toLowerCase(Locale.ROOT);
-        if (!Set.of("item", "math", "scramble", "trivia", "guess", "reaction").contains(type)) {
-            sender.sendMessage("§cChoose a game: item, math, scramble, trivia, guess, or reaction.");
+        String difficulty = "medium";
+        Integer customGuess = null;
+        int rewardIndex = 2;
+        if (type.equals("mobquiz") || type.equals("missing")) {
+            if (args.length != 4) {
+                sender.sendMessage("§eUsage: /mangcoins game " + type + " <easy|medium|hard> <reward>");
+                return true;
+            }
+            difficulty = args[2].toLowerCase(Locale.ROOT);
+            if (!Set.of("easy", "medium", "hard").contains(difficulty)) {
+                sender.sendMessage("§cDifficulty must be easy, medium, or hard.");
+                return true;
+            }
+            rewardIndex = 3;
+        } else if (type.equals("guess") && args.length == 4) {
+            try {
+                customGuess = Integer.parseInt(args[2]);
+            } catch (NumberFormatException exception) {
+                sender.sendMessage("§cChoose a whole number from 1 to 100.");
+                return true;
+            }
+            if (customGuess < 1 || customGuess > 100) {
+                sender.sendMessage("§cThe guess number must be from 1 to 100.");
+                return true;
+            }
+            rewardIndex = 3;
+        } else if (args.length != 3) {
+            sender.sendMessage("§eUsage: /mangcoins game " + type + " <reward>");
             return true;
         }
-        int reward = parseMangcoinAmount(sender, args[2]);
+        if (!Set.of("item", "math", "scramble", "trivia", "guess", "reaction", "mobquiz", "missing").contains(type)) {
+            sender.sendMessage("§cChoose: item, math, scramble, trivia, guess, reaction, mobquiz, or missing.");
+            return true;
+        }
+        int reward = parseMangcoinAmount(sender, args[rewardIndex]);
         if (reward <= 0) return true;
-        if (activeChatGames.containsKey(type)) {
-            sender.sendMessage("§cThat game is already running.");
-            return true;
+        if (type.equals("guess") && customGuess != null) {
+            return startMangcoinsGame(sender, type, reward, difficulty, customGuess, false);
         }
+        return startMangcoinsGame(sender, type, reward, difficulty, null, false);
+    }
 
+    private boolean startMangcoinsGame(CommandSender sender, String type, int reward, String difficulty, Integer customGuess, boolean automatic) {
+        if (activeChatGames.containsKey(type)) {
+            if (sender != null) sender.sendMessage("§cThat game is already running.");
+            return false;
+        }
         String answer = null;
         String prompt;
         ThreadLocalRandom random = ThreadLocalRandom.current();
@@ -2712,39 +2753,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 int result;
                 String symbol;
                 switch (operation) {
-                    case 0 -> {
-                        left = random.nextInt(10, 100);
-                        right = random.nextInt(10, 100);
-                        result = left + right;
-                        symbol = "+";
-                    }
-                    case 1 -> {
-                        left = random.nextInt(20, 100);
-                        right = random.nextInt(1, left + 1);
-                        result = left - right;
-                        symbol = "-";
-                    }
-                    case 2 -> {
-                        left = random.nextInt(2, 16);
-                        right = random.nextInt(2, 16);
-                        result = left * right;
-                        symbol = "×";
-                    }
-                    default -> {
-                        right = random.nextInt(2, 13);
-                        result = random.nextInt(2, 13);
-                        left = right * result;
-                        symbol = "÷";
-                    }
+                    case 0 -> { left = random.nextInt(10, 100); right = random.nextInt(10, 100); result = left + right; symbol = "+"; }
+                    case 1 -> { left = random.nextInt(20, 100); right = random.nextInt(1, left + 1); result = left - right; symbol = "-"; }
+                    case 2 -> { left = random.nextInt(2, 16); right = random.nextInt(2, 16); result = left * right; symbol = "×"; }
+                    default -> { right = random.nextInt(2, 13); result = random.nextInt(2, 13); left = right * result; symbol = "÷"; }
                 }
                 answer = Integer.toString(result);
                 prompt = "MATH QUIZ! What is " + left + " " + symbol + " " + right + "? Type the answer to win " + reward + " Mangcoins!";
             }
             case "scramble" -> {
-                String[][] words = {
-                    {"creeper", "reeperc"}, {"diamond", "nmodaid"}, {"breeze", "zeebre"},
-                    {"mangcoin", "gcinamon"}, {"tornado", "doranot"}, {"netherite", "hertenite"}
-                };
+                String[][] words = {{"creeper", "reeperc"}, {"diamond", "nmodaid"}, {"breeze", "zeebre"}, {"mangcoin", "gcinamon"}, {"tornado", "doranot"}, {"netherite", "hertenite"}};
                 String[] selected = words[random.nextInt(words.length)];
                 answer = selected[0];
                 prompt = "WORD SCRAMBLE! Unscramble §f" + selected[1] + "§e! First correct answer wins " + reward + " Mangcoins!";
@@ -2762,17 +2780,56 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 prompt = "MINECRAFT TRIVIA! " + selected[0] + " Type your answer to win " + reward + " Mangcoins!";
             }
             case "guess" -> {
-                answer = Integer.toString(random.nextInt(1, 51));
-                prompt = "NUMBER GUESS! I'm thinking of a number from 1 to 50. First exact answer wins " + reward + " Mangcoins!";
+                answer = customGuess == null ? Integer.toString(random.nextInt(1, 101)) : Integer.toString(customGuess);
+                prompt = "NUMBER GUESS! I'm thinking of a number from 1 to 100. First exact answer wins " + reward + " Mangcoins!";
             }
             case "reaction" -> {
                 String[] words = {"BREEZE", "MANGO", "TORNADO", "DIAMOND", "CREEPER"};
                 answer = words[random.nextInt(words.length)];
                 prompt = "REACTION RACE! Type §f" + answer + "§e in chat as fast as you can to win " + reward + " Mangcoins!";
             }
+            case "mobquiz" -> {
+                String[][] questions = switch (difficulty) {
+                    case "easy" -> new String[][] {
+                        {"Which mob says 'ssss' before exploding?", "creeper"},
+                        {"Which mob trades with players in villages?", "villager"},
+                        {"Which undead mob shoots arrows?", "skeleton"}
+                    };
+                    case "hard" -> new String[][] {
+                        {"Which illager can summon vexes?", "evoker"},
+                        {"Which swamp skeleton fires poison arrows?", "bogged"},
+                        {"Which wind-themed trial mob fires wind charges?", "breeze"}
+                    };
+                    default -> new String[][] {
+                        {"Which tall mob can teleport and pick up certain blocks?", "enderman"},
+                        {"Which underwater guardian protects ocean monuments?", "elder guardian"},
+                        {"Which powerful ancient-city mob tracks sound?", "warden"}
+                    };
+                };
+                String[] selected = questions[random.nextInt(questions.length)];
+                answer = selected[1].replace(" ", "");
+                prompt = "MOB QUIZ (" + difficulty.toUpperCase(Locale.ROOT) + ")! " + selected[0] + " Type the mob name" + (selected[1].contains(" ") ? " without spaces" : "") + " to win " + reward + " Mangcoins!";
+            }
+            case "missing" -> {
+                String[] words = switch (difficulty) {
+                    case "easy" -> new String[] {"creeper", "diamond", "elytra"};
+                    case "hard" -> new String[] {"witherskeleton", "enchantedgoldenapple", "shulkershell"};
+                    default -> new String[] {"netherite", "enderman", "trident"};
+                };
+                answer = words[random.nextInt(words.length)];
+                int reveal = difficulty.equals("easy") ? 2 : difficulty.equals("hard") ? 1 : 2;
+                char[] masked = answer.toCharArray();
+                int hidden = Math.max(1, masked.length - reveal);
+                for (int i = 0; i < masked.length; i++) masked[i] = ' ';
+                Set<Integer> shown = new HashSet<>();
+                while (shown.size() < reveal) shown.add(random.nextInt(answer.length()));
+                for (int index : shown) masked[index] = answer.charAt(index);
+                StringBuilder puzzle = new StringBuilder();
+                for (char c : masked) puzzle.append(c == ' ' ? "_" : Character.toString(c)).append(' ');
+                prompt = "MISSING LETTERS (" + difficulty.toUpperCase(Locale.ROOT) + ")! Complete: §f" + puzzle.toString().trim() + "§e. Type the full item/mob name (no spaces) to win " + reward + " Mangcoins!";
+            }
             default -> throw new IllegalStateException("Unsupported chat game: " + type);
         }
-
         ChatGameSession session = new ChatGameSession(reward, answer);
         activeChatGames.put(type, session);
         Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + prompt);
@@ -2795,8 +2852,126 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
             }, 1L, 5L).getTaskId();
         }
-        sender.sendMessage("§aStarted the separate " + type + " chat game for " + reward + " Mangcoins.");
+        if (sender != null) sender.sendMessage("§aStarted the " + (automatic ? "automatic " : "separate ") + type + " chat game for " + reward + " Mangcoins.");
         return true;
+    }
+
+    private void scheduleAutomaticMangcoinsGame() {
+        long delayMinutes = ThreadLocalRandom.current().nextLong(60, 121);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!Bukkit.getOnlinePlayers().isEmpty()) {
+                List<String> games = new ArrayList<>(List.of("item", "math", "scramble", "trivia", "guess", "reaction", "mobquiz", "missing"));
+                games.removeIf(activeChatGames::containsKey);
+                if (!games.isEmpty()) {
+                    String type = games.get(ThreadLocalRandom.current().nextInt(games.size()));
+                    int reward = ThreadLocalRandom.current().nextInt(20, 51);
+                    startMangcoinsGame(null, type, reward, "medium", null, true);
+                }
+            }
+            scheduleAutomaticMangcoinsGame();
+        }, delayMinutes * 60L * 20L);
+    }
+
+    private static final class MangcoinsGamesHolder implements org.bukkit.inventory.InventoryHolder {
+        @Override public Inventory getInventory() { return null; }
+    }
+    private final Map<UUID, Integer> mangcoinsPanelRewards = new HashMap<>();
+    private final Map<UUID, String> mangcoinsPanelDifficulties = new HashMap<>();
+
+    private boolean mangcoinsGamesPanelCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cThe games panel can only be opened in-game.");
+            return true;
+        }
+        mangcoinsPanelRewards.putIfAbsent(player.getUniqueId(), 45);
+        mangcoinsPanelDifficulties.putIfAbsent(player.getUniqueId(), "medium");
+        openMangcoinsGamesPanel(player);
+        return true;
+    }
+
+    private ItemStack mangcoinsPanelItem(Material material, String name, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        meta.setLore(java.util.Arrays.asList(lore));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void openMangcoinsGamesPanel(Player player) {
+        Inventory inv = Bukkit.createInventory(new MangcoinsGamesHolder(), 54, "§8Mangcoins Game Panel");
+        ItemStack filler = mangcoinsPanelItem(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 54; i++) inv.setItem(i, filler);
+        String[] names = {"Item Hunt", "Math Quiz", "Word Scramble", "Trivia", "Guess the Number", "Reaction Race", "Mob Quiz", "Missing Letters"};
+        Material[] icons = {Material.DIAMOND, Material.PAPER, Material.BOOK, Material.KNOWLEDGE_BOOK, Material.COMPASS, Material.CLOCK, Material.CREEPER_SPAWN_EGG, Material.NAME_TAG};
+        String[] types = {"item", "math", "scramble", "trivia", "guess", "reaction", "mobquiz", "missing"};
+        int[] slots = {10, 12, 14, 16, 19, 21, 23, 25};
+        for (int i = 0; i < types.length; i++) {
+            String state = activeChatGames.containsKey(types[i]) ? "§cAlready running" : "§aClick to start";
+            inv.setItem(slots[i], mangcoinsPanelItem(icons[i], "§e" + names[i], "§7Reward: §6" + mangcoinsPanelRewards.get(player.getUniqueId()) + " Mangcoins", state));
+        }
+        inv.setItem(29, mangcoinsPanelItem(Material.WRITABLE_BOOK, "§bDifficulty: §f" + mangcoinsPanelDifficulties.get(player.getUniqueId()), "§7Click to cycle Easy / Medium / Hard", "§7Used by Mob Quiz and Missing Letters"));
+        inv.setItem(31, mangcoinsPanelItem(Material.GOLD_INGOT, "§6Reward: §e" + mangcoinsPanelRewards.get(player.getUniqueId()) + " Mangcoins", "§7Click to cycle the reward amount"));
+        inv.setItem(45, mangcoinsPanelItem(Material.BARRIER, "§cCancel active games", "§7Click to stop every active chat game"));
+        inv.setItem(49, mangcoinsPanelItem(Material.ARROW, "§eClose"));
+        player.openInventory(inv);
+    }
+
+    @EventHandler
+    public void mangcoinsGamesPanelClick(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof MangcoinsGamesHolder)) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player) || !event.isLeftClick()) return;
+        if (!player.hasPermission("breezycore.admin")) {
+            player.closeInventory();
+            player.sendMessage("§cYou do not have permission to manage Mangcoins games.");
+            return;
+        }
+        int slot = event.getRawSlot();
+        UUID id = player.getUniqueId();
+        if (slot == 49) { player.closeInventory(); return; }
+        if (slot == 29) {
+            String current = mangcoinsPanelDifficulties.getOrDefault(id, "medium");
+            String next = switch (current) { case "easy" -> "medium"; case "medium" -> "hard"; default -> "easy"; };
+            mangcoinsPanelDifficulties.put(id, next);
+            openMangcoinsGamesPanel(player);
+            return;
+        }
+        if (slot == 31) {
+            int[] rewards = {20, 30, 40, 45, 50, 75, 100};
+            int current = mangcoinsPanelRewards.getOrDefault(id, 45);
+            int index = 0;
+            for (int i = 0; i < rewards.length; i++) if (rewards[i] == current) index = i;
+            mangcoinsPanelRewards.put(id, rewards[(index + 1) % rewards.length]);
+            openMangcoinsGamesPanel(player);
+            return;
+        }
+        if (slot == 45) {
+            for (Map.Entry<String, ChatGameSession> entry : new ArrayList<>(activeChatGames.entrySet())) {
+                ChatGameSession session = entry.getValue();
+                if (activeChatGames.remove(entry.getKey(), session)) {
+                    if (session.timeoutTaskId != -1) Bukkit.getScheduler().cancelTask(session.timeoutTaskId);
+                    if (session.pollTaskId != -1) Bukkit.getScheduler().cancelTask(session.pollTaskId);
+                }
+            }
+            Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + "All active Mangcoins games were cancelled by staff.");
+            openMangcoinsGamesPanel(player);
+            return;
+        }
+        String type = switch (slot) {
+            case 10 -> "item"; case 12 -> "math"; case 14 -> "scramble"; case 16 -> "trivia";
+            case 19 -> "guess"; case 21 -> "reaction"; case 23 -> "mobquiz"; case 25 -> "missing";
+            default -> null;
+        };
+        if (type == null) return;
+        if (startMangcoinsGame(player, type, mangcoinsPanelRewards.getOrDefault(id, 45), mangcoinsPanelDifficulties.getOrDefault(id, "medium"), null, false)) {
+            player.closeInventory();
+        } else openMangcoinsGamesPanel(player);
+    }
+
+    @EventHandler
+    public void mangcoinsGamesPanelDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof MangcoinsGamesHolder) event.setCancelled(true);
     }
 
     private void finishChatGame(String type, ChatGameSession session, Player winner) {
