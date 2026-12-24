@@ -7,6 +7,7 @@ const PLANS = {
 };
 export async function onRequestPost({ request, env }) {
   if (!env.BREEZY_LINK_DB) return json({ error: "Subscription storage is not configured." }, 503);
+  if (paypalEnvironment(env) !== "sandbox") return json({ error: "Live recurring billing is disabled until sandbox testing is complete." }, 503);
   const account = await linkedMinecraftAccount(request, env).catch(() => null);
   if (!account) return json({ error: "Sign in with BreezyLink first." }, 401);
   const body = await request.json().catch(() => null);
@@ -16,13 +17,21 @@ export async function onRequestPost({ request, env }) {
   const planId = env[selected.env];
   if (!planId) return json({ error: "This recurring PayPal plan has not been configured yet." }, 503);
   try {
+    const now = Math.floor(Date.now() / 1000);
     const current = await env.BREEZY_LINK_DB.prepare(
-      "SELECT status, expires_at, cancel_at_period_end FROM breezy_subscriptions WHERE minecraft_uuid = ? AND status IN ('ACTIVE','CANCELLED') ORDER BY updated_at DESC LIMIT 1"
+      "SELECT status, expires_at, cancel_at_period_end, created_at FROM breezy_subscriptions WHERE minecraft_uuid = ? AND status IN ('APPROVAL_PENDING','ACTIVE','CANCELLED') ORDER BY updated_at DESC LIMIT 1"
     ).bind(account.uuid).first();
-    if (current && (current.expires_at == null || current.expires_at > Math.floor(Date.now() / 1000))) {
+    if (current?.status === "APPROVAL_PENDING" && current.created_at > now - 1800) {
+      return json({ error: "You already have a pending PayPal approval. Finish it or wait 30 minutes before starting another." }, 409);
+    }
+    if (current && ["ACTIVE","CANCELLED"].includes(current.status) && (current.expires_at == null || current.expires_at > now)) {
       return json({ error: current.cancel_at_period_end
         ? "Your current paid Breezy+ period is still active. You can start another plan after it expires."
         : "You already have a Breezy+ subscription. Cancel its renewal or wait for its paid period to end before switching tiers." }, 409);
+    }
+    if (current?.status === "APPROVAL_PENDING") {
+      await env.BREEZY_LINK_DB.prepare("UPDATE breezy_subscriptions SET status = 'EXPIRED', expires_at = ?, updated_at = ? WHERE minecraft_uuid = ? AND status = 'APPROVAL_PENDING'")
+        .bind(now, now, account.uuid).run();
     }
     const token = await paypalToken(env);
     const { response, data } = await paypalRequest(env, "/v1/billing/subscriptions", token, {
