@@ -16,6 +16,14 @@ export async function onRequestPost({ request, env }) {
   const planId = env[selected.env];
   if (!planId) return json({ error: "This recurring PayPal plan has not been configured yet." }, 503);
   try {
+    const current = await env.BREEZY_LINK_DB.prepare(
+      "SELECT status, expires_at, cancel_at_period_end FROM breezy_subscriptions WHERE minecraft_uuid = ? AND status IN ('ACTIVE','CANCELLED') ORDER BY updated_at DESC LIMIT 1"
+    ).bind(account.uuid).first();
+    if (current && (current.expires_at == null || current.expires_at > Math.floor(Date.now() / 1000))) {
+      return json({ error: current.cancel_at_period_end
+        ? "Your current paid Breezy+ period is still active. You can start another plan after it expires."
+        : "You already have a Breezy+ subscription. Cancel its renewal or wait for its paid period to end before switching tiers." }, 409);
+    }
     const token = await paypalToken(env);
     const { response, data } = await paypalRequest(env, "/v1/billing/subscriptions", token, {
       method: "POST",
