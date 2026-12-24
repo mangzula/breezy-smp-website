@@ -91,8 +91,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Runnable players = () -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
-                case "bounties", "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
-                case "bounties" -> choices.add("list");
+                case "bounties" -> { choices.add("list"); players.run(); }
+                case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
                 case "ah" -> choices.addAll(List.of("history", "list", "buy", "confirm", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
