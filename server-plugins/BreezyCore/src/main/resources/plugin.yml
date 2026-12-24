@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.11'
+version: '0.1.12'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -124,7 +124,7 @@ commands:
     permission: breezycore.orders
   mangcoins:
     description: View your Mangcoin balance, give Mangcoins, run giveaways, and start chat games.
-    usage: /mangcoins [give <player> <amount>|giveaway <amount>|game <item|math|scramble|trivia|guess|reaction> <amount>]
+    usage: /mangcoins [panel|give <player> <amount>|giveaway <amount>|game <item|math|scramble|trivia|guess|reaction|mobquiz|missing> <amount>]
     permission: breezycore.mangcoins
   ah:
     description: Browse and manage auction house listings.
