@@ -265,19 +265,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("§cNo permission."); return true;
         }
         if (args.length != 1) { sender.sendMessage("§eUsage: /staffhistory <player>"); return true; }
-        var entries = audit.getConfigurationSection("entries");
-        int count = 0;
-        if (entries != null) {
-            var keys = new java.util.ArrayList<>(entries.getKeys(false));
-            keys.sort((a,b) -> { try { return Integer.compare(Integer.parseInt(b), Integer.parseInt(a)); } catch (NumberFormatException ex) { return b.compareTo(a); } });
-            for (String key : keys) {
-                String root = "entries." + key;
-                if (!args[0].equalsIgnoreCase(audit.getString(root + ".target", ""))) continue;
-                sender.sendMessage("§e" + audit.getString(root + ".action") + " §7by " + audit.getString(root + ".actor") + " — " + audit.getString(root + ".details", ""));
-                if (++count >= 15) break;
-            }
-        }
-        if (count == 0) sender.sendMessage("§7No matching staff actions.");
+        openAuditMenu(p, "history", args[0], 0);
         return true;
     }
     private boolean warnsCommand(CommandSender sender, String[] args) {
@@ -303,10 +291,73 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         StaffMenu(String target, boolean punish) { this.target=target; this.punish=punish; }
         public org.bukkit.inventory.Inventory getInventory() { return null; }
     }
+    private static final class AuditMenu implements org.bukkit.inventory.InventoryHolder {
+        final String mode;
+        final String filter;
+        final int page;
+        final java.util.List<String> keys;
+        AuditMenu(String mode, String filter, int page, java.util.List<String> keys) {
+            this.mode=mode; this.filter=filter; this.page=page; this.keys=keys;
+        }
+        public org.bukkit.inventory.Inventory getInventory() { return null; }
+    }
     private org.bukkit.inventory.ItemStack icon(org.bukkit.Material material, String name) {
         var item = new org.bukkit.inventory.ItemStack(material);
         var meta = item.getItemMeta(); meta.setDisplayName(name); item.setItemMeta(meta); return item;
     }
+    private java.util.List<String> auditKeys(String mode, String filter) {
+        var section = audit.getConfigurationSection("entries");
+        if (section == null) return new java.util.ArrayList<>();
+        var keys = new java.util.ArrayList<>(section.getKeys(false));
+        keys.sort((a,b) -> {
+            try { return Integer.compare(Integer.parseInt(b), Integer.parseInt(a)); }
+            catch (NumberFormatException ex) { return b.compareTo(a); }
+        });
+        keys.removeIf(key -> {
+            String field = mode.equals("history") ? ".target" : ".actor";
+            return !filter.isBlank() && !filter.equalsIgnoreCase(audit.getString("entries." + key + field, ""));
+        });
+        return keys;
+    }
+
+    private void openAuditMenu(Player player, String mode, String filter, int requestedPage) {
+        java.util.List<String> keys = auditKeys(mode, filter);
+        int pageCount = Math.max(1, (keys.size() + 44) / 45);
+        int page = Math.max(0, Math.min(requestedPage, pageCount - 1));
+        String heading = mode.equals("history") ? "§8History: " + filter : "§8Staff Logs";
+        if (heading.length() > 32) heading = heading.substring(0, 32);
+        var inventory = Bukkit.createInventory(new AuditMenu(mode, filter, page, keys), 54,
+                heading + " §7" + (page + 1) + "/" + pageCount);
+        int start = page * 45;
+        int end = Math.min(start + 45, keys.size());
+        for (int index = start; index < end; index++) {
+            String key = keys.get(index);
+            String root = "entries." + key;
+            String actor = audit.getString(root + ".actor", "Unknown");
+            String action = audit.getString(root + ".action", "Unknown");
+            String target = audit.getString(root + ".target", "Unknown");
+            String details = audit.getString(root + ".details", "");
+            String time = audit.getString(root + ".time", "");
+            var item = new org.bukkit.inventory.ItemStack(org.bukkit.Material.PAPER);
+            var meta = item.getItemMeta();
+            meta.setDisplayName("§e" + action + " §7→ §f" + target);
+            meta.setLore(java.util.List.of(
+                    "§7Staff: §f" + actor,
+                    "§7When: §f" + time,
+                    "§7Details:",
+                    "§f" + (details.isBlank() ? "None" : details),
+                    "§8Log #" + key
+            ));
+            item.setItemMeta(meta);
+            inventory.setItem(index - start, item);
+        }
+        if (keys.isEmpty()) inventory.setItem(22, icon(org.bukkit.Material.BARRIER, "§cNo matching staff actions"));
+        if (page > 0) inventory.setItem(45, icon(org.bukkit.Material.ARROW, "§ePrevious page"));
+        inventory.setItem(49, icon(org.bukkit.Material.BOOK, "§7" + keys.size() + " total entries"));
+        if (page + 1 < pageCount) inventory.setItem(53, icon(org.bukkit.Material.ARROW, "§eNext page"));
+        player.openInventory(inventory);
+    }
+
     private void panel(Player p, String target, boolean punish) {
         var inv = Bukkit.createInventory(new StaffMenu(target,punish), 27, punish ? "§8Punish: "+target : "§8Breezy Staff");
         if (punish) {
@@ -349,7 +400,11 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 for(Player q:Bukkit.getOnlinePlayers()) if(hasStaffPermission(q.getUniqueId(),"staff.chat"))
                     p.sendMessage("§e"+q.getName()+" §7"+role(q.getUniqueId()));
             }
-            case "staffstats", "stafflogs" -> {
+            case "stafflogs" -> {
+                if(!hasStaffPermission(id,"reports.review")) { p.sendMessage("§cNo permission."); return true; }
+                openAuditMenu(p, "logs", args.length > 0 ? args[0] : "", 0);
+            }
+            case "staffstats" -> {
                 if(!hasStaffPermission(id,"reports.review")) { p.sendMessage("§cNo permission."); return true; }
                 var entries=audit.getConfigurationSection("entries");
                 int count=0;
@@ -360,7 +415,6 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                         String root="entries."+key, actor=audit.getString(root+".actor","");
                         if(args.length>0 && !actor.equalsIgnoreCase(args[0])) continue;
                         count++;
-                        if(cmd.equals("stafflogs") && count<=15) p.sendMessage("§e"+actor+" §7"+audit.getString(root+".action")+" "+audit.getString(root+".target",""));
                     }
                 }
                 p.sendMessage("§eMatching staff actions: §f"+count);
@@ -407,6 +461,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
     @EventHandler public void staffMenuClick(org.bukkit.event.inventory.InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof AuditMenu h) {
+            e.setCancelled(true);
+            if (!(e.getWhoClicked() instanceof Player p) || !hasStaffPermission(p.getUniqueId(), "reports.review")) return;
+            if (e.getRawSlot() == 45 && h.page > 0) openAuditMenu(p, h.mode, h.filter, h.page - 1);
+            else if (e.getRawSlot() == 53 && (h.page + 1) * 45 < h.keys.size()) openAuditMenu(p, h.mode, h.filter, h.page + 1);
+            return;
+        }
         if(!(e.getInventory().getHolder() instanceof StaffMenu h)) return;
         e.setCancelled(true);
         if(!(e.getWhoClicked() instanceof Player p) || !hasStaffPermission(p.getUniqueId(),"staff.chat")) return;
@@ -420,7 +481,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
     }
     @EventHandler public void staffMenuDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
-        if(e.getInventory().getHolder() instanceof StaffMenu) e.setCancelled(true);
+        if(e.getInventory().getHolder() instanceof StaffMenu || e.getInventory().getHolder() instanceof AuditMenu) e.setCancelled(true);
     }
     private void updateTabName(Player player) {
         String staffRole = role(player.getUniqueId());
