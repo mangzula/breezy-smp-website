@@ -91,7 +91,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Runnable players = () -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
-                case "bounties" -> choices.add("list");
+                case "bounties" -> { choices.add("list"); players.run(); }
                 case "ah" -> choices.addAll(List.of("history", "list", "buy", "confirm", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
@@ -102,7 +102,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "rank" -> {
                     if (sender.hasPermission("breezycore.admin")) choices.add("reset");
                 }
-                case "home" -> choices.add("rename");
+                case "home" -> {
+                    choices.add("rename");
+                    if (sender instanceof Player player) {
+                        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+                        if (section != null) choices.addAll(section.getKeys(false));
+                    }
+                }
+                case "delhome" -> {
+                    if (sender instanceof Player player) {
+                        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+                        if (section != null) choices.addAll(section.getKeys(false));
+                    }
+                }
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
                 case "sell" -> choices.add("all");
                 default -> { }
@@ -139,12 +151,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     if (sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("reset")) players.run();
                 }
                 case "home" -> {
-                    if (args[0].equalsIgnoreCase("rename")) { /* home names are private to each player */ }
+                    if (args[0].equalsIgnoreCase("rename") && sender instanceof Player player) {
+                        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+                        if (section != null) choices.addAll(section.getKeys(false));
+                    }
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangohoe", "breezesword", "breezespear", "breezetotem"));
                 case "crate" -> {
                     if (args[0].equalsIgnoreCase("give")) players.run();
-                    if (args[0].equalsIgnoreCase("open")) choices.addAll(List.of("combat", "elite", "breeze"));
+                    if (Set.of("item", "odds", "open", "place", "remove").contains(args[0].toLowerCase(Locale.ROOT)))
+                        choices.addAll(List.of("combat", "elite", "breeze"));
                 }
                 default -> { }
             }
