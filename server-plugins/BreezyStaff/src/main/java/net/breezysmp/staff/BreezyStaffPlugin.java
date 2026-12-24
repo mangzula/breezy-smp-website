@@ -54,6 +54,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         punishments = YamlConfiguration.loadConfiguration(punishmentsFile);
         reportsFile = new File(getDataFolder(), "reports.yml");
         reports = YamlConfiguration.loadConfiguration(reportsFile);
+        for (String commandName : getDescription().getCommands().keySet()) {
+            org.bukkit.command.PluginCommand registered = getCommand(commandName);
+            if (registered != null) registered.setTabCompleter(this::onTabComplete);
+        }
         Bukkit.getPluginManager().registerEvents(this, this);
         getLogger().info("BreezyStaff enabled with independent role and audit storage.");
     }
@@ -188,6 +192,45 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         audit.set("entries." + next + ".target", target);
         audit.set("entries." + next + ".details", details);
         save(audit, auditFile);
+    }
+
+    // Offer only arguments valid for the selected staff command and visible to this staff member.
+    public java.util.List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        String cmd = command.getName().toLowerCase(java.util.Locale.ROOT);
+        if (sender instanceof Player player && !showStaffCommand(player, cmd)) return java.util.List.of();
+        String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(java.util.Locale.ROOT);
+        java.util.List<String> choices = new java.util.ArrayList<>();
+        java.util.function.Consumer<String> addPlayers = ignored -> Bukkit.getOnlinePlayers().stream()
+                .map(Player::getName).forEach(choices::add);
+        if (args.length == 1) {
+            switch (cmd) {
+                case "punish", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
+                     "ban", "unban", "kick", "warn", "mute", "unmute", "freeze", "invsee", "is", "stafftp",
+                     "report" -> addPlayers.accept("");
+                case "staffrole" -> addPlayers.accept("");
+                case "stafflogs", "staffstats" -> addPlayers.accept("");
+                case "reportclose" -> {
+                    var entries = reports.getConfigurationSection("entries");
+                    if (entries != null) for (String id : entries.getKeys(false))
+                        if ("OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) choices.add(id);
+                }
+                case "alts" -> { }
+                default -> { }
+            }
+        } else if (args.length == 2) {
+            switch (cmd) {
+                case "staffrole" -> choices.addAll(java.util.List.of("OWNER", "CO_OWNER", "ADMIN", "SR_MOD", "MOD", "JR_MOD", "HELPER", "MEMBER"));
+                case "ban" -> choices.addAll(java.util.List.of("30m", "1h", "6h", "1d", "7d", "perm"));
+                case "mute" -> choices.addAll(java.util.List.of("10m", "30m", "1h", "6h", "1d"));
+                case "alts" -> choices.add("link");
+                default -> { }
+            }
+            if (cmd.equals("stafflogs") || cmd.equals("staffstats")) addPlayers.accept("");
+        } else if (args.length == 3 && cmd.equals("alts") && args[1].equalsIgnoreCase("link")) {
+            addPlayers.accept("");
+        }
+        return choices.stream().filter(s -> s.toLowerCase(java.util.Locale.ROOT).startsWith(prefix))
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     @Override
