@@ -91,7 +91,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 .map(Player::getName).forEach(choices::add);
         if (args.length == 1) {
             switch (name) {
-                case "bounties", "bounty" -> { if (sender.hasPermission("breezycore.admin")) choices.add("add"); }
+                case "bounties", "bounty" -> choices.add("add")
                 case "ah" -> choices.addAll(List.of("browse", "search", "category", "favorites", "clear", "list", "buy", "confirm", "cancel", "history"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
                 case "mangcoins" -> { if (sender.hasPermission("breezycore.admin")) choices.addAll(List.of("give", "giveaway", "game", "panel")); }
@@ -103,7 +103,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             switch (name) {
                 case "pay", "msg", "tpa", "ignore", "breezygive" -> addPlayers.accept("");
                 case "friend" -> { if (Set.of("add", "accept", "remove").contains(args[0].toLowerCase(Locale.ROOT))) addPlayers.accept(""); }
-                case "bounties", "bounty" -> { if (args[0].equalsIgnoreCase("add") && sender.hasPermission("breezycore.admin")) addPlayers.accept(""); }
+                case "bounties", "bounty" -> { if (args[0].equalsIgnoreCase("add")) addPlayers.accept(""); }
                 case "mangcoins" -> { if (args[0].equalsIgnoreCase("give") && sender.hasPermission("breezycore.admin")) addPlayers.accept(""); }
                 case "ah" -> {
                     if (args[0].equalsIgnoreCase("category")) choices.addAll(List.of("all", "blocks", "tools", "armor", "weapons", "food", "misc"));
