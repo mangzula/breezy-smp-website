@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.14'
+version: '0.1.15'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -10,11 +10,12 @@ commands:
     usage: /rtp
     permission: breezycore.rtp
   bounties:
-    description: Place or list player bounties.
-    usage: /bounties [list|<player> <amount>]
+    description: Browse active bounties or add to a player bounty.
+    usage: /bounty [add <player> <amount>]
+    aliases: [bounty]
   stats:
-    description: View your player stats.
-    usage: /stats
+    description: View player statistics.
+    usage: /stats [player]
   playtime:
     description: Claim playtime rewards.
     usage: /playtime
