@@ -194,23 +194,21 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         save(audit, auditFile);
     }
 
-    // Offer only arguments valid for the selected staff command and visible to this staff member.
+    // Offer only valid arguments for staff commands visible to this staff member.
     public java.util.List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         String cmd = command.getName().toLowerCase(java.util.Locale.ROOT);
         if (sender instanceof Player player && !showStaffCommand(player, cmd)) return java.util.List.of();
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(java.util.Locale.ROOT);
         java.util.List<String> choices = new java.util.ArrayList<>();
-        java.util.function.Consumer<String> addPlayers = ignored -> Bukkit.getOnlinePlayers().stream()
-                .map(Player::getName).forEach(choices::add);
+        java.util.function.Consumer<String> addPlayers = ignored ->
+                Bukkit.getOnlinePlayers().stream().map(Player::getName).forEach(choices::add);
         if (args.length == 1) {
             switch (cmd) {
-                case "punish", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
-                     "ban", "unban", "kick", "warn", "mute", "unmute", "freeze", "invsee", "is", "stafftp",
-                     "report" -> addPlayers.accept("");
-                case "staffrole" -> addPlayers.accept("");
-                case "stafflogs", "staffstats" -> addPlayers.accept("");
+                case "punish", "staffrole", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
+                     "ban", "unban", "kick", "warn", "mute", "unmute", "freeze", "invsee", "is", "stafftp", "report",
+                     "stafflogs", "staffstats" -> addPlayers.accept("");
                 case "reportclose" -> {
-                    var entries = reports.getConfigurationSection("entries");
+                    org.bukkit.configuration.ConfigurationSection entries = reports.getConfigurationSection("entries");
                     if (entries != null) for (String id : entries.getKeys(false))
                         if ("OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) choices.add(id);
                 }
@@ -228,7 +226,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         } else if (args.length == 3 && cmd.equals("alts") && args[1].equalsIgnoreCase("link")) {
             addPlayers.accept("");
         }
-        return choices.stream().filter(s -> s.toLowerCase(java.util.Locale.ROOT).startsWith(prefix))
+        return choices.stream().filter(value -> value.toLowerCase(java.util.Locale.ROOT).startsWith(prefix))
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
