@@ -112,6 +112,28 @@ body{padding:22px 20px;background:#080a0f}
         <details class="card" id="profileCard" open><summary class="section-summary"><h2>Your profile</h2><span class="summary-hint">Edit profile</span></summary><div class="profile-editor"><img id="profileAvatar" width="68" height="68" alt="Minecraft avatar" style="border-radius:14px;background:#090e16"><div class="profile-editor-name"><b id="profileName"></b><div class="muted">Minecraft account</div></div></div><textarea class="input" id="myBio" maxlength="160" rows="3" placeholder="Write a short player bio…"></textarea><div class="row" style="justify-content:space-between;align-items:center;margin-top:8px"><span class="notice">160 characters max</span><button class="btn small" id="saveBio">Save bio</button></div><div class="status" id="profileStatus"></div></details>
         <div class="card welcome-card"><div class="eyebrow">BREEZY SMP COMMUNITY</div><h2>Your place to hang out.</h2><p class="muted">Chat with everyone, keep up with your friends, and meet more players — all from one account.</p><div class="welcome-actions"><button class="btn" data-tab="community">Open community chat</button><button class="btn secondary" data-tab="people">Find players</button></div></div>
       </div>
+      <section class="card" id="subscriptionCard" style="margin-top:14px">
+        <div class="eyebrow">MONTHLY HOME EXPANSION</div>
+        <h2 style="margin-top:7px">Breezy+ subscriptions</h2>
+        <p class="muted">Subscriptions are separate from your permanent server rank. Homes are added while your paid period is active.</p>
+        <div class="overview-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0">
+          <article class="overview-card"><span>BREEZY+</span><strong>$2.49</strong><small>+9 homes / month</small></article>
+          <article class="overview-card"><span>BREEZY++</span><strong>$4.99</strong><small>+27 homes / month</small></article>
+          <article class="overview-card"><span>BREEZY+++</span><strong>$8.49</strong><small>+90 homes / month</small></article>
+        </div>
+        <div id="subscriptionCurrent" class="muted">Loading your subscription…</div>
+        <div class="row" style="margin-top:13px;flex-wrap:wrap">
+          <select class="input" id="subscriptionPlan" style="max-width:270px">
+            <option value="breezy-plus">Breezy+ — $2.49/month</option>
+            <option value="breezy-plus-plus">Breezy++ — $4.99/month</option>
+            <option value="breezy-plus-plus-plus">Breezy+++ — $8.49/month</option>
+          </select>
+          <button class="btn" id="subscribeBtn">Continue to PayPal</button>
+          <button class="btn secondary" id="cancelSubscriptionBtn" hidden>Cancel renewal</button>
+        </div>
+        <div class="status" id="subscriptionStatus"></div>
+        <p class="notice">Recurring billing is handled by PayPal. Cancelling stops future renewals; paid access continues until the current period expires. A higher tier replaces the current subscription tier.</p>
+      </section>
     </section>
     <section class="tab-panel" id="tab-community">
       <div class="panel-heading"><div><div class="eyebrow">PUBLIC CHAT</div><h2>Community <span>chat</span></h2><p class="muted">Talk with everyone in the Breezy SMP community.</p></div></div>
@@ -152,9 +174,31 @@ async function viewProfile(username){const p=await req("/api/community/profile?u
 $("#dmSend").onclick=sendDm;$("#dmInput").addEventListener("keydown",e=>{if(e.key==="Enter")sendDm()});$("#closePublicProfile").onclick=()=>$("#publicProfileCard").classList.add("hidden");
 
 async function loadServerOverview(){try{const [s,r]=await Promise.all([req("/api/server/status"),req("/api/server/registered-stats")]);$("#overviewServer").textContent=s.online===true?"ONLINE":s.online===false?"OFFLINE":"UNKNOWN";$("#overviewServerDetail").textContent=s.online===true?(s.playersOnline+" / "+(s.maxPlayers??"?")+" players · "+(s.version||"Minecraft")):s.online===false?"Server is currently offline":"Status temporarily unavailable";$("#overviewRegistered").textContent=Number.isSafeInteger(r.registeredPlayers)?r.registeredPlayers.toLocaleString():"—"}catch{$("#overviewServer").textContent="UNKNOWN";$("#overviewServerDetail").textContent="Could not load server status"}}
+const subscriptionNames={"breezy-plus":"Breezy+","breezy-plus-plus":"Breezy++","breezy-plus-plus-plus":"Breezy+++"};
+async function loadSubscription(){
+  try{
+    const d=await req("/api/subscriptions/me"), sub=d.subscription;
+    const current=$("#subscriptionCurrent"), cancel=$("#cancelSubscriptionBtn");
+    if(!sub){current.textContent="No active Breezy+ subscription.";cancel.hidden=true;return}
+    const until=sub.expiresAt?new Date(sub.expiresAt*1000).toLocaleString():"Waiting for PayPal activation";
+    current.textContent=subscriptionNames[sub.plan]+" · "+sub.status+" · +"+sub.homes+" homes · "+(sub.cancelAtPeriodEnd?"Access until ":"Renews / paid through ")+until;
+    cancel.hidden=!(sub.status==="ACTIVE"&&!sub.cancelAtPeriodEnd);
+    $("#subscriptionPlan").value=sub.plan;
+  }catch(e){$("#subscriptionCurrent").textContent=e.message}
+}
+$("#subscribeBtn").onclick=async()=>{
+  const button=$("#subscribeBtn");button.disabled=true;$("#subscriptionStatus").textContent="Creating secure PayPal subscription…";
+  try{const d=await post("/api/subscriptions/create",{plan:$("#subscriptionPlan").value});location.href=d.approvalUrl}
+  catch(e){$("#subscriptionStatus").textContent=e.message;button.disabled=false}
+};
+$("#cancelSubscriptionBtn").onclick=async()=>{
+  const button=$("#cancelSubscriptionBtn");button.disabled=true;$("#subscriptionStatus").textContent="Requesting cancellation…";
+  try{const d=await post("/api/subscriptions/cancel",{});$("#subscriptionStatus").textContent=d.message;await loadSubscription()}
+  catch(e){$("#subscriptionStatus").textContent=e.message;button.disabled=false}
+};
 async function loadProfile(){const p=await req("/api/community/profile");$("#profileName").textContent=p.username;$("#myBio").value=p.bio||"";$("#profileAvatar").src="https://mc-heads.net/avatar/"+encodeURIComponent(p.uuid)+"/64";}
 $("#saveBio").onclick=async()=>{try{const d=await post("/api/community/profile",{bio:$("#myBio").value});$("#profileStatus").textContent="Profile saved.";$("#myBio").value=d.bio;$("#overviewProfile").textContent=d.bio.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=d.bio.trim()?"Bio added":"Add a player bio"}catch(e){$("#profileStatus").textContent=e.message}};
-async function init(){try{const d=await req("/api/auth/me");if(!d.loggedIn)throw new Error("signed out");me=d;$("#profile").classList.remove("hidden");$("#welcome").textContent=d.username;$("#dashboardName").textContent=d.username;$("#hub").classList.remove("hidden");$("#dashboardIntro").classList.remove("hidden");$("#overviewGrid").classList.remove("hidden");$("#overviewUsername").textContent=d.username;await loadProfile();$("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";await refresh();await loadServerOverview();setInterval(()=>loadChat().catch(()=>{}),10000);setInterval(()=>loadServerOverview().catch(()=>{}),30000);setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000)}catch{$("#signedOut").classList.remove("hidden")}}
+async function init(){try{const d=await req("/api/auth/me");if(!d.loggedIn)throw new Error("signed out");me=d;$("#profile").classList.remove("hidden");$("#welcome").textContent=d.username;$("#dashboardName").textContent=d.username;$("#hub").classList.remove("hidden");$("#dashboardIntro").classList.remove("hidden");$("#overviewGrid").classList.remove("hidden");$("#overviewUsername").textContent=d.username;await loadProfile();$("#overviewProfile").textContent=$("#myBio").value.trim()?"READY":"NEW";$("#overviewBioStatus").textContent=$("#myBio").value.trim()?"Bio added":"Add a player bio";await refresh();await loadServerOverview();await loadSubscription();setInterval(()=>loadSubscription().catch(()=>{}),60000);setInterval(()=>loadChat().catch(()=>{}),10000);setInterval(()=>loadServerOverview().catch(()=>{}),30000);setInterval(()=>{loadFriends().catch(()=>{});loadDmList().catch(()=>{})},15000);setInterval(()=>{if(activeDm)refreshActiveDm().catch(()=>{})},7000)}catch{$("#signedOut").classList.remove("hidden")}}
 $("#loginCode").addEventListener("input",e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g,"").slice(0,8)});
 $("#loginBtn").onclick=async()=>{const code=$("#loginCode").value.trim();if(code.length!==8){$("#loginStatus").textContent="Enter the 8-character code.";return}$("#loginBtn").disabled=true;$("#loginStatus").textContent="Verifying Minecraft account…";try{await post("/api/auth/login",{code});location.reload()}catch(e){$("#loginStatus").textContent=e.message}finally{$("#loginBtn").disabled=false}};
 $("#loginCode").addEventListener("keydown",e=>{if(e.key==="Enter")$("#loginBtn").click()});
