@@ -36,6 +36,12 @@ commands:
   staffhistory:
     description: View recent staff actions against a player.
     usage: /staffhistory <player>
+  stafflookup:
+    description: Open a staff player lookup GUI.
+    usage: /stafflookup [player]
+  staffactivity:
+    description: Open the staff activity GUI.
+    usage: /staffactivity [staff]
   warns:
     description: View a player's warnings.
     usage: /warns <player>
