@@ -31,12 +31,11 @@ export async function onRequestPost({ request, env }) {
       body: JSON.stringify({
         plan_id: planId,
         custom_id: account.uuid,
-        subscriber: { name: { given_name: account.username } },
         application_context: {
           brand_name: "Breezy SMP",
           user_action: "SUBSCRIBE_NOW",
-          return_url: new URL("/#account", request.url).toString(),
-          cancel_url: new URL("/#store", request.url).toString()
+          return_url: new URL("/login.html?subscription=success", request.url).toString(),
+          cancel_url: new URL("/login.html?subscription=cancelled", request.url).toString()
         }
       })
     });
