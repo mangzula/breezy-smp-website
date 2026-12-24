@@ -108,7 +108,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "ah" -> {
                     if (args[0].equalsIgnoreCase("category")) choices.addAll(List.of("all", "blocks", "tools", "armor", "weapons", "food", "misc"));
                 }
-                case "mangcoins" -> { }
                 default -> { }
             }
             if (name.equals("mangcoins") && args[0].equalsIgnoreCase("game") && sender.hasPermission("breezycore.admin"))
