@@ -3,6 +3,7 @@ name: Check Cloudflare website functions
 on:
   push:
     branches:
+      - main
       - store-verified-account-delivery
     paths:
       - 'breezy-smp-netlify-sandbox-build/functions/**'
@@ -16,6 +17,7 @@ on:
       - 'breezy-smp-netlify-sandbox-build/functions/**'
       - 'breezy-smp-netlify-sandbox-build/public/**'
       - 'breezy-smp-netlify-sandbox-build/package.json'
+      - 'breezy-smp-netlify-sandbox-build/migrations/**'
       - '.github/workflows/check-website-functions.yml'
 
 permissions:
