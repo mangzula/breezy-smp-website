@@ -65,6 +65,7 @@ import java.util.Locale;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.HashMap;
 import java.util.stream.Collectors;
@@ -214,6 +215,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
                 Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollSubscriptions, 80L,
+                Math.max(1200L, getConfig().getLong("website.subscription-poll-seconds", 60L) * 20L));
         progress = new ProgressService(this);
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
@@ -1809,6 +1812,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Objective objective = playerObjectives.get(uuid);
         Scoreboard board = playerBoards.get(uuid);
         if (objective == null || board == null) return;
+        String rankName = switch (mangcoinsConfig.getString("store-ranks." + uuid, "").toLowerCase(Locale.ROOT)) {
+            case "breeze" -> "§b[Breeze]";
+            case "gust" -> "§a[Gust]";
+            case "storm" -> "§c[Storm]";
+            default -> "§7[Member]";
+        };
+        String subscriptionTag = subscriptionHomeBonus(uuid) > 0 ? " §d[Breezy+]" : "";
+        player.setPlayerListName(rankName + " §f" + player.getName() + subscriptionTag);
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
         List<String> lines = List.of(
                 "§7Money: §a" + format(balance(uuid)),
@@ -2539,6 +2550,59 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (response.statusCode() != 200) getLogger().warning("Website player-data sync returned HTTP " + response.statusCode() + ".");
         } catch (Exception exception) {
             getLogger().warning("Could not sync player balances to the website: " + exception.getClass().getSimpleName());
+        }
+    }
+
+    private void pollSubscriptions() {
+        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
+        String token = getConfig().getString("website.store-token", "").trim();
+        if (base.isBlank() || token.isBlank()) return;
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/server/subscriptions"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Accept", "application/json")
+                    .GET().build();
+            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) {
+                getLogger().warning("Breezy+ subscription sync returned HTTP " + response.statusCode() + ".");
+                return;
+            }
+            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+            JsonArray rows = root.has("subscriptions") && root.get("subscriptions").isJsonArray()
+                    ? root.getAsJsonArray("subscriptions") : new JsonArray();
+            Set<String> active = new HashSet<>();
+            long now = System.currentTimeMillis() / 1000L;
+            for (JsonElement element : rows) {
+                if (!element.isJsonObject()) continue;
+                JsonObject row = element.getAsJsonObject();
+                if (!row.has("uuid") || !row.has("plan") || !row.has("expiresAt")) continue;
+                String raw = row.get("uuid").getAsString().replace("-", "").toLowerCase(Locale.ROOT);
+                if (!raw.matches("[0-9a-f]{32}")) continue;
+                String canonical = raw.substring(0, 8) + "-" + raw.substring(8, 12) + "-" + raw.substring(12, 16)
+                        + "-" + raw.substring(16, 20) + "-" + raw.substring(20);
+                UUID uuid = UUID.fromString(canonical);
+                String plan = row.get("plan").getAsString();
+                long expires = row.get("expiresAt").getAsLong();
+                if (expires <= now || !Set.of("breezy-plus", "breezy-plus-plus", "breezy-plus-plus-plus").contains(plan)) continue;
+                String key = uuid.toString();
+                active.add(key);
+                mangcoinsConfig.set("subscriptions." + key + ".plan", plan);
+                mangcoinsConfig.set("subscriptions." + key + ".expires-at", expires);
+            }
+            ConfigurationSection known = mangcoinsConfig.getConfigurationSection("subscriptions");
+            if (known != null) {
+                for (String key : new ArrayList<>(known.getKeys(false))) {
+                    if (!active.contains(key)) {
+                        mangcoinsConfig.set("subscriptions." + key, null);
+                        try { expireSubscriptionHomes(UUID.fromString(key)); }
+                        catch (IllegalArgumentException ignored) {}
+                    }
+                }
+            }
+            if (!saveMangcoins()) getLogger().warning("Could not persist Breezy+ subscription entitlements.");
+        } catch (Exception exception) {
+            getLogger().warning("Could not sync Breezy+ subscriptions: " + exception.getClass().getSimpleName());
         }
     }
 
