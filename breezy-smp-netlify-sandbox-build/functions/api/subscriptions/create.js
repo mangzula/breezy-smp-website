@@ -54,7 +54,6 @@ export async function onRequestPost({ request, env }) {
     }
     const approval = (data.links || []).find(link => link.rel === "approve")?.href;
     if (!approval) return json({ error: "PayPal did not return an approval link." }, 502);
-    const now = Math.floor(Date.now() / 1000);
     await env.BREEZY_LINK_DB.prepare(
       "INSERT OR REPLACE INTO breezy_subscriptions (paypal_subscription_id, minecraft_uuid, minecraft_username, plan, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'APPROVAL_PENDING', ?, ?)"
     ).bind(data.id, account.uuid, account.username, plan, now, now).run();
