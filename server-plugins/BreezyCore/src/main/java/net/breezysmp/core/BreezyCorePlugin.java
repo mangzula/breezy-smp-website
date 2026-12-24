@@ -142,6 +142,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File auctionFile;
     private YamlConfiguration auctions;
     private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
+    private final Map<UUID, String> auctionSearch = new HashMap<>();
+    private final Map<UUID, String> auctionCategory = new HashMap<>();
+    private final Set<UUID> auctionFavoritesOnly = new HashSet<>();
     private static final class GuiCreationDraft {
         final String type;
         int stage;
@@ -611,31 +614,55 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         });
     }
 
+    private String auctionCategory(Material material) {
+        String name=material.name();
+        if(material.isBlock()) return "blocks";
+        if(name.endsWith("_HELMET")||name.endsWith("_CHESTPLATE")||name.endsWith("_LEGGINGS")||name.endsWith("_BOOTS")||name.equals("ELYTRA")||name.equals("SHIELD")) return "armor";
+        if(name.endsWith("_SWORD")||name.equals("BOW")||name.equals("CROSSBOW")||name.equals("TRIDENT")||name.equals("MACE")) return "weapons";
+        if(name.endsWith("_PICKAXE")||name.endsWith("_AXE")||name.endsWith("_SHOVEL")||name.endsWith("_HOE")||name.equals("SHEARS")||name.equals("FISHING_ROD")||name.equals("FLINT_AND_STEEL")) return "tools";
+        if(material.isEdible()) return "food";
+        return "misc";
+    }
+
     private void openAuctionGui(Player p) {
-        expireAuctions(); List<String> ids=new ArrayList<>();
+        expireAuctions();
+        UUID viewer=p.getUniqueId();
+        String query=auctionSearch.getOrDefault(viewer,"").toLowerCase(Locale.ROOT);
+        String category=auctionCategory.getOrDefault(viewer,"all");
+        boolean favoritesOnly=auctionFavoritesOnly.contains(viewer);
+        List<String> ids=new ArrayList<>();
         EconomyGuiHolder h=new EconomyGuiHolder("ah",ids,new ArrayList<>());
         Inventory inv=Bukkit.createInventory(h,54,"§8Breezy Auction House");
         List<String> ordered=new ArrayList<>(auctionListings().getKeys(false));
         ordered.sort((a,b)->money(auctions.getString("listings."+b+".price","0")).compareTo(money(auctions.getString("listings."+a+".price","0"))));
         int slot=0;long now=Instant.now().toEpochMilli();
-        for(String id:ordered){
+        for(String id:ordered) {
             String root="listings."+id;
-            if(auctions.getLong(root+".expires",Long.MAX_VALUE)<=now)continue;
-            ItemStack item=auctions.getItemStack(root+".item");if(item==null||slot>=45)continue;
+            if(auctions.getLong(root+".expires",Long.MAX_VALUE)<=now) continue;
+            ItemStack item=auctions.getItemStack(root+".item");
+            if(item==null) continue;
+            String materialName=item.getType().name();
+            String sellerName=auctions.getString(root+".seller-name","Unknown");
+            if(!category.equals("all")&&!auctionCategory(item.getType()).equals(category)) continue;
+            if(!query.isBlank()&&!materialName.toLowerCase(Locale.ROOT).contains(query)&&!sellerName.toLowerCase(Locale.ROOT).contains(query)) continue;
+            boolean favorite=auctions.getBoolean("favorites."+viewer+"."+id,false);
+            if(favoritesOnly&&!favorite) continue;
+            if(slot>=45) break;
             ItemStack shown=item.clone();ItemMeta meta=shown.getItemMeta();
             BigDecimal total=money(auctions.getString(root+".price","0"));
             BigDecimal unit=total.divide(BigDecimal.valueOf(Math.max(1,item.getAmount())),4,RoundingMode.HALF_UP);
-            meta.setLore(List.of("§7Listing: §f#"+id,"§7Total: §a"+formatCompact(total),"§7Unit: §a"+formatCompact(unit),
-                    "§7Seller: §f"+auctions.getString(root+".seller-name","Unknown"),"§eClick to purchase"));
-            shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
+            List<String> lore=new ArrayList<>(List.of("§7Listing: §f#"+id,"§7Total: §a"+formatCompact(total),"§7Unit: §a"+formatCompact(unit),
+                    "§7Seller: §f"+sellerName,"§7Category: §f"+auctionCategory(item.getType()),
+                    favorite?"§d♥ Favorited":"§7☆ Not favorited","§eClick to purchase","§eShift-click to favorite"));
+            meta.setLore(lore);shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
         }
-        ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
-        im.setLore(List.of("§7Click a listing to begin purchase.","§7Use /ah list <total-price> to list","§7the item in your main hand."));
-        info.setItemMeta(im);inv.setItem(49,info);
-        inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING", List.of("§7Open the listing creation menu.", "§7Hold the item you want to sell.")));
-        ItemStack listingsButton=new ItemStack(Material.CHEST);ItemMeta lm=listingsButton.getItemMeta();
-        lm.setDisplayName("§e§lMY LISTINGS");lm.setLore(List.of("§7View your active and expired listings."));
-        listingsButton.setItemMeta(lm);inv.setItem(53,listingsButton);
+        if(ids.isEmpty()) inv.setItem(22,guiButton(Material.PAPER,"§7No matching listings",List.of("§7Try another search or category.")));
+        inv.setItem(45,guiButton(Material.COMPASS,"§b§lSEARCH",List.of("§7Current: "+(query.isBlank()?"All listings":query),"§7Use /ah search <text>","§7Use /ah clear to reset.")));
+        inv.setItem(46,guiButton(Material.HOPPER,"§e§lCATEGORY: "+category.toUpperCase(Locale.ROOT),List.of("§7Click to cycle categories.","§7Available: all, blocks, tools, armor, weapons, food, misc")));
+        inv.setItem(47,guiButton(favoritesOnly?Material.GLOWSTONE_DUST:Material.PAPER,"§d§l"+(favoritesOnly?"FAVORITES ONLY":"SHOW FAVORITES"),List.of("§7Click to toggle your favorites filter.","§7Shift-click a listing to save it.")));
+        inv.setItem(48,guiButton(Material.WRITABLE_BOOK,"§a§lCREATE LISTING",List.of("§7Open the listing creation menu.","§7Hold the item you want to sell.")));
+        inv.setItem(49,guiButton(Material.BOOK,"§6Auction House",List.of("§7Click a listing to begin purchase.","§7Listings remain active for 24 hours.","§7Favorites are saved per player.")));
+        inv.setItem(53,guiButton(Material.CHEST,"§e§lMY LISTINGS",List.of("§7Renew expired listings or return items.")));
         p.openInventory(inv);
     }
 
@@ -764,7 +791,25 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 pendingGuiCreations.put(p.getUniqueId(),draft);
                 openAuctionCreationGui(p);
             } else if(raw==53)openMyAuctionListings(p);
-            else if(raw<h.ids.size())auctionCommand(p,new String[]{"buy",h.ids.get(raw)});
+            else if(raw==45){p.sendMessage("§eSearch listings with §f/ah search <text>§e. Reset with §f/ah clear§e.");}
+            else if(raw==46){
+                List<String> categories=List.of("all","blocks","tools","armor","weapons","food","misc");
+                String current=auctionCategory.getOrDefault(p.getUniqueId(),"all");
+                int next=(categories.indexOf(current)+1)%categories.size();
+                auctionCategory.put(p.getUniqueId(),categories.get(next));openAuctionGui(p);
+            } else if(raw==47){
+                if(!auctionFavoritesOnly.add(p.getUniqueId()))auctionFavoritesOnly.remove(p.getUniqueId());
+                openAuctionGui(p);
+            } else if(raw<h.ids.size()){
+                String id=h.ids.get(raw);
+                if(e.isShiftClick()){
+                    String key="favorites."+p.getUniqueId()+"."+id;
+                    boolean favorite=!auctions.getBoolean(key,false);
+                    auctions.set(key,favorite?true:null);saveAuctions();
+                    p.sendMessage(favorite?"§dAdded listing #"+id+" to favorites.":"§7Removed listing #"+id+" from favorites.");
+                    openAuctionGui(p);
+                } else auctionCommand(p,new String[]{"buy",id});
+            }
         }
         else if(h.type.equals("ahmine")){
             if(raw<h.ids.size()){
@@ -3445,6 +3490,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         expireAuctions();
         if(args.length==0||args[0].equalsIgnoreCase("browse")){openAuctionGui(player);return true;}
+        if(args[0].equalsIgnoreCase("search")){
+            if(args.length<2){player.sendMessage("§cUsage: /ah search <text>");return true;}
+            auctionSearch.put(player.getUniqueId(),String.join(" ",java.util.Arrays.copyOfRange(args,1,args.length)).toLowerCase(Locale.ROOT));
+            openAuctionGui(player);return true;
+        }
+        if(args[0].equalsIgnoreCase("category")){
+            if(args.length!=2){player.sendMessage("§cUsage: /ah category <all|blocks|tools|armor|weapons|food|misc>");return true;}
+            String category=args[1].toLowerCase(Locale.ROOT);
+            if(!List.of("all","blocks","tools","armor","weapons","food","misc").contains(category)){player.sendMessage("§cUnknown category.");return true;}
+            auctionCategory.put(player.getUniqueId(),category);openAuctionGui(player);return true;
+        }
+        if(args[0].equalsIgnoreCase("favorites")){if(!auctionFavoritesOnly.add(player.getUniqueId()))auctionFavoritesOnly.remove(player.getUniqueId());openAuctionGui(player);return true;}
+        if(args[0].equalsIgnoreCase("clear")){auctionSearch.remove(player.getUniqueId());auctionCategory.remove(player.getUniqueId());auctionFavoritesOnly.remove(player.getUniqueId());openAuctionGui(player);return true;}
         switch (args[0].toLowerCase()) {
             case "list" -> {
                 if (args.length != 2) {
