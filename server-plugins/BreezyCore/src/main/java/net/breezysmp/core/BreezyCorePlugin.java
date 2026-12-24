@@ -1789,6 +1789,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void createScoreboard(Player player) {
         var manager = Bukkit.getScoreboardManager();
         if (manager == null) return;
+        if (!social.getBoolean("settings." + player.getUniqueId() + ".scoreboard-enabled", true)) {
+            player.setScoreboard(manager.getMainScoreboard());
+            return;
+        }
         Scoreboard board = manager.getNewScoreboard();
         Objective objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
@@ -1808,6 +1812,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private void updateScoreboard(Player player) {
         UUID uuid = player.getUniqueId();
+        if (!social.getBoolean("settings." + uuid + ".scoreboard-enabled", true)) {
+            var manager = Bukkit.getScoreboardManager();
+            if (manager != null) player.setScoreboard(manager.getMainScoreboard());
+            return;
+        }
         Objective objective = playerObjectives.get(uuid);
         Scoreboard board = playerBoards.get(uuid);
         if (objective == null || board == null) return;
@@ -1865,6 +1874,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onGlobalChat(AsyncPlayerChatEvent event) {
+        event.getRecipients().removeIf(recipient ->
+                !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
         long now = System.currentTimeMillis();
         UUID uuid = event.getPlayer().getUniqueId();
         Long previous = lastChatMessage.putIfAbsent(uuid, now);
@@ -2321,6 +2332,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (args.length != 1) { requester.sendMessage("Usage: /tpa <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (!social.getBoolean("settings." + target.getUniqueId() + ".tpa-enabled", true)) {
+            requester.sendMessage("That player is not accepting teleport requests."); return true;
+        }
         if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
         tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
         requester.sendMessage("Teleport request sent to " + target.getName() + ".");
@@ -2452,32 +2466,63 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean settingsCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
-        Inventory inventory = Bukkit.createInventory(null, 27, "§8Breezy Settings");
-        inventory.setItem(11, settingItem(social.getBoolean("settings." + player.getUniqueId() + ".friend-alerts", true)
-                ? Material.LIME_DYE : Material.GRAY_DYE, "Friend Join Alerts",
-                social.getBoolean("settings." + player.getUniqueId() + ".friend-alerts", true) ? "ON" : "OFF"));
-        inventory.setItem(15, settingItem(social.getBoolean("settings." + player.getUniqueId() + ".pm-enabled", true)
-                ? Material.LIME_DYE : Material.GRAY_DYE, "Private Messages",
-                social.getBoolean("settings." + player.getUniqueId() + ".pm-enabled", true) ? "ON" : "OFF"));
+        UUID id = player.getUniqueId();
+        Inventory inventory = Bukkit.createInventory(null, 45, "§8Breezy Settings");
+        inventory.setItem(4, settingItem(Material.COMPASS, "§b§lBREEZY SETTINGS", "Click an option to toggle it"));
+        inventory.setItem(10, settingItem(Material.PAPER, "§e§lCHAT", "Chat preferences"));
+        inventory.setItem(12, settingItem(Material.BELL, "§e§lNOTIFICATIONS", "Choose which alerts you receive"));
+        inventory.setItem(14, settingItem(Material.ENDER_PEARL, "§e§lGAMEPLAY", "Gameplay preferences"));
+        inventory.setItem(16, settingItem(Material.PAINTING, "§e§lVISUALS", "Display preferences"));
+        inventory.setItem(19, settingToggle(id, "public-chat", "Public Chat", Material.WRITABLE_BOOK));
+        inventory.setItem(20, settingToggle(id, "pm-enabled", "Private Messages", Material.PAPER));
+        inventory.setItem(21, settingToggle(id, "friend-alerts", "Friend Join Alerts", Material.PLAYER_HEAD));
+        inventory.setItem(22, settingToggle(id, "payment-alerts", "Payment Alerts", Material.GOLD_INGOT));
+        inventory.setItem(23, settingToggle(id, "auction-alerts", "Auction Alerts", Material.CHEST));
+        inventory.setItem(24, settingToggle(id, "order-alerts", "Order Alerts", Material.BARREL));
+        inventory.setItem(25, settingToggle(id, "tpa-enabled", "Teleport Requests", Material.ENDER_PEARL));
+        inventory.setItem(28, settingToggle(id, "scoreboard-enabled", "Scoreboard", Material.OAK_SIGN));
+        inventory.setItem(40, settingItem(Material.BARRIER, "§cClose", "Close this menu"));
         player.openInventory(inventory);
         return true;
+    }
+
+    private ItemStack settingToggle(UUID id, String key, String name, Material icon) {
+        boolean enabled = social.getBoolean("settings." + id + "." + key, true);
+        return settingItem(enabled ? Material.LIME_DYE : Material.GRAY_DYE,
+                (enabled ? "§a" : "§c") + name, enabled ? "ON" : "OFF");
     }
 
     @EventHandler
     public void onSettingsClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player) || !"§8Breezy Settings".equals(event.getView().getTitle())) return;
         event.setCancelled(true);
-        if (event.getRawSlot() == 11) {
-            String path = "settings." + player.getUniqueId() + ".friend-alerts";
-            social.set(path, !social.getBoolean(path, true));
-            saveSocial();
-            settingsCommand(player);
-        } else if (event.getRawSlot() == 15) {
-            String path = "settings." + player.getUniqueId() + ".pm-enabled";
-            social.set(path, !social.getBoolean(path, true));
-            saveSocial();
-            settingsCommand(player);
+        int slot = event.getRawSlot();
+        if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) return;
+        if (slot == 40) { player.closeInventory(); return; }
+        String key = switch (slot) {
+            case 19 -> "public-chat";
+            case 20 -> "pm-enabled";
+            case 21 -> "friend-alerts";
+            case 22 -> "payment-alerts";
+            case 23 -> "auction-alerts";
+            case 24 -> "order-alerts";
+            case 25 -> "tpa-enabled";
+            case 28 -> "scoreboard-enabled";
+            default -> null;
+        };
+        if (key == null) return;
+        String path = "settings." + player.getUniqueId() + "." + key;
+        boolean enabled = !social.getBoolean(path, true);
+        social.set(path, enabled);
+        saveSocial();
+        if (key.equals("scoreboard-enabled")) {
+            if (enabled) createScoreboard(player);
+            else {
+                var manager = Bukkit.getScoreboardManager();
+                if (manager != null) player.setScoreboard(manager.getMainScoreboard());
+            }
         }
+        settingsCommand(player);
     }
 
     private boolean messageCommand(CommandSender sender, String[] args) {
@@ -3300,7 +3345,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveBalances();
         recordTransaction("PAY", payer.getUniqueId(), recipient.getUniqueId(), amount, "Player payment");
         payer.sendMessage("You paid " + recipient.getName() + " " + format(amount) + ".");
-        recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
+        if (social.getBoolean("settings." + recipient.getUniqueId() + ".payment-alerts", true))
+            recipient.sendMessage("You received " + format(amount) + " from " + payer.getName() + ".");
         return true;
     }
 
@@ -3490,7 +3536,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
                 player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + formatCompact(price) + ".");
                 Player sellerOnline = Bukkit.getPlayer(seller);
-                if (sellerOnline != null) sellerOnline.sendMessage("Your auction #" + id + " sold for " + formatCompact(price) + ".");
+                if (sellerOnline != null && social.getBoolean("settings." + seller + ".auction-alerts", true))
+                    sellerOnline.sendMessage("Your auction #" + id + " sold for " + formatCompact(price) + ".");
                 return true;
             }
             case "cancel" -> {
@@ -3657,7 +3704,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 saveOrders();
                 recordTransaction("ORDER_FULFILL", buyer, player.getUniqueId(), price, "Buy order #" + id);
                 player.sendMessage("Fulfilled order #" + id + " and received " + formatCompact(price) + ".");
-                if (onlineBuyer != null) onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
+                if (onlineBuyer != null && social.getBoolean("settings." + buyer + ".order-alerts", true))
+                    onlineBuyer.sendMessage("Your buy order #" + id + " was fulfilled.");
                 return true;
             }
             case "cancel" -> {
