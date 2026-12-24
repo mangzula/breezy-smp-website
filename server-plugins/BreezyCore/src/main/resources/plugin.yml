@@ -133,7 +133,7 @@ commands:
     permission: breezycore.mangcoins
   ah:
     description: Browse and manage auction house listings.
-    usage: /ah [browse|list|buy|confirm|cancel]
+    usage: /ah [browse|search <text>|category <name>|favorites|clear|list|buy|confirm|cancel]
     aliases: [auctionhouse, auction]
     permission: breezycore.ah
   baltop:
