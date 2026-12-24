@@ -1983,6 +1983,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         @Override public Inventory getInventory() { return null; }
     }
 
+    @EventHandler public void homeShopDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof HomeShopHolder) event.setCancelled(true);
+    }
+
     @EventHandler public void homeShopClick(InventoryClickEvent event) {
         if (!(event.getInventory().getHolder() instanceof HomeShopHolder)) return;
         event.setCancelled(true);
