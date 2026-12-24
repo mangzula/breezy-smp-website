@@ -1817,7 +1817,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "storm" -> "§c[Storm]";
             default -> "§7[Member]";
         };
-        String subscriptionTag = subscriptionHomeBonus(uuid) > 0 ? " §d[Breezy+]" : "";
+        String subscriptionTag = switch (mangcoinsConfig.getString("subscriptions." + uuid + ".plan", "")) {
+            case "breezy-plus" -> " §d[Breezy+]";
+            case "breezy-plus-plus" -> " §d[Breezy++]";
+            case "breezy-plus-plus-plus" -> " §d[Breezy+++]";
+            default -> "";
+        };
+        if (subscriptionHomeBonus(uuid) == 0) subscriptionTag = "";
         player.setPlayerListName(rankName + " §f" + player.getName() + subscriptionTag);
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
         List<String> lines = List.of(
