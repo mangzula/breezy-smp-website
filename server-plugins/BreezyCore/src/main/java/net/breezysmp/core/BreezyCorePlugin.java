@@ -1956,12 +1956,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         inv.setItem(4, homeGuiItem(Material.SUNFLOWER, "§6Mangcoins: §e" + coins,
                 "§7Permanent home upgrades", "§7Purchased: " + bought + "/2",
                 "§7Current limit: " + homeLimit(uuid)));
-        inv.setItem(11, homeGuiItem(bought < 1 ? Material.LIME_DYE : Material.BARRIER,
-                bought < 1 ? "§aBuy +1 home — 150 Mangcoins" : "§cFirst upgrade purchased",
-                "§7Adds one permanent home slot.", bought < 1 ? "§eClick to purchase" : "§7Maximum two upgrades."));
-        inv.setItem(15, homeGuiItem(bought < 2 ? Material.LIME_DYE : Material.BARRIER,
-                bought < 2 ? "§aBuy +2 homes — 300 Mangcoins" : "§cSecond upgrade purchased",
-                "§7Adds two permanent home slots.", bought < 2 ? "§eClick to purchase" : "§7Maximum two upgrades."));
+        inv.setItem(11, homeGuiItem(Material.BOOK, "§eUpgrade progress",
+                "§7Each purchase adds one permanent home.",
+                "§7Cost: 150 Mangcoins each.",
+                "§7Purchases remaining: " + (2 - bought)));
+        inv.setItem(13, homeGuiItem(bought < 2 ? Material.LIME_DYE : Material.BARRIER,
+                bought < 2 ? "§aBuy +1 home — 150 Mangcoins" : "§cAll upgrades purchased",
+                "§7Adds one permanent home slot.",
+                bought < 2 ? "§eClick to purchase" : "§7Maximum two purchases per player."));
         inv.setItem(22, homeGuiItem(Material.BOOK, "§bBreezy+ subscriptions",
                 "§7Breezy+ +9 homes — $2.49/month",
                 "§7Breezy++ +27 homes — $4.99/month",
@@ -1979,8 +1981,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(event.getInventory().getHolder() instanceof HomeShopHolder)) return;
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player) || !event.isLeftClick()) return;
-        int amount = event.getRawSlot() == 11 ? 1 : event.getRawSlot() == 15 ? 2 : 0;
-        if (amount == 0) return;
+        if (event.getRawSlot() != 13) return;
+        int amount = 1;
         UUID uuid = player.getUniqueId();
         int bought = purchasedHomeBonus(uuid);
         if (bought + amount > 2) { player.sendMessage("§cYou can purchase a maximum of two home upgrades."); return; }
@@ -2006,17 +2008,28 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String root = uuid + ".homes";
         ConfigurationSection section = homes.getConfigurationSection(root);
         if (section == null) return;
+        List<String> subscriptionHomes = new ArrayList<>();
+        int permanentCount = 0;
+        for (String name : section.getKeys(false)) {
+            if (homes.getBoolean(root + "." + name + ".subscription-slot", false)) subscriptionHomes.add(name);
+            else permanentCount++;
+        }
+        Collections.sort(subscriptionHomes);
+        int keepAsPermanent = Math.max(0, permanentHomeLimit(uuid) - permanentCount);
         boolean changed = false;
-        for (String name : new ArrayList<>(section.getKeys(false))) {
-            if (homes.getBoolean(root + "." + name + ".subscription-slot", false)) {
+        for (int i = 0; i < subscriptionHomes.size(); i++) {
+            String name = subscriptionHomes.get(i);
+            if (i < keepAsPermanent) {
+                homes.set(root + "." + name + ".subscription-slot", false);
+            } else {
                 homes.set(root + "." + name, null);
-                changed = true;
             }
+            changed = true;
         }
         if (changed) {
             saveHomes();
             Player online = Bukkit.getPlayer(uuid);
-            if (online != null) online.sendMessage("§eYour Breezy+ subscription expired. Homes saved in subscription slots have been removed.");
+            if (online != null) online.sendMessage("§eYour Breezy+ subscription expired. Subscription-only homes were removed; any slots covered by permanent upgrades were kept.");
         }
     }
 
