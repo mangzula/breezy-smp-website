@@ -2488,8 +2488,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private ItemStack settingToggle(UUID id, String key, String name, Material icon) {
         boolean enabled = social.getBoolean("settings." + id + "." + key, true);
-        return settingItem(enabled ? Material.LIME_DYE : Material.GRAY_DYE,
-                (enabled ? "§a" : "§c") + name, enabled ? "ON" : "OFF");
+        ItemStack item = new ItemStack(icon);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName((enabled ? "§a" : "§c") + name);
+            meta.setLore(List.of("§7Status: " + (enabled ? "§aON" : "§cOFF"), "§8Click to toggle"));
+            item.setItemMeta(meta);
+        }
+        return item;
     }
 
     @EventHandler
