@@ -48,3 +48,12 @@ jobs:
           node --check functions/api/store/deliveries.js
           node --check functions/api/store/deliveries/ack.js
           node --check functions/api/server/player-data.js
+          node -e 'const fs=require("node:fs"); const html=fs.readFileSync("public/login.html","utf8"); const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]; if(scripts.length!==1) throw new Error("Expected one dashboard script"); fs.writeFileSync("/tmp/breezy-login.js",scripts[0][1]);'
+          node --check /tmp/breezy-login.js
+          python - <<'PY'
+          import sqlite3
+          from pathlib import Path
+          db = sqlite3.connect(":memory:")
+          db.executescript(Path("migrations/0005_breezy_subscriptions.sql").read_text())
+          print("Breezy+ D1 migration SQL parsed successfully.")
+          PY
