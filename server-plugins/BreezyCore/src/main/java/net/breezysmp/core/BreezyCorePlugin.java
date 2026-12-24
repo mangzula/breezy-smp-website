@@ -2050,6 +2050,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String name = args.length == 0 ? "home" : args[0].toLowerCase();
         if (!name.matches("[a-z0-9_-]{1,16}")) { player.sendMessage("Home names can use letters, numbers, _ and - (max 16)."); return true; }
         UUID uuid = player.getUniqueId();
+        if (subscriptionHomeBonus(uuid) == 0) expireSubscriptionHomes(uuid);
         String root = uuid + ".homes";
         ConfigurationSection section = homes.getConfigurationSection(root);
         boolean replacing = section != null && section.contains(name);
@@ -2097,6 +2098,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String name = args.length == 0 ? "home" : args[0].toLowerCase();
         String root = player.getUniqueId() + ".homes." + name;
         if (!homes.contains(root + ".world")) { player.sendMessage("That home does not exist."); return true; }
+        if (homes.getBoolean(root + ".subscription-slot", false) && subscriptionHomeBonus(player.getUniqueId()) == 0) {
+            expireSubscriptionHomes(player.getUniqueId());
+            player.sendMessage("§cThat home used an expired Breezy+ slot and is no longer available.");
+            return true;
+        }
         World world = Bukkit.getWorld(homes.getString(root + ".world", ""));
         if (world == null) { player.sendMessage("That home's world is unavailable."); return true; }
         Location destination = new Location(world, homes.getDouble(root + ".x"), homes.getDouble(root + ".y"),
