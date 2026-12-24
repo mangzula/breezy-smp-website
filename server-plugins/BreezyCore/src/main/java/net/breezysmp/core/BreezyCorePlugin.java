@@ -91,7 +91,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Runnable players = () -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
-                case "bounties" -> { choices.add("list"); players.run(); }
+                case "bounties", "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
+                case "bounties" -> choices.add("list");
                 case "ah" -> choices.addAll(List.of("history", "list", "buy", "confirm", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
@@ -121,7 +122,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
         } else if (args.length == 2) {
             switch (cmd) {
-                case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
+                case "pay", "msg", "tpa", "ignore" -> { }
                 case "friend" -> {
                     if (Set.of("add", "accept", "remove").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
                 }
@@ -167,7 +168,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         } else if (args.length == 3) {
             if (cmd.equals("mangcoins") && sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("game"))
                 choices.addAll(List.of("1", "5", "10", "25", "50"));
-            if (cmd.equals("breezygive")) choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangohoe", "breezesword", "breezespear", "breezetotem"));
             if (cmd.equals("crate") && args[0].equalsIgnoreCase("give")) choices.addAll(List.of("combat", "elite", "breeze"));
         }
         return choices.stream().filter(v -> v.toLowerCase(Locale.ROOT).startsWith(prefix))
