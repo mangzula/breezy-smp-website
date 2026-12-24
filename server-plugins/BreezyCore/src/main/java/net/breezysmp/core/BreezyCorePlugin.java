@@ -82,13 +82,44 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
-    // Hide redundant namespaced command entries from the client command list.
-    // The normal commands and their aliases remain available.
+    // Command-specific suggestions: never suggest player names for commands that do not take a player.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        String name = command.getName().toLowerCase(Locale.ROOT);
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
-        return Bukkit.getOnlinePlayers().stream().map(Player::getName)
-                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
-                .sorted(String.CASE_INSENSITIVE_ORDER).collect(Collectors.toList());
+        List<String> choices = new ArrayList<>();
+        java.util.function.Consumer<String> addPlayers = ignored -> Bukkit.getOnlinePlayers().stream()
+                .map(Player::getName).forEach(choices::add);
+        if (args.length == 1) {
+            switch (name) {
+                case "bounties", "bounty" -> { if (sender.hasPermission("breezycore.admin")) choices.add("add"); }
+                case "ah" -> choices.addAll(List.of("browse", "search", "category", "favorites", "clear", "list", "buy", "confirm", "cancel", "history"));
+                case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
+                case "mangcoins" -> { if (sender.hasPermission("breezycore.admin")) choices.addAll(List.of("give", "giveaway", "game", "panel")); }
+                case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
+                case "home" -> choices.add("rename");
+                default -> { }
+            }
+        } else if (args.length == 2) {
+            switch (name) {
+                case "pay", "msg", "tpa", "ignore", "breezygive" -> addPlayers.accept("");
+                case "friend" -> { if (Set.of("add", "accept", "remove").contains(args[0].toLowerCase(Locale.ROOT))) addPlayers.accept(""); }
+                case "bounties", "bounty" -> { if (args[0].equalsIgnoreCase("add") && sender.hasPermission("breezycore.admin")) addPlayers.accept(""); }
+                case "mangcoins" -> { if (args[0].equalsIgnoreCase("give") && sender.hasPermission("breezycore.admin")) addPlayers.accept(""); }
+                case "ah" -> {
+                    if (args[0].equalsIgnoreCase("category")) choices.addAll(List.of("all", "blocks", "tools", "armor", "weapons", "food", "misc"));
+                }
+                case "mangcoins" -> { }
+                default -> { }
+            }
+            if (name.equals("mangcoins") && args[0].equalsIgnoreCase("game") && sender.hasPermission("breezycore.admin"))
+                choices.addAll(List.of("item", "math", "scramble", "trivia", "guess", "reaction", "mobquiz", "missing"));
+        } else if (args.length == 3) {
+            if (name.equals("mangcoins") && args[0].equalsIgnoreCase("game")
+                    && (args[1].equalsIgnoreCase("mobquiz") || args[1].equalsIgnoreCase("missing"))
+                    && sender.hasPermission("breezycore.admin")) choices.addAll(List.of("easy", "medium", "hard"));
+        }
+        return choices.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).collect(Collectors.toList());
     }
 
     @EventHandler
