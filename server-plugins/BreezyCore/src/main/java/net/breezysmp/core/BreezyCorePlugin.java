@@ -239,6 +239,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         applyStoreRank(event.getPlayer());
+        if (subscriptionHomeBonus(uuid) == 0) expireSubscriptionHomes(uuid);
         if (!balances.containsKey(uuid)) {
             balances.put(uuid, startingBalance);
             saveBalances();
@@ -1078,6 +1079,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             case "mangcoins" -> mangcoinsCommand(sender, args);
             case "orders" -> ordersCommand(sender, args);
+            case "homeshop" -> homeShopCommand(sender);
             case "sethome" -> setHomeCommand(sender, args);
             case "home" -> homeCommand(sender, args);
             case "delhome" -> deleteHomeCommand(sender, args);
@@ -1900,28 +1902,142 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return dx * dx + dz * dz <= 200.0 * 200.0;
     }
 
+    private int rankHomeBonus(UUID uuid) {
+        return switch (mangcoinsConfig.getString("store-ranks." + uuid, "").toLowerCase(Locale.ROOT)) {
+            case "breeze" -> 5;
+            case "gust" -> 10;
+            case "storm" -> 15;
+            default -> 0;
+        };
+    }
+
+    private int purchasedHomeBonus(UUID uuid) {
+        return Math.min(2, Math.max(0, mangcoinsConfig.getInt("home-upgrades." + uuid, 0)));
+    }
+
+    private int subscriptionHomeBonus(UUID uuid) {
+        String path = "subscriptions." + uuid;
+        long expires = mangcoinsConfig.getLong(path + ".expires-at", 0L);
+        if (expires <= System.currentTimeMillis() / 1000L) return 0;
+        return switch (mangcoinsConfig.getString(path + ".plan", "").toLowerCase(Locale.ROOT)) {
+            case "breezy-plus" -> 9;
+            case "breezy-plus-plus" -> 27;
+            case "breezy-plus-plus-plus" -> 90;
+            default -> 0;
+        };
+    }
+
+    private int permanentHomeLimit(UUID uuid) {
+        return 3 + purchasedHomeBonus(uuid) + rankHomeBonus(uuid);
+    }
+
+    private int homeLimit(UUID uuid) {
+        return permanentHomeLimit(uuid) + subscriptionHomeBonus(uuid);
+    }
+
+    private boolean homeShopCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        UUID uuid = player.getUniqueId();
+        int bought = purchasedHomeBonus(uuid);
+        int coins = mangcoins.getOrDefault(uuid, 0);
+        Inventory inv = Bukkit.createInventory(new HomeShopHolder(), 27, "§8Home Upgrades");
+        ItemStack pane = homeGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 27; i++) inv.setItem(i, pane);
+        inv.setItem(4, homeGuiItem(Material.SUNFLOWER, "§6Mangcoins: §e" + coins,
+                "§7Permanent home upgrades", "§7Purchased: " + bought + "/2",
+                "§7Current limit: " + homeLimit(uuid)));
+        inv.setItem(11, homeGuiItem(bought < 1 ? Material.LIME_DYE : Material.BARRIER,
+                bought < 1 ? "§aBuy +1 home — 150 Mangcoins" : "§cFirst upgrade purchased",
+                "§7Adds one permanent home slot.", bought < 1 ? "§eClick to purchase" : "§7Maximum two upgrades."));
+        inv.setItem(15, homeGuiItem(bought < 2 ? Material.LIME_DYE : Material.BARRIER,
+                bought < 2 ? "§aBuy +2 homes — 300 Mangcoins" : "§cSecond upgrade purchased",
+                "§7Adds two permanent home slots.", bought < 2 ? "§eClick to purchase" : "§7Maximum two upgrades."));
+        inv.setItem(22, homeGuiItem(Material.BOOK, "§bBreezy+ subscriptions",
+                "§7Breezy+ +9 homes — $2.49/month",
+                "§7Breezy++ +27 homes — $4.99/month",
+                "§7Breezy+++ +90 homes — $8.49/month",
+                "§7Manage subscriptions on the website."));
+        player.openInventory(inv);
+        return true;
+    }
+
+    private static final class HomeShopHolder implements org.bukkit.inventory.InventoryHolder {
+        @Override public Inventory getInventory() { return null; }
+    }
+
+    @EventHandler public void homeShopClick(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof HomeShopHolder)) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player player) || !event.isLeftClick()) return;
+        int amount = event.getRawSlot() == 11 ? 1 : event.getRawSlot() == 15 ? 2 : 0;
+        if (amount == 0) return;
+        UUID uuid = player.getUniqueId();
+        int bought = purchasedHomeBonus(uuid);
+        if (bought + amount > 2) { player.sendMessage("§cYou can purchase a maximum of two home upgrades."); return; }
+        int cost = amount * 150;
+        int balance = mangcoins.getOrDefault(uuid, 0);
+        if (balance < cost) { player.sendMessage("§cYou need " + cost + " Mangcoins for this upgrade."); return; }
+        int oldBalance = balance;
+        String path = "home-upgrades." + uuid;
+        int oldBought = bought;
+        mangcoins.put(uuid, balance - cost);
+        mangcoinsConfig.set(path, bought + amount);
+        if (!saveMangcoins()) {
+            mangcoins.put(uuid, oldBalance);
+            mangcoinsConfig.set(path, oldBought == 0 ? null : oldBought);
+            player.sendMessage("§cPurchase failed: your balance could not be saved.");
+            return;
+        }
+        player.sendMessage("§aPurchased " + amount + " permanent home slot(s) for " + cost + " Mangcoins!");
+        homeShopCommand(player);
+    }
+
+    private void expireSubscriptionHomes(UUID uuid) {
+        String root = uuid + ".homes";
+        ConfigurationSection section = homes.getConfigurationSection(root);
+        if (section == null) return;
+        boolean changed = false;
+        for (String name : new ArrayList<>(section.getKeys(false))) {
+            if (homes.getBoolean(root + "." + name + ".subscription-slot", false)) {
+                homes.set(root + "." + name, null);
+                changed = true;
+            }
+        }
+        if (changed) {
+            saveHomes();
+            Player online = Bukkit.getPlayer(uuid);
+            if (online != null) online.sendMessage("§eYour Breezy+ subscription expired. Homes saved in subscription slots have been removed.");
+        }
+    }
+
     private boolean setHomeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (args.length > 1) { player.sendMessage("Usage: /sethome [name]"); return true; }
         if (isSpawnSafe(player.getLocation())) { player.sendMessage("You cannot set a home inside the spawn safe zone."); return true; }
         String name = args.length == 0 ? "home" : args[0].toLowerCase();
         if (!name.matches("[a-z0-9_-]{1,16}")) { player.sendMessage("Home names can use letters, numbers, _ and - (max 16)."); return true; }
-        String root = player.getUniqueId() + ".homes";
+        UUID uuid = player.getUniqueId();
+        String root = uuid + ".homes";
         ConfigurationSection section = homes.getConfigurationSection(root);
-        if (section == null || !section.contains(name)) {
-            int count = section == null ? 0 : section.getKeys(false).size();
-            if (count >= 3) { player.sendMessage("You have reached the default limit of 3 homes."); return true; }
+        boolean replacing = section != null && section.contains(name);
+        int count = section == null ? 0 : section.getKeys(false).size();
+        int limit = homeLimit(uuid);
+        if (!replacing && count >= limit) {
+            player.sendMessage("§cYou have reached your home limit (" + count + "/" + limit + "). Upgrade with /homeshop or Breezy+.");
+            return true;
         }
         Location loc = player.getLocation();
         String home = root + "." + name;
+        boolean subscriptionSlot = !replacing && count >= permanentHomeLimit(uuid);
         homes.set(home + ".world", loc.getWorld().getName());
         homes.set(home + ".x", loc.getX());
         homes.set(home + ".y", loc.getY());
         homes.set(home + ".z", loc.getZ());
         homes.set(home + ".yaw", loc.getYaw());
         homes.set(home + ".pitch", loc.getPitch());
+        homes.set(home + ".subscription-slot", subscriptionSlot);
         saveHomes();
-        player.sendMessage("Saved home '" + name + "'.");
+        player.sendMessage("Saved home '" + name + "' (" + (count + (replacing ? 0 : 1)) + "/" + limit + ").");
         return true;
     }
 
@@ -1963,8 +2079,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private static final class HomesGui implements org.bukkit.inventory.InventoryHolder {
         final boolean confirm;
         final String name;
+        final int page;
         final java.util.Map<Integer,String> slots = new java.util.HashMap<>();
-        HomesGui(boolean confirm, String name) { this.confirm=confirm; this.name=name; }
+        HomesGui(boolean confirm, String name, int page) { this.confirm=confirm; this.name=name; this.page=page; }
         @Override public Inventory getInventory() { return null; }
     }
 
@@ -1978,51 +2095,80 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void openHomesGui(Player p, boolean confirm, String name) {
-        HomesGui holder=new HomesGui(confirm,name);
-        Inventory inv=Bukkit.createInventory(holder,27,confirm?"§8Delete home?":"§8Your Homes");
-        ItemStack border=homeGuiItem(Material.GRAY_STAINED_GLASS_PANE," ");
-        for(int i=0;i<27;i++) inv.setItem(i,border);
-        if(confirm) {
-            inv.setItem(11,homeGuiItem(Material.LIME_WOOL,"§aConfirm delete","§7Delete "+name));
-            inv.setItem(15,homeGuiItem(Material.RED_WOOL,"§cCancel"));
+        openHomesGui(p, confirm, name, 0);
+    }
+
+    private void openHomesGui(Player p, boolean confirm, String name, int page) {
+        HomesGui holder = new HomesGui(confirm, name, page);
+        Inventory inv = Bukkit.createInventory(holder, 54, confirm ? "§8Delete home?" : "§8Your Homes");
+        ItemStack border = homeGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 54; i++) inv.setItem(i, border);
+        if (confirm) {
+            inv.setItem(20, homeGuiItem(Material.LIME_WOOL, "§aConfirm delete", "§7Delete " + name));
+            inv.setItem(24, homeGuiItem(Material.RED_WOOL, "§cCancel"));
         } else {
-            ConfigurationSection section=homes.getConfigurationSection(p.getUniqueId()+".homes");
-            java.util.List<String> names=section==null?new java.util.ArrayList<>():new java.util.ArrayList<>(section.getKeys(false));
-            java.util.Collections.sort(names);
-            int[] slots={11,13,15};
-            for(int i=0;i<Math.min(names.size(),slots.length);i++) {
-                String n=names.get(i); int slot=slots[i]; holder.slots.put(slot,n);
-                inv.setItem(slot,homeGuiItem(Material.RED_BED,"§e"+n,"§7World: "+homes.getString(p.getUniqueId()+".homes."+n+".world","unknown"),"§aLeft click: teleport","§cRight click: delete","§eShift + left click: rename"));
+            ConfigurationSection section = homes.getConfigurationSection(p.getUniqueId() + ".homes");
+            List<String> names = section == null ? new ArrayList<>() : new ArrayList<>(section.getKeys(false));
+            Collections.sort(names);
+            int[] slots = {10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34};
+            int pages = Math.max(1, (names.size() + slots.length - 1) / slots.length);
+            int safePage = Math.max(0, Math.min(page, pages - 1));
+            holder = new HomesGui(false, "", safePage);
+            inv = Bukkit.createInventory(holder, 54, "§8Your Homes §7(" + (safePage + 1) + "/" + pages + ")");
+            for (int i = 0; i < 54; i++) inv.setItem(i, border);
+            int begin = safePage * slots.length;
+            for (int i = begin; i < Math.min(names.size(), begin + slots.length); i++) {
+                String n = names.get(i);
+                int slot = slots[i - begin];
+                holder.slots.put(slot, n);
+                boolean subscription = homes.getBoolean(p.getUniqueId() + ".homes." + n + ".subscription-slot", false);
+                inv.setItem(slot, homeGuiItem(Material.RED_BED, "§e" + n,
+                        "§7World: " + homes.getString(p.getUniqueId() + ".homes." + n + ".world", "unknown"),
+                        subscription ? "§dBreezy+ slot" : "§aPermanent slot",
+                        "§aLeft click: teleport", "§cRight click: delete", "§eShift + left click: rename"));
             }
-            inv.setItem(22,homeGuiItem(names.size()<3?Material.LIME_DYE:Material.GRAY_DYE,"§aCreate home","§7"+names.size()+"/3 homes","§7Saves your current location."));
+            inv.setItem(4, homeGuiItem(Material.MAP, "§6Homes: " + names.size() + "/" + homeLimit(p.getUniqueId()),
+                    "§7Permanent limit: " + permanentHomeLimit(p.getUniqueId()),
+                    "§7Subscription slots: " + subscriptionHomeBonus(p.getUniqueId())));
+            inv.setItem(49, homeGuiItem(names.size() < homeLimit(p.getUniqueId()) ? Material.LIME_DYE : Material.GRAY_DYE,
+                    "§aCreate home", "§7" + names.size() + "/" + homeLimit(p.getUniqueId()), "§7Saves your current location."));
+            if (safePage > 0) inv.setItem(45, homeGuiItem(Material.ARROW, "§ePrevious page"));
+            if (safePage + 1 < pages) inv.setItem(53, homeGuiItem(Material.ARROW, "§eNext page"));
         }
         p.openInventory(inv);
     }
 
     @EventHandler public void homesGuiClick(InventoryClickEvent e) {
-        if(!(e.getInventory().getHolder() instanceof HomesGui h)) return;
+        if (!(e.getInventory().getHolder() instanceof HomesGui h)) return;
         e.setCancelled(true);
-        if(!(e.getWhoClicked() instanceof Player p)) return;
-        int slot=e.getRawSlot();
-        if(h.confirm) {
-            if(!e.isLeftClick()) return;
-            if(slot==11) { deleteHomeCommand(p,new String[]{h.name}); openHomesGui(p,false,""); }
-            else if(slot==15) openHomesGui(p,false,"");
+        if (!(e.getWhoClicked() instanceof Player p)) return;
+        int slot = e.getRawSlot();
+        if (slot < 0 || slot >= e.getInventory().getSize()) return;
+        if (h.confirm) {
+            if (!e.isLeftClick()) return;
+            if (slot == 20) { deleteHomeCommand(p, new String[]{h.name}); openHomesGui(p, false, "", h.page); }
+            else if (slot == 24) openHomesGui(p, false, "", h.page);
             return;
         }
-        if(slot==22 && e.isLeftClick()) {
-            ConfigurationSection section=homes.getConfigurationSection(p.getUniqueId()+".homes");
-            if(section!=null && section.getKeys(false).size()>=3) { p.sendMessage("You have reached the default limit of 3 homes."); return; }
-            int n=1;
-            while(section!=null && section.contains("home"+n)) n++;
-            setHomeCommand(p,new String[]{"home"+n});
-            openHomesGui(p,false,"");
+        if (slot == 49 && e.isLeftClick()) {
+            ConfigurationSection section = homes.getConfigurationSection(p.getUniqueId() + ".homes");
+            int count = section == null ? 0 : section.getKeys(false).size();
+            if (count >= homeLimit(p.getUniqueId())) { p.sendMessage("§cYou have reached your home limit."); return; }
+            int n = 1;
+            while (section != null && section.contains("home" + n)) n++;
+            setHomeCommand(p, new String[]{"home" + n});
+            openHomesGui(p, false, "", h.page);
             return;
         }
-        String name=h.slots.get(slot);
-        if(name==null) return;
-        if(e.isRightClick()) openHomesGui(p,true,name);
-        else if(e.isLeftClick()) { p.closeInventory(); homeCommand(p,new String[]{name}); }
+        if (slot == 45 && e.isLeftClick() && h.page > 0) { openHomesGui(p, false, "", h.page - 1); return; }
+        if (slot == 53 && e.isLeftClick()) { openHomesGui(p, false, "", h.page + 1); return; }
+        String name = h.slots.get(slot);
+        if (name == null) return;
+        if (e.isRightClick()) openHomesGui(p, true, name, h.page);
+        else if (e.isShiftClick() && e.isLeftClick()) {
+            p.closeInventory();
+            p.sendMessage("§eUse /home rename " + name + " <new-name> to rename this home.");
+        } else if (e.isLeftClick()) { p.closeInventory(); homeCommand(p, new String[]{name}); }
     }
 
     @EventHandler public void homesGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
