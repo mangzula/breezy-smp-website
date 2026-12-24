@@ -181,7 +181,7 @@ async function loadSubscription(){
     const current=$("#subscriptionCurrent"), cancel=$("#cancelSubscriptionBtn");
     if(!sub){current.textContent="No active Breezy+ subscription.";cancel.hidden=true;return}
     const until=sub.expiresAt?new Date(sub.expiresAt*1000).toLocaleString():"Waiting for PayPal activation";
-    current.textContent=subscriptionNames[sub.plan]+" · "+sub.status+" · +"+sub.homes+" homes · "+(sub.cancelAtPeriodEnd?"Access until ":"Renews / paid through ")+until;
+    current.textContent=subscriptionNames[sub.plan]+" · "+sub.status+" · +"+sub.homes+" homes · "+(sub.cancelAtPeriodEnd||sub.status==="CANCELLED"?"Access until ":"Renews / paid through ")+until;
     cancel.hidden=!(sub.status==="ACTIVE"&&!sub.cancelAtPeriodEnd);
     $("#subscriptionPlan").value=sub.plan;
   }catch(e){$("#subscriptionCurrent").textContent=e.message}
