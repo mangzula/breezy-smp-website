@@ -1,4 +1,4 @@
-version = "0.1.14"
+version = "0.1.15"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.14 player settings GUI and preference handling.
+// BreezyCore 0.1.15 bounties and expanded player statistics.
