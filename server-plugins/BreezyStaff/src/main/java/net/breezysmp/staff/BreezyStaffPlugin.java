@@ -214,7 +214,6 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                     if (entries != null) for (String id : entries.getKeys(false))
                         if ("OPEN".equalsIgnoreCase(reports.getString("entries." + id + ".status", "OPEN"))) choices.add(id);
                 }
-                case "alts" -> { }
                 default -> { }
             }
         } else if (args.length == 2) {
