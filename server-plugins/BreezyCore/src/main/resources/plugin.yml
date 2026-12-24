@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.12'
+version: '0.1.13'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -90,6 +90,10 @@ commands:
     description: Toggle private message receiving.
     usage: /msgtoggle
     permission: breezycore.msg
+  homeshop:
+    description: Purchase permanent home slots with Mangcoins.
+    usage: /homeshop
+    permission: breezycore.homes
   sethome:
     description: Save a home.
     usage: /sethome [name]
