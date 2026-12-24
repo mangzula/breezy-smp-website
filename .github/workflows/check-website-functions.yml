@@ -8,7 +8,9 @@ on:
       - 'breezy-smp-netlify-sandbox-build/functions/**'
       - 'breezy-smp-netlify-sandbox-build/public/**'
       - 'breezy-smp-netlify-sandbox-build/package.json'
+      - 'breezy-smp-netlify-sandbox-build/migrations/**'
       - '.github/workflows/check-website-functions.yml'
+  workflow_dispatch:
   pull_request:
     paths:
       - 'breezy-smp-netlify-sandbox-build/functions/**'
@@ -35,6 +37,12 @@ jobs:
           node --check functions/api/paypal/create-order.js
           node --check functions/api/paypal/capture-order.js
           node --check functions/api/paypal/webhook.js
+          node --check functions/api/paypal/subscriptions-webhook.js
+          node --check functions/api/subscriptions/me.js
+          node --check functions/api/subscriptions/create.js
+          node --check functions/api/subscriptions/cancel.js
+          node --check functions/api/server/subscriptions.js
+          node --check functions/_shared/link-account.js
           node --check functions/api/store/deliveries.js
           node --check functions/api/store/deliveries/ack.js
           node --check functions/api/server/player-data.js
