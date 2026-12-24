@@ -8,7 +8,7 @@ export async function onRequestGet({ request, env }) {
   try {
     const now = Math.floor(Date.now() / 1000);
     const result = await env.BREEZY_LINK_DB.prepare(
-      "SELECT minecraft_uuid, minecraft_username, plan, status, expires_at FROM breezy_subscriptions WHERE status = 'ACTIVE' AND expires_at > ?"
+      "SELECT minecraft_uuid, minecraft_username, plan, status, expires_at FROM breezy_subscriptions WHERE status IN ('ACTIVE','CANCELLED') AND expires_at > ?"
     ).bind(now).all();
     return json({ subscriptions: (result.results || []).map(row => ({
       uuid: row.minecraft_uuid, username: row.minecraft_username, plan: row.plan,
