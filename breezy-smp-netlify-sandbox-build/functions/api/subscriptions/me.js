@@ -7,7 +7,7 @@ export async function onRequestGet({ request, env }) {
   if (!account) return json({ error: "Sign in with BreezyLink first." }, 401);
   try {
     const row = await env.BREEZY_LINK_DB.prepare(
-      "SELECT plan, status, started_at, expires_at, next_billing_at, cancel_at_period_end FROM breezy_subscriptions WHERE minecraft_uuid = ? AND status IN ('ACTIVE','SUSPENDED','CANCELLED','EXPIRED') ORDER BY updated_at DESC LIMIT 1"
+      "SELECT plan, status, started_at, expires_at, next_billing_at, cancel_at_period_end FROM breezy_subscriptions WHERE minecraft_uuid = ? AND status IN ('APPROVAL_PENDING','ACTIVE','SUSPENDED','CANCELLED','EXPIRED') ORDER BY updated_at DESC LIMIT 1"
     ).bind(account.uuid).first();
     return json({ subscription: row ? {
       plan: row.plan, status: row.status, homes: PLAN_HOMES[row.plan] || 0,
