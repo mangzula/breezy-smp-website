@@ -41,6 +41,7 @@ public final class ProgressService implements Listener {
     }
     @EventHandler(priority=EventPriority.MONITOR)
     public void blockBreak(BlockBreakEvent e) {
+        if(e.isCancelled()) return;
         String root="players."+e.getPlayer().getUniqueId();
         data.set(root+".blocks-mined",data.getLong(root+".blocks-mined")+1L);
     }
