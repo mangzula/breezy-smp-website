@@ -202,7 +202,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         java.util.function.Consumer<String> addPlayers = ignored -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
-                case "punish", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
+                case "punish", "staffrole", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
                      "ban", "unban", "kick", "warn", "mute", "unmute", "freeze", "invsee", "is", "stafftp", "report" -> addPlayers.accept("");
                 case "stafflogs", "staffstats" -> addPlayers.accept("");
                 case "reportclose" -> {
