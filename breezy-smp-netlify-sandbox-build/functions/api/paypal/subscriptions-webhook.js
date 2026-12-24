@@ -32,22 +32,28 @@ export async function onRequestPost({ request, env }) {
     const eventId = typeof event.id === "string" ? event.id : "";
     if (!eventId) return json({ error: "Webhook event ID is missing." }, 400);
     const now = Math.floor(Date.now() / 1000);
-    const inserted = await env.BREEZY_LINK_DB.prepare(
-      "INSERT OR IGNORE INTO breezy_subscription_events (event_id, event_type, received_at) VALUES (?, ?, ?)"
-    ).bind(eventId, event.event_type || "UNKNOWN", now).run();
-    if (inserted.meta?.changes === 0) return json({ received: true, duplicate: true });
+    const prior = await env.BREEZY_LINK_DB.prepare(
+      "SELECT event_id FROM breezy_subscription_events WHERE event_id = ?"
+    ).bind(eventId).first();
+    if (prior) return json({ received: true, duplicate: true });
 
     const type = String(event.event_type || "");
     const resource = event.resource || {};
     let subscriptionId = resource.id;
     if (type.startsWith("PAYMENT.SALE.") && resource.billing_agreement_id) subscriptionId = resource.billing_agreement_id;
     if (!subscriptionId || !type.startsWith("BILLING.SUBSCRIPTION.") && !type.startsWith("PAYMENT.SALE.")) {
+      await env.BREEZY_LINK_DB.prepare("INSERT OR IGNORE INTO breezy_subscription_events (event_id, event_type, received_at) VALUES (?, ?, ?)")
+        .bind(eventId, type || "UNKNOWN", now).run();
       return json({ received: true, ignored: true });
     }
     const local = await env.BREEZY_LINK_DB.prepare(
       "SELECT minecraft_uuid, minecraft_username, plan FROM breezy_subscriptions WHERE paypal_subscription_id = ?"
     ).bind(subscriptionId).first();
-    if (!local) return json({ received: true, ignored: true });
+    if (!local) {
+      await env.BREEZY_LINK_DB.prepare("INSERT OR IGNORE INTO breezy_subscription_events (event_id, event_type, received_at) VALUES (?, ?, ?)")
+        .bind(eventId, type || "UNKNOWN", now).run();
+      return json({ received: true, ignored: true });
+    }
 
     const details = await paypalRequest(env,
       "/v1/billing/subscriptions/" + encodeURIComponent(subscriptionId), token, { method: "GET" });
@@ -72,6 +78,8 @@ export async function onRequestPost({ request, env }) {
     await env.BREEZY_LINK_DB.prepare(
       "UPDATE breezy_subscriptions SET plan = ?, status = ?, started_at = ?, expires_at = ?, next_billing_at = ?, updated_at = ? WHERE paypal_subscription_id = ?"
     ).bind(plan, status, startedAt, expiresAt, nextBillingAt, now, subscriptionId).run();
+    await env.BREEZY_LINK_DB.prepare("INSERT OR IGNORE INTO breezy_subscription_events (event_id, event_type, received_at) VALUES (?, ?, ?)")
+      .bind(eventId, type || "UNKNOWN", now).run();
     return json({ received: true });
   } catch (error) {
     console.error("Subscription webhook failed", error);
