@@ -1,7 +1,7 @@
 import { json } from "../../_shared/paypal.js";
 const PLAN_HOMES = { "breezy-plus": 9, "breezy-plus-plus": 27, "breezy-plus-plus-plus": 90 };
 export async function onRequestGet({ request, env }) {
-  const expected = String(env.BREEZY_STORE_DELIVERY_TOKEN || env.BREEZY_STORE_TOKEN || "").trim();
+  const expected = String(env.BREEZY_STORE_DELIVERY_TOKEN || env.BREEZY_STORE_TOKEN || env.breezy_store_token || "").trim();
   const auth = request.headers.get("Authorization") || "";
   if (!expected || auth !== "Bearer " + expected) return json({ error: "Unauthorized." }, 401);
   if (!env.BREEZY_LINK_DB) return json({ error: "Subscription storage unavailable." }, 503);
