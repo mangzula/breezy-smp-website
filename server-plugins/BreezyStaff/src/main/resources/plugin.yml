@@ -36,6 +36,12 @@ commands:
   staffhistory:
     description: View recent staff actions against a player.
     usage: /staffhistory <player>
+  stafflookup:
+    description: Open a staff player lookup GUI.
+    usage: /stafflookup [player]
+  staffactivity:
+    description: Open the staff activity GUI.
+    usage: /staffactivity [staff]
   warns:
     description: View a player's warnings.
     usage: /warns <player>
@@ -52,6 +58,7 @@ commands:
   ban:
     description: Temporarily or permanently ban a player.
     usage: /ban <player> <duration|perm> <reason>
+    aliases: [tempban]
   unban:
     description: Remove a player ban.
     usage: /unban <player>
