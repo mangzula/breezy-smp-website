@@ -58,6 +58,7 @@ commands:
   ban:
     description: Temporarily or permanently ban a player.
     usage: /ban <player> <duration|perm> <reason>
+    aliases: [tempban]
   unban:
     description: Remove a player ban.
     usage: /unban <player>
