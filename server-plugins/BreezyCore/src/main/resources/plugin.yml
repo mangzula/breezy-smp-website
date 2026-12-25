@@ -118,6 +118,14 @@ commands:
     description: Request to teleport to a player.
     usage: /tpa <player>
     permission: breezycore.tpa
+  tpahere:
+    description: Request a player to teleport to you.
+    usage: /tpahere <player>
+    permission: breezycore.tpa
+  tpauto:
+    description: Toggle automatic acceptance of /tpa requests.
+    usage: /tpauto
+    permission: breezycore.tpa
   tpaccept:
     description: Accept a teleport request.
     usage: /tpaccept
