@@ -793,13 +793,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
 
     private boolean banCommand(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player actor) || !hasStaffPermission(actor.getUniqueId(), "moderation.ban")) {
+        Player actor = sender instanceof Player player ? player : null;
+        if (actor != null && !hasStaffPermission(actor.getUniqueId(), "moderation.ban")) {
             sender.sendMessage("You do not have permission to ban players.");
             return true;
         }
         if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
-        int actorPriority = rolePriority(role(actor.getUniqueId()));
-        boolean tempBanOnly = !actor.isOp() && (actorPriority == 50 || actorPriority == 60);
+        int actorPriority = actor == null ? Integer.MAX_VALUE : rolePriority(role(actor.getUniqueId()));
+        boolean tempBanOnly = actor != null && !actor.isOp() && (actorPriority == 50 || actorPriority == 60);
         if (tempBanOnly && (args[1].equalsIgnoreCase("perm") || args[1].equalsIgnoreCase("permanent"))) {
             sender.sendMessage("§cMods and Jr Mods can only issue temporary bans (maximum 7 days).");
             return true;
@@ -816,11 +817,11 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String root = "bans." + target.getUniqueId();
         punishments.set(root + ".expires", expires);
         punishments.set(root + ".reason", reason);
-        punishments.set(root + ".actor", actor.getUniqueId().toString());
+        punishments.set(root + ".actor", actor == null ? "CONSOLE" : actor.getUniqueId().toString());
         save(punishments, punishmentsFile);
         Player online = Bukkit.getPlayer(target.getUniqueId());
         if (online != null) online.kickPlayer("§cYou are banned from Breezy SMP.\n§7Reason: " + reason);
-        log(actor.getName(), "BAN", args[0], reason + " | expires=" + expires);
+        log(actor == null ? "CONSOLE" : actor.getName(), "BAN", args[0], reason + " | expires=" + expires);
         sender.sendMessage("Banned " + args[0] + ".");
         return true;
     }
