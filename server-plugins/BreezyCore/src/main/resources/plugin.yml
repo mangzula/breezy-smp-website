@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.14'
+version: '0.1.15'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -139,6 +139,15 @@ commands:
     description: View the richest players.
     usage: /baltop
     permission: breezycore.baltop
+  clearitems:
+    description: Remove all dropped item entities across every world.
+    usage: /clearitems
+    aliases: [ci]
+    permission: breezycore.clearitems
+  flyspeed:
+    description: Set your flight speed in Creative or Spectator mode.
+    usage: /flyspeed <1-10>
+    permission: breezycore.admin
 permissions:
   breezycore.rtp:
     default: true
@@ -147,6 +156,8 @@ permissions:
   breezycore.mangshop:
     default: true
   breezycore.admin:
+    default: op
+  breezycore.clearitems:
     default: op
   breezycore.money:
     default: true
