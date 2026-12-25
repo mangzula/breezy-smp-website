@@ -251,7 +251,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private long staffPunishmentsCacheAt;
     private final Map<UUID, Long> combatUntil = new HashMap<>();
     private final Map<UUID, TpaRequest> tpaRequests = new HashMap<>();
-    private record TpaRequest(UUID requester, long expiresAt) {}
+    private record TpaRequest(UUID requester, long expiresAt, boolean requesterTeleports) {}
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
@@ -1249,6 +1249,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "spawn" -> spawnCommand(sender);
             case "rtp" -> rtpCommand(sender);
             case "tpa" -> tpaCommand(sender, args);
+            case "tpahere" -> tpaHereCommand(sender, args);
+            case "tpauto" -> tpAutoCommand(sender);
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
@@ -2499,28 +2501,78 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             requester.sendMessage("That player is not accepting teleport requests."); return true;
         }
         if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
-        tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
+        TpaRequest request = new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L, true);
+        tpaRequests.put(target.getUniqueId(), request);
         requester.sendMessage("Teleport request sent to " + target.getName() + ".");
-        target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        if (social.getBoolean("settings." + target.getUniqueId() + ".tpauto", false)) {
+            target.sendMessage(requester.getName() + "'s teleport request was automatically accepted by /tpauto.");
+            acceptTeleportRequest(target, request);
+        } else {
+            target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        }
         return true;
+    }
+
+    private boolean tpaHereCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
+        if (args.length != 1) { requester.sendMessage("Usage: /tpahere <player>"); return true; }
+        Player target = Bukkit.getPlayerExact(args[0]);
+        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (!social.getBoolean("settings." + target.getUniqueId() + ".tpa-enabled", true)) {
+            requester.sendMessage("That player is not accepting teleport requests."); return true;
+        }
+        if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
+        tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L, false));
+        requester.sendMessage("Teleport-here request sent to " + target.getName() + ".");
+        target.sendMessage(requester.getName() + " wants you to teleport to them. Use /tpaccept or /tpdeny within 60 seconds.");
+        return true;
+    }
+
+    private boolean tpAutoCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        String path = "settings." + player.getUniqueId() + ".tpauto";
+        boolean enabled = !social.getBoolean(path, false);
+        social.set(path, enabled);
+        saveSocial();
+        player.sendMessage("§eAutomatic acceptance of §f/tpa §erequests: " + (enabled ? "§aON" : "§cOFF")
+                + "§e. This does not affect §f/tpahere§e requests.");
+        return true;
+    }
+
+    private void acceptTeleportRequest(Player target, TpaRequest request) {
+        if (request == null || request.expiresAt() < System.currentTimeMillis()) {
+            target.sendMessage("You have no active teleport requests.");
+            return;
+        }
+        Player requester = Bukkit.getPlayer(request.requester());
+        if (requester == null || inCombat(requester)) {
+            target.sendMessage("The requester is unavailable or combat-tagged.");
+            return;
+        }
+        target.sendMessage("Teleporting " + (request.requesterTeleports() ? requester.getName() : "you")
+                + " in 3 seconds.");
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!target.isOnline() || !requester.isOnline() || inCombat(target) || inCombat(requester)) {
+                if (target.isOnline()) target.sendMessage("Teleport cancelled.");
+                if (requester.isOnline()) requester.sendMessage("Teleport cancelled.");
+                return;
+            }
+            Player moving = request.requesterTeleports() ? requester : target;
+            Player destination = request.requesterTeleports() ? target : requester;
+            moving.teleport(destination.getLocation());
+            moving.sendMessage("Teleport request accepted.");
+        }, 60L);
     }
 
     private boolean tpAcceptCommand(CommandSender sender) {
         if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(target)) { target.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
         TpaRequest request = tpaRequests.remove(target.getUniqueId());
-        if (request == null || request.expiresAt() < System.currentTimeMillis()) { target.sendMessage("You have no active teleport requests."); return true; }
-        Player requester = Bukkit.getPlayer(request.requester());
-        if (requester == null || inCombat(requester)) { target.sendMessage("The requester is unavailable or combat-tagged."); return true; }
-        target.sendMessage("Teleporting " + requester.getName() + " in 3 seconds.");
-        Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (!target.isOnline() || !requester.isOnline() || inCombat(target) || inCombat(requester)) {
-                if (target.isOnline()) target.sendMessage("Teleport cancelled.");
-                return;
-            }
-            requester.teleport(target.getLocation());
-            requester.sendMessage("Teleport request accepted.");
-        }, 60L);
+        if (request == null || request.expiresAt() < System.currentTimeMillis()) {
+            target.sendMessage("You have no active teleport requests."); return true;
+        }
+        acceptTeleportRequest(target, request);
         return true;
     }
 
