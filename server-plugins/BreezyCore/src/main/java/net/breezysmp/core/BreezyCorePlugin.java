@@ -2506,6 +2506,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         requester.sendMessage("Teleport request sent to " + target.getName() + ".");
         if (social.getBoolean("settings." + target.getUniqueId() + ".tpauto", false)) {
             target.sendMessage(requester.getName() + "'s teleport request was automatically accepted by /tpauto.");
+            tpaRequests.remove(target.getUniqueId());
             acceptTeleportRequest(target, request);
         } else {
             target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
