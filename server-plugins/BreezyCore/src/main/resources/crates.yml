@@ -1,5 +1,12 @@
 # Gameplay-earned crate rewards. Each pool totals 100 weight.
 # Existing server installs: replace plugins/BreezyCore/crates.yml, then /crate reload.
+# One random key-drop roll every 10 active playtime minutes.
+key-drops:
+  chance-per-active-interval: 5
+  weights:
+    combat: 70
+    elite: 25
+    breeze: 5
 crates:
   combat:
     name: "Combat Crate"
