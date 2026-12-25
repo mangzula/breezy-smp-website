@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.15'
+version: '0.1.16'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -43,6 +43,10 @@ commands:
   crates:
     description: View available crates.
     usage: /crates
+  crateshop:
+    description: Purchase crate keys with Mangcoins.
+    usage: /crateshop
+    permission: breezycore.crateshop
   breezygive:
     description: Give a development Breezy tool.
     usage: /breezygive <online-player> <mangopickaxe|mangoaxe|mangohoe|breezesword|breezespear|breezetotem>
@@ -152,6 +156,8 @@ permissions:
   breezycore.rtp:
     default: true
   breezycore.daily:
+    default: true
+  breezycore.crateshop:
     default: true
   breezycore.mangshop:
     default: true
