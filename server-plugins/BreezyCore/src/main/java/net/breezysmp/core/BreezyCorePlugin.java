@@ -306,6 +306,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 activeMinutes.put(uuid, 0);
                 mangcoins.put(uuid, mangcoins.getOrDefault(uuid, 0) + 1);
                 player.sendMessage("§6+1 Mangcoin §7(10 active minutes)");
+                if (crates != null) crates.rollPlaytimeKeyDrop(player);
                 saveMangcoins();
             } else activeMinutes.put(uuid, minutes);
         }
@@ -321,6 +322,32 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     void progressCoins(UUID id, int amount) {
         mangcoins.put(id, mangcoins.getOrDefault(id, 0) + amount); saveMangcoins();
     }
+    public int mangcoinBalance(UUID uuid) {
+        return Math.max(0, mangcoins.getOrDefault(uuid, 0));
+    }
+
+    public boolean spendMangcoins(UUID uuid, int amount) {
+        if (amount <= 0) return false;
+        int previous = mangcoins.getOrDefault(uuid, 0);
+        if (previous < amount) return false;
+        mangcoins.put(uuid, previous - amount);
+        if (saveMangcoins()) return true;
+        mangcoins.put(uuid, previous);
+        return false;
+    }
+
+    public boolean creditMangcoins(UUID uuid, int amount) {
+        if (amount <= 0) return false;
+        int previous = mangcoins.getOrDefault(uuid, 0);
+        final int updated;
+        try { updated = Math.addExact(previous, amount); }
+        catch (ArithmeticException exception) { return false; }
+        mangcoins.put(uuid, updated);
+        if (saveMangcoins()) return true;
+        mangcoins.put(uuid, previous);
+        return false;
+    }
+
     private boolean saveMangcoins() {
         if (mangcoinsConfig == null || mangcoinsFile == null) return false;
         mangcoinsConfig.set("balances", null);
