@@ -85,10 +85,93 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        String cmd = command.getName().toLowerCase(Locale.ROOT);
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
-        return Bukkit.getOnlinePlayers().stream().map(Player::getName)
-                .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
-                .sorted(String.CASE_INSENSITIVE_ORDER).collect(Collectors.toList());
+        List<String> choices = new ArrayList<>();
+        Runnable players = () -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
+        if (args.length == 1) {
+            switch (cmd) {
+                case "bounties" -> { choices.add("list"); players.run(); }
+                case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
+                case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "confirm", "cancel"));
+                case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
+                case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
+                case "mangcoins" -> {
+                    if (sender.hasPermission("breezycore.admin"))
+                        choices.addAll(List.of("give", "giveaway", "game", "panel"));
+                }
+                case "rank" -> {
+                    if (sender.hasPermission("breezycore.admin")) choices.add("reset");
+                }
+                case "home" -> {
+                    choices.add("rename");
+                    if (sender instanceof Player player) {
+                        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+                        if (section != null) choices.addAll(section.getKeys(false));
+                    }
+                }
+                case "delhome" -> {
+                    if (sender instanceof Player player) {
+                        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+                        if (section != null) choices.addAll(section.getKeys(false));
+                    }
+                }
+                case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
+                case "sell" -> choices.add("all");
+                default -> { }
+            }
+        } else if (args.length == 2) {
+            switch (cmd) {
+                case "pay", "msg", "tpa", "ignore" -> { }
+                case "friend" -> {
+                    if (Set.of("add", "accept", "remove").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
+                }
+                case "bounties" -> {
+                    if (!args[0].equalsIgnoreCase("list")) players.run();
+                }
+                case "ah" -> {
+                    if (Set.of("buy", "confirm", "cancel").contains(args[0].toLowerCase(Locale.ROOT))) {
+                        ConfigurationSection listings = auctions.getConfigurationSection("listings");
+                        if (listings != null) choices.addAll(listings.getKeys(false));
+                    }
+                }
+                case "orders" -> {
+                    if (args[0].equalsIgnoreCase("fulfill") || args[0].equalsIgnoreCase("cancel")) {
+                        ConfigurationSection entries = orders.getConfigurationSection("entries");
+                        if (entries != null) choices.addAll(entries.getKeys(false));
+                    } else if (args[0].equalsIgnoreCase("create")) {
+                        for (Material material : Material.values()) if (material.isItem() && !material.isAir()) choices.add(material.name().toLowerCase(Locale.ROOT));
+                    }
+                }
+                case "mangcoins" -> {
+                    if (sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("give")) players.run();
+                    if (sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("game"))
+                        choices.addAll(List.of("steak", "math", "mango"));
+                }
+                case "rank" -> {
+                    if (sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("reset")) players.run();
+                }
+                case "home" -> {
+                    if (args[0].equalsIgnoreCase("rename") && sender instanceof Player player) {
+                        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+                        if (section != null) choices.addAll(section.getKeys(false));
+                    }
+                }
+                case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
+                case "crate" -> {
+                    if (args[0].equalsIgnoreCase("give")) players.run();
+                    if (Set.of("item", "odds", "open", "place", "remove").contains(args[0].toLowerCase(Locale.ROOT)))
+                        choices.addAll(List.of("combat", "elite", "breeze"));
+                }
+                default -> { }
+            }
+        } else if (args.length == 3) {
+            if (cmd.equals("mangcoins") && sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("game"))
+                choices.addAll(List.of("1", "5", "10", "25", "50"));
+            if (cmd.equals("crate") && args[0].equalsIgnoreCase("give")) choices.addAll(List.of("combat", "elite", "breeze"));
+        }
+        return choices.stream().filter(v -> v.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     @EventHandler
