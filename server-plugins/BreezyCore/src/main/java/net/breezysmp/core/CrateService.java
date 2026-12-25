@@ -32,10 +32,30 @@ public final class CrateService implements Listener, CommandExecutor {
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
         Objects.requireNonNull(plugin.getCommand("crate")).setExecutor(this);
         Objects.requireNonNull(plugin.getCommand("crates")).setExecutor(this);
+        Objects.requireNonNull(plugin.getCommand("crateshop")).setExecutor(this);
     }
-    public void save() {
-        if (data == null) return;
-        try { data.save(dataFile); } catch (IOException e) { plugin.getLogger().severe("Crate data save failed: " + e.getMessage()); }
+    public boolean save() {
+        if (data == null) return false;
+        try { data.save(dataFile); return true; }
+        catch (IOException e) { plugin.getLogger().severe("Crate data save failed: " + e.getMessage()); return false; }
+    }
+
+    public void rollPlaytimeKeyDrop(Player player) {
+        int chance = Math.max(0, Math.min(100, settings.getInt("key-drops.chance-per-active-interval", 5)));
+        if (chance == 0 || ThreadLocalRandom.current().nextInt(100) >= chance) return;
+        int combat = Math.max(0, settings.getInt("key-drops.weights.combat", 70));
+        int elite = Math.max(0, settings.getInt("key-drops.weights.elite", 25));
+        int breeze = Math.max(0, settings.getInt("key-drops.weights.breeze", 5));
+        int total = combat + elite + breeze;
+        if (total <= 0) return;
+        int roll = ThreadLocalRandom.current().nextInt(total);
+        String id = roll < combat ? "combat" : roll < combat + elite ? "elite" : "breeze";
+        UUID uuid = player.getUniqueId();
+        int previous = keys(uuid, id);
+        if (previous == Integer.MAX_VALUE) return;
+        keys(uuid, id, previous + 1);
+        if (!save()) { keys(uuid, id, previous); return; }
+        player.sendMessage("§6§lBREEZY §eLucky drop! You found a §f" + name(id) + " Key§e!");
     }
     private void load() {
         File config = new File(plugin.getDataFolder(), "crates.yml");
@@ -103,6 +123,59 @@ public final class CrateService implements Listener, CommandExecutor {
         }
         p.openInventory(inv);
     }
+    private static class CrateShopHolder implements InventoryHolder {
+        final String id; final boolean confirm;
+        CrateShopHolder(String id, boolean confirm) { this.id=id; this.confirm=confirm; }
+        public Inventory getInventory() { return null; }
+    }
+    private static final List<String> SHOP_IDS=List.of("combat","elite","breeze");
+    private static final int[] SHOP_PRICES={25,50,100};
+    private static final int[] SHOP_SLOTS={11,13,15};
+    public boolean shopCommand(CommandSender sender) {
+        if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
+        openCrateShop(p); return true;
+    }
+    private void openCrateShop(Player p) {
+        Inventory inv=Bukkit.createInventory(new CrateShopHolder("",false),27,"§8Mangcoin Crate Shop");
+        ItemStack balance=new ItemStack(Material.SUNFLOWER); var bm=balance.getItemMeta();
+        bm.setDisplayName("§6Your Mangcoins: §e"+plugin.mangcoinBalance(p.getUniqueId()));
+        bm.setLore(List.of("§7Spend Mangcoins to buy crate keys.")); balance.setItemMeta(bm); inv.setItem(4,balance);
+        for(int i=0;i<SHOP_IDS.size();i++) {
+            String id=SHOP_IDS.get(i); ItemStack item=crateItem(id,1); var meta=item.getItemMeta();
+            meta.setLore(List.of("§6Price: §e"+SHOP_PRICES[i]+" Mangcoins","§7Your keys: §f"+keys(p.getUniqueId(),id),"§eClick to review purchase"));
+            item.setItemMeta(meta); inv.setItem(SHOP_SLOTS[i],item);
+        }
+        p.openInventory(inv);
+    }
+    private void confirmCrateKeyPurchase(Player p,String id) {
+        int i=SHOP_IDS.indexOf(id); if(i<0)return;
+        Inventory inv=Bukkit.createInventory(new CrateShopHolder(id,true),27,"§8Confirm "+name(id)+" Key");
+        ItemStack info=crateItem(id,1); var meta=info.getItemMeta();
+        meta.setLore(List.of("§7Cost: §e"+SHOP_PRICES[i]+" Mangcoins","§7Current balance: §f"+plugin.mangcoinBalance(p.getUniqueId())));
+        info.setItemMeta(meta); inv.setItem(13,info);
+        ItemStack yes=new ItemStack(Material.LIME_WOOL); var ym=yes.getItemMeta(); ym.setDisplayName("§aConfirm purchase"); yes.setItemMeta(ym); inv.setItem(11,yes);
+        ItemStack no=new ItemStack(Material.RED_WOOL); var nm=no.getItemMeta(); nm.setDisplayName("§cCancel"); no.setItemMeta(nm); inv.setItem(15,no);
+        p.openInventory(inv);
+    }
+    private void purchaseCrateKey(Player p,String id) {
+        int i=SHOP_IDS.indexOf(id); if(i<0)return; UUID uuid=p.getUniqueId();
+        int oldKeys=keys(uuid,id); if(oldKeys==Integer.MAX_VALUE){p.sendMessage("§cYou cannot hold any more keys.");return;}
+        int price=SHOP_PRICES[i];
+        if(plugin.mangcoinBalance(uuid)<price){p.sendMessage("§cYou need "+price+" Mangcoins.");return;}
+        if(!plugin.spendMangcoins(uuid,price)){p.sendMessage("§cPurchase failed; your Mangcoins were not changed.");return;}
+        keys(uuid,id,oldKeys+1);
+        if(!save()){keys(uuid,id,oldKeys);plugin.creditMangcoins(uuid,price);p.sendMessage("§cPurchase failed; your Mangcoins were refunded.");return;}
+        p.sendMessage("§aPurchased 1 "+name(id)+" Key for "+price+" Mangcoins!"); openCrateShop(p);
+    }
+    @EventHandler public void crateShopClick(InventoryClickEvent e) {
+        if(!(e.getInventory().getHolder() instanceof CrateShopHolder h))return;
+        e.setCancelled(true); if(!(e.getWhoClicked() instanceof Player p)||!e.isLeftClick())return;
+        int slot=e.getRawSlot(); if(slot<0||slot>=e.getInventory().getSize())return;
+        if(!h.confirm){for(int i=0;i<SHOP_SLOTS.length;i++)if(slot==SHOP_SLOTS[i]){confirmCrateKeyPurchase(p,SHOP_IDS.get(i));return;}}
+        else if(slot==11)purchaseCrateKey(p,h.id); else if(slot==15)openCrateShop(p);
+    }
+    @EventHandler public void crateShopDrag(InventoryDragEvent e){if(e.getInventory().getHolder() instanceof CrateShopHolder)e.setCancelled(true);}
+
     private static class OddsHolder implements InventoryHolder {
         public Inventory getInventory() { return null; }
     }
@@ -207,6 +280,7 @@ public final class CrateService implements Listener, CommandExecutor {
         if (a.length == 1 && a[0].equalsIgnoreCase("testkeys") && sender instanceof Player p) {
             plugin.showSandboxTestKeys(p); return true;
         }
+        if (cmd.getName().equalsIgnoreCase("crateshop")) return shopCommand(sender);
         if ((cmd.getName().equalsIgnoreCase("crates") || a.length==0) && sender instanceof Player p) { lobby(p); return true; }
         if (cmd.getName().equalsIgnoreCase("crates") || a.length==0 || a[0].equalsIgnoreCase("list")) {
             for (String id:IDS) sender.sendMessage("§6"+id+" §7- "+name(id)+(sender instanceof Player p ? " §fKeys: "+keys(p.getUniqueId(),id) : ""));
