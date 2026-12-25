@@ -93,7 +93,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             switch (cmd) {
                 case "bounties" -> { choices.add("list"); players.run(); }
                 case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
-                case "ah" -> choices.addAll(List.of("history", "list", "buy", "confirm", "cancel"));
+                case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "confirm", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
                 case "mangcoins" -> {
@@ -157,7 +157,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                         if (section != null) choices.addAll(section.getKeys(false));
                     }
                 }
-                case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangohoe", "breezesword", "breezespear", "breezetotem"));
+                case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
                 case "crate" -> {
                     if (args[0].equalsIgnoreCase("give")) players.run();
                     if (Set.of("item", "odds", "open", "place", "remove").contains(args[0].toLowerCase(Locale.ROOT)))
