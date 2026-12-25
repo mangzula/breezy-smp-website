@@ -1034,6 +1034,57 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         seller.sendMessage(msg);return total;
     }
 
+    private boolean clearItemsCommand(CommandSender sender) {
+        if (!sender.hasPermission("breezycore.clearitems")) {
+            sender.sendMessage("§cNo permission.");
+            return true;
+        }
+        int removed = 0;
+        for (World world : Bukkit.getWorlds()) {
+            for (Item item : world.getEntitiesByClass(Item.class)) {
+                item.remove();
+                removed++;
+            }
+        }
+        sender.sendMessage("§aRemoved §f" + removed + " §adropped item" + (removed == 1 ? "" : "s") + " across all worlds.");
+        return true;
+    }
+
+    private boolean flySpeedCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cThis command can only be used in-game.");
+            return true;
+        }
+        if (!player.hasPermission("breezycore.admin")) {
+            player.sendMessage("§cNo permission.");
+            return true;
+        }
+        if (player.getGameMode() != org.bukkit.GameMode.CREATIVE
+                && player.getGameMode() != org.bukkit.GameMode.SPECTATOR) {
+            player.sendMessage("§c/flyspeed can only be used in Creative or Spectator mode.");
+            return true;
+        }
+        if (args.length != 1) {
+            player.sendMessage("§eUsage: /flyspeed <1-10>");
+            player.sendMessage("§7Current fly speed: §f" + Math.round(player.getFlySpeed() * 10.0f) + "/10");
+            return true;
+        }
+        int speed;
+        try {
+            speed = Integer.parseInt(args[0]);
+        } catch (NumberFormatException ex) {
+            player.sendMessage("§cSpeed must be a whole number from 1 to 10.");
+            return true;
+        }
+        if (speed < 1 || speed > 10) {
+            player.sendMessage("§cSpeed must be between 1 and 10.");
+            return true;
+        }
+        player.setFlySpeed(speed / 10.0f);
+        player.sendMessage("§aFly speed set to §f" + speed + "/10§a.");
+        return true;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
@@ -1098,6 +1149,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "msgtoggle" -> messageToggleCommand(sender);
             case "breezygive" -> breezyGiveCommand(sender, args);
             case "mangshop" -> mangshopCommand(sender);
+            case "clearitems" -> clearItemsCommand(sender);
+            case "flyspeed" -> flySpeedCommand(sender, args);
             default -> false;
         };
     }
