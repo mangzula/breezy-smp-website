@@ -2924,12 +2924,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean settingsCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         UUID id = player.getUniqueId();
-        Inventory inventory = Bukkit.createInventory(null, 45, "§8Breezy Settings");
-        inventory.setItem(4, settingItem(Material.COMPASS, "§b§lBREEZY SETTINGS", "Click an option to toggle it"));
-        inventory.setItem(10, settingItem(Material.PAPER, "§e§lCHAT", "Chat preferences"));
-        inventory.setItem(12, settingItem(Material.BELL, "§e§lNOTIFICATIONS", "Choose which alerts you receive"));
-        inventory.setItem(14, settingItem(Material.ENDER_PEARL, "§e§lGAMEPLAY", "Gameplay preferences"));
-        inventory.setItem(16, settingItem(Material.PAINTING, "§e§lVISUALS", "Display preferences"));
+        Inventory inventory = Bukkit.createInventory(null, 54, "§8✦ Breezy Settings");
+        ItemStack border = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
+        ItemMeta borderMeta = border.getItemMeta();
+        if (borderMeta != null) { borderMeta.setDisplayName("§0 "); border.setItemMeta(borderMeta); }
+        for (int slot = 0; slot < 54; slot++) {
+            if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) inventory.setItem(slot, border);
+        }
+        inventory.setItem(4, settingItem(Material.NETHER_STAR, "§b§l✦ BREEZY SETTINGS", "§7Personalize your Breezy experience"));
+        inventory.setItem(10, settingItem(Material.WRITABLE_BOOK, "§e§lCHAT", "§7Public chat and private messages"));
+        inventory.setItem(12, settingItem(Material.BELL, "§e§lNOTIFICATIONS", "§7Choose which alerts you receive"));
+        inventory.setItem(14, settingItem(Material.ENDER_PEARL, "§e§lGAMEPLAY", "§7Teleport and spawning preferences"));
+        inventory.setItem(16, settingItem(Material.PAINTING, "§e§lVISUALS", "§7Customize your display"));
         inventory.setItem(19, settingToggle(id, "public-chat", "Public Chat", Material.WRITABLE_BOOK));
         inventory.setItem(20, settingToggle(id, "pm-enabled", "Private Messages", Material.PAPER));
         inventory.setItem(21, settingToggle(id, "friend-alerts", "Friend Join Alerts", Material.PLAYER_HEAD));
@@ -2940,8 +2946,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         inventory.setItem(28, settingToggle(id, "scoreboard-enabled", "Scoreboard", Material.OAK_SIGN));
         inventory.setItem(29, settingToggle(id, "hostile-spawning", "Hostile Mob Spawning", Material.ZOMBIE_SPAWN_EGG));
         inventory.setItem(30, settingToggle(id, "phantom-spawning", "Phantom Spawning", Material.PHANTOM_SPAWN_EGG));
-        inventory.setItem(31, settingItem(Material.BOOK, "§b§lSPAWN CONTROL", "§7Only affects natural spawns near you"));
-        inventory.setItem(40, settingItem(Material.BARRIER, "§cClose", "Close this menu"));
+        inventory.setItem(31, settingItem(Material.COMPASS, "§b§lLOCAL SPAWN CONTROL", "§7Natural hostile mobs and phantoms"));
+        inventory.setItem(49, settingItem(Material.BARRIER, "§c§lCLOSE", "§7Close settings"));
         player.openInventory(inventory);
         return true;
     }
@@ -2960,11 +2966,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSettingsClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player) || !"§8Breezy Settings".equals(event.getView().getTitle())) return;
+        if (!(event.getWhoClicked() instanceof Player player) || !"§8✦ Breezy Settings".equals(event.getView().getTitle())) return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) return;
-        if (slot == 40) { player.closeInventory(); return; }
+        if (slot == 49) { player.closeInventory(); return; }
         String key = switch (slot) {
             case 19 -> "public-chat";
             case 20 -> "pm-enabled";
