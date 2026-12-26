@@ -604,6 +604,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         catch (IOException exception) { getLogger().severe("Could not save Mangcoin balances: " + exception.getMessage()); return false; }
     }
 
+    public static BigDecimal parseCompactAmount(String input) {
+        String value = input == null ? "" : input.trim().toLowerCase(Locale.ROOT);
+        if (value.isEmpty()) throw new NumberFormatException("Amount is empty");
+        BigDecimal multiplier = BigDecimal.ONE;
+        char suffix = value.charAt(value.length() - 1);
+        switch (suffix) {
+            case 'k' -> { multiplier = BigDecimal.valueOf(1_000L); value = value.substring(0, value.length() - 1); }
+            case 'm' -> { multiplier = BigDecimal.valueOf(1_000_000L); value = value.substring(0, value.length() - 1); }
+            case 'b' -> { multiplier = BigDecimal.valueOf(1_000_000_000L); value = value.substring(0, value.length() - 1); }
+            case 't' -> { multiplier = new BigDecimal("1000000000000"); value = value.substring(0, value.length() - 1); }
+            default -> { }
+        }
+        if (value.isEmpty()) throw new NumberFormatException("Amount is missing");
+        return new BigDecimal(value).multiply(multiplier).setScale(2, RoundingMode.UNNECESSARY);
+    }
+
     private BigDecimal money(String input) {
         try {
             return new BigDecimal(input).setScale(2, RoundingMode.DOWN);
@@ -4037,7 +4053,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 BigDecimal price;
                 try {
-                    price = new BigDecimal(args[1]).setScale(2, RoundingMode.UNNECESSARY);
+                    price = parseCompactAmount(args[1]);
                 } catch (NumberFormatException | ArithmeticException exception) {
                     player.sendMessage("Enter a valid price with up to two decimal places.");
                     return true;
