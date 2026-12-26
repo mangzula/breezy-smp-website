@@ -346,11 +346,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         watcher.sendMessage("§8[§cStaff§8] §e" + actor.getName() + " §7changed gamemode to §f" + mode + "§7.");
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void redirectWatcherVanillaAdminCommands(PlayerCommandPreprocessEvent event) {
-        Player player = event.getPlayer();
-        if (!isAdminNotificationWatcher(player)
-                || !Bukkit.getPluginManager().isPluginEnabled("Essentials")) return;
+        Player actor = event.getPlayer();
+        if (!isAdminNotificationWatcher(actor)) return;
 
         String message = event.getMessage().trim();
         if (!message.startsWith("/") || message.length() < 2) return;
@@ -358,52 +357,91 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String root = parts[0].toLowerCase(Locale.ROOT);
         String bareRoot = root.contains(":") ? root.substring(root.indexOf(':') + 1) : root;
         String arguments = parts.length > 1 ? parts[1].trim() : "";
+        String[] args = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
 
-        String essentialsCommand;
-        switch (bareRoot) {
-            case "gamemode", "gm" -> essentialsCommand = "gamemode";
-            case "gmc", "creative", "creativemode" -> {
-                essentialsCommand = "gamemode";
-                arguments = "creative" + (arguments.isBlank() ? "" : " " + arguments);
+        // Handle Mangzula's own gamemode changes directly through Bukkit. Vanilla's
+        // command executor broadcasts its success message to every online operator.
+        GameMode requestedMode = switch (bareRoot) {
+            case "gmc", "creative", "creativemode" -> GameMode.CREATIVE;
+            case "gms", "survival", "survivalmode" -> GameMode.SURVIVAL;
+            case "gma", "adventure", "adventuremode" -> GameMode.ADVENTURE;
+            case "gmsp", "spec", "spectator" -> GameMode.SPECTATOR;
+            default -> null;
+        };
+        boolean gamemodeCommand = bareRoot.equals("gamemode") || bareRoot.equals("gm");
+        if (gamemodeCommand || requestedMode != null) {
+            GameMode mode = requestedMode;
+            int targetIndex = 0;
+            if (gamemodeCommand) {
+                if (args.length == 0) return;
+                mode = switch (args[0].toLowerCase(Locale.ROOT)) {
+                    case "0", "s", "survival" -> GameMode.SURVIVAL;
+                    case "1", "c", "creative" -> GameMode.CREATIVE;
+                    case "2", "a", "adventure" -> GameMode.ADVENTURE;
+                    case "3", "sp", "spectator" -> GameMode.SPECTATOR;
+                    default -> null;
+                };
+                targetIndex = 1;
             }
-            case "gms", "survival", "survivalmode" -> {
-                essentialsCommand = "gamemode";
-                arguments = "survival" + (arguments.isBlank() ? "" : " " + arguments);
-            }
-            case "gma", "adventure", "adventuremode" -> {
-                essentialsCommand = "gamemode";
-                arguments = "adventure" + (arguments.isBlank() ? "" : " " + arguments);
-            }
-            case "gmsp", "spec", "spectator" -> {
-                essentialsCommand = "gamemode";
-                arguments = "spectator" + (arguments.isBlank() ? "" : " " + arguments);
-            }
-            case "enchant" -> {
-                essentialsCommand = "enchant";
-                String[] enchantArguments = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
-                if (enchantArguments.length >= 2
-                        && (enchantArguments[0].equalsIgnoreCase("@s")
-                        || enchantArguments[0].equalsIgnoreCase(player.getName()))) {
-                    arguments = String.join(" ", java.util.Arrays.copyOfRange(enchantArguments, 1, enchantArguments.length));
-                } else if (enchantArguments.length > 0
-                        && Bukkit.getPlayerExact(enchantArguments[0]) != null
-                        && !enchantArguments[0].equalsIgnoreCase(player.getName())) {
-                    // EssentialsX /enchant applies to the sender only; don't silently retarget another player.
-                    return;
+            if (mode == null) return;
+            Player target = actor;
+            if (args.length > targetIndex) {
+                String targetName = args[targetIndex];
+                if (targetName.equalsIgnoreCase("@s") || targetName.equalsIgnoreCase(actor.getName())) {
+                    target = actor;
+                } else {
+                    target = Bukkit.getPlayerExact(targetName);
+                    if (target == null) return;
                 }
             }
-            default -> { return; }
+            event.setCancelled(true);
+            target.setGameMode(mode);
+            actor.sendMessage("§aSet " + (target == actor ? "your" : target.getName() + "'s")
+                    + " game mode to " + mode.name().toLowerCase(Locale.ROOT) + ".");
+            if (target != actor) {
+                target.sendMessage("§eYour game mode was changed to " + mode.name().toLowerCase(Locale.ROOT) + ".");
+            }
+            return;
         }
 
-        // Force Mangzula's standard and vanilla-namespaced commands through EssentialsX's sender-only implementations.
-        // This avoids vanilla's operator-wide command feedback broadcast.
-        event.setCancelled(true);
-        String dispatch = "essentials:" + essentialsCommand
-                + (arguments.isBlank() ? "" : " " + arguments);
-        boolean dispatched = Bukkit.dispatchCommand(player, dispatch);
-        if (!dispatched) {
-            player.sendMessage("§cEssentialsX could not handle that command. Check that EssentialsX is enabled.");
+        // Essentials-style /enchant <enchantment> [level], plus vanilla /enchant @s <enchantment> [level].
+        if (!bareRoot.equals("enchant")) return;
+        int enchantIndex = 0;
+        if (root.equals("minecraft:enchant")) {
+            if (args.length < 2) return;
+            if (!args[0].equalsIgnoreCase("@s") && !args[0].equalsIgnoreCase(actor.getName())) return;
+            enchantIndex = 1;
         }
+        if (args.length <= enchantIndex) return;
+        ItemStack held = actor.getInventory().getItemInMainHand();
+        if (held == null || held.getType().isAir()) {
+            event.setCancelled(true);
+            actor.sendMessage("§cHold an item to enchant.");
+            return;
+        }
+        String enchantName = args[enchantIndex].toLowerCase(Locale.ROOT);
+        if (enchantName.startsWith("minecraft:")) enchantName = enchantName.substring("minecraft:".length());
+        Enchantment enchantment = Enchantment.getByKey(NamespacedKey.minecraft(enchantName));
+        if (enchantment == null) return;
+        int level = 1;
+        if (args.length > enchantIndex + 1) {
+            try {
+                level = Integer.parseInt(args[enchantIndex + 1]);
+            } catch (NumberFormatException exception) {
+                event.setCancelled(true);
+                actor.sendMessage("§cEnter a valid enchantment level.");
+                return;
+            }
+        }
+        if (level < 1 || level > 255) {
+            event.setCancelled(true);
+            actor.sendMessage("§cEnchantment level must be between 1 and 255.");
+            return;
+        }
+        event.setCancelled(true);
+        held.addUnsafeEnchantment(enchantment, level);
+        actor.sendMessage("§aApplied " + enchantment.getKey().getKey().replace('_', ' ')
+                + " " + level + " to your held item.");
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
