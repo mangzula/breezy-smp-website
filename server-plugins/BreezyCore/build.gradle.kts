@@ -1,4 +1,4 @@
-version = "0.1.20"
+version = "0.1.21"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.20 adds a manual-item sell GUI.
+// BreezyCore 0.1.21 fixes dynamic sell pricing and /tpahere player suggestions.
