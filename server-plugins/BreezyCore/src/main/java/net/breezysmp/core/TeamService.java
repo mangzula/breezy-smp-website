@@ -71,6 +71,11 @@ public final class TeamService implements Listener, TabCompleter {
         String id = teamId(player);
         return id == null ? "None" : data.getString("teams." + id + ".name", "Unknown");
     }
+    public String teamScoreboardLabel(UUID player) {
+        String id = teamId(player);
+        if (id == null) return "None";
+        return data.getString(root(id) + ".color", "§b") + "⚑ " + data.getString(root(id) + ".name", "Unknown");
+    }
 
     private String root(String id) { return "teams." + id; }
     private boolean leader(Player p, String id) {
@@ -472,7 +477,10 @@ public final class TeamService implements Listener, TabCompleter {
             else if(slot>=0&&slot<16&&leader(p,teamId(p.getUniqueId()))){data.set(root(teamId(p.getUniqueId()))+".banner",event.getCurrentItem().getType().name());save();openIdentityMenu(p);}
         } else if(title.equals(LEADERBOARD_TITLE)||title.equals(ALLIANCES_TITLE)){
             if(slot==49||slot==22)openMainMenu(p);
-            else if(title.equals(ALLIANCES_TITLE)&&slot==31){p.closeInventory();p.sendMessage("§e/team alliance request <team> | accept <team> | remove <team>");}
+            else if(title.equals(ALLIANCES_TITLE) && event.getCurrentItem().getType()==Material.PAPER) {
+                String requested=event.getCurrentItem().getItemMeta().getDisplayName().replace("§eRequest: ","");
+                command(p,new String[]{"alliance","accept",requested});openAlliancesMenu(p);
+            } else if(title.equals(ALLIANCES_TITLE)&&slot==31){p.closeInventory();p.sendMessage("§e/team alliance request <team> | accept <team> | remove <team>");}
         } else if (title.equals(CONFIRM_TITLE)) {
             String action = confirmActions.remove(p.getUniqueId());
             if (slot == 11 && action != null) {
