@@ -274,9 +274,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String root = parts[0].toLowerCase(Locale.ROOT);
         if (!root.equals("minecraft:gamemode") && !root.equals("minecraft:enchant")) return;
 
-        event.setCancelled(true);
         String command = root.substring("minecraft:".length());
-        Bukkit.dispatchCommand(player, command + (parts.length > 1 ? " " + parts[1] : ""));
+        String arguments = parts.length > 1 ? parts[1] : "";
+        if (command.equals("enchant")) {
+            String[] enchantArguments = arguments.split("\\s+");
+            if (enchantArguments.length < 2
+                    || (!enchantArguments[0].equalsIgnoreCase("@s")
+                    && !enchantArguments[0].equalsIgnoreCase(player.getName()))) return;
+            arguments = enchantArguments[1]
+                    + (enchantArguments.length > 2 ? " " + enchantArguments[2] : "");
+        }
+
+        event.setCancelled(true);
+        Bukkit.dispatchCommand(player, command + (arguments.isBlank() ? "" : " " + arguments));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
