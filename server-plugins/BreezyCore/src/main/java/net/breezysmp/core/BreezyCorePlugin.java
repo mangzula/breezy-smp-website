@@ -353,24 +353,58 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 || !Bukkit.getPluginManager().isPluginEnabled("Essentials")) return;
 
         String message = event.getMessage().trim();
-        if (!message.startsWith("/")) return;
+        if (!message.startsWith("/") || message.length() < 2) return;
         String[] parts = message.substring(1).split("\\s+", 2);
         String root = parts[0].toLowerCase(Locale.ROOT);
-        if (!root.equals("minecraft:gamemode") && !root.equals("minecraft:enchant")) return;
+        String bareRoot = root.contains(":") ? root.substring(root.indexOf(':') + 1) : root;
+        String arguments = parts.length > 1 ? parts[1].trim() : "";
 
-        String command = root.substring("minecraft:".length());
-        String arguments = parts.length > 1 ? parts[1] : "";
-        if (command.equals("enchant")) {
-            String[] enchantArguments = arguments.split("\\s+");
-            if (enchantArguments.length < 2
-                    || (!enchantArguments[0].equalsIgnoreCase("@s")
-                    && !enchantArguments[0].equalsIgnoreCase(player.getName()))) return;
-            arguments = enchantArguments[1]
-                    + (enchantArguments.length > 2 ? " " + enchantArguments[2] : "");
+        String essentialsCommand;
+        switch (bareRoot) {
+            case "gamemode", "gm" -> essentialsCommand = "gamemode";
+            case "gmc", "creative", "creativemode" -> {
+                essentialsCommand = "gamemode";
+                arguments = "creative" + (arguments.isBlank() ? "" : " " + arguments);
+            }
+            case "gms", "survival", "survivalmode" -> {
+                essentialsCommand = "gamemode";
+                arguments = "survival" + (arguments.isBlank() ? "" : " " + arguments);
+            }
+            case "gma", "adventure", "adventuremode" -> {
+                essentialsCommand = "gamemode";
+                arguments = "adventure" + (arguments.isBlank() ? "" : " " + arguments);
+            }
+            case "gmsp", "spec", "spectator" -> {
+                essentialsCommand = "gamemode";
+                arguments = "spectator" + (arguments.isBlank() ? "" : " " + arguments);
+            }
+            case "enchant" -> {
+                essentialsCommand = "enchant";
+                if (root.equals("minecraft:enchant")) {
+                    String[] enchantArguments = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
+                    if (enchantArguments.length >= 2
+                            && (enchantArguments[0].equalsIgnoreCase("@s")
+                            || enchantArguments[0].equalsIgnoreCase(player.getName()))) {
+                        arguments = String.join(" ", java.util.Arrays.copyOfRange(enchantArguments, 1, enchantArguments.length));
+                    } else if (enchantArguments.length > 0
+                            && Bukkit.getPlayerExact(enchantArguments[0]) != null
+                            && !enchantArguments[0].equalsIgnoreCase(player.getName())) {
+                        return;
+                    }
+                }
+            }
+            default -> { return; }
         }
 
+        // Force Mangzula's actions through EssentialsX's sender-only implementations.
+        // This avoids vanilla's operator-wide command feedback broadcast.
         event.setCancelled(true);
-        Bukkit.dispatchCommand(player, command + (arguments.isBlank() ? "" : " " + arguments));
+        String dispatch = "essentials:" + essentialsCommand
+                + (arguments.isBlank() ? "" : " " + arguments);
+        boolean dispatched = Bukkit.dispatchCommand(player, dispatch);
+        if (!dispatched) {
+            player.sendMessage("§cEssentialsX could not handle that command. Check that EssentialsX is enabled.");
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
