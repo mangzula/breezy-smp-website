@@ -92,7 +92,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (args.length == 1) {
             switch (cmd) {
                 case "bounties" -> { choices.add("list"); players.run(); }
-                case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
+                case "pay", "msg", "tpa", "tpahere", "ignore", "breezygive" -> players.run();
                 case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
@@ -554,25 +554,28 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         try{market.save(marketFile);}catch(IOException ex){getLogger().severe("Could not save market prices: "+ex.getMessage());}
     }
     private void applyMarketSale(UUID seller,Material material,int amount) {
+        if (amount <= 0) return;
         String path="seller-sales."+seller+"."+material.name();
-        int previous=Math.max(0,market.getInt(path,0)), next=Math.min(200,previous+amount);
-        int influence=Math.max(0,next-5)-Math.max(0,previous-5);
+        int previous=Math.max(0,market.getInt(path,0));
+        int next=Math.min(200,previous+amount);
         market.set(path,next);
-        if(influence>0) {
+        if(next>previous) {
             String boostPath="seller-market-boosts."+seller+"."+material.name();
             BigDecimal previousBoost;
             if(market.contains(boostPath)) {
                 previousBoost=new BigDecimal(market.getString(boostPath,"1"));
             } else {
-                int previousInfluence=Math.max(0,Math.min(200,previous)-5);
-                previousBoost=BigDecimal.ONE.add(new BigDecimal("0.06").multiply(BigDecimal.valueOf(previousInfluence))
+                // Older builds used a 6% boost after the first five items.
+                int oldInfluence=Math.max(0,Math.min(200,previous)-5);
+                previousBoost=BigDecimal.ONE.add(new BigDecimal("0.06").multiply(BigDecimal.valueOf(oldInfluence))
                         .divide(BigDecimal.valueOf(195),12,RoundingMode.HALF_UP));
             }
-            int totalInfluence=Math.max(0,next-5);
-            BigDecimal targetBoost=BigDecimal.ONE.add(new BigDecimal("0.06").multiply(BigDecimal.valueOf(totalInfluence))
-                    .divide(BigDecimal.valueOf(195),12,RoundingMode.HALF_UP));
+            // Each player can contribute at most 4% per material over their first 200 sold items.
+            BigDecimal targetBoost=BigDecimal.ONE.add(new BigDecimal("0.04").multiply(BigDecimal.valueOf(next))
+                    .divide(BigDecimal.valueOf(200),12,RoundingMode.HALF_UP));
             BigDecimal adjustment=targetBoost.divide(previousBoost,12,RoundingMode.HALF_UP);
-            market.set("prices."+material.name(),marketPrice(material).multiply(adjustment).setScale(6,RoundingMode.DOWN).toPlainString());
+            market.set("prices."+material.name(),marketPrice(material).multiply(adjustment)
+                    .setScale(6,RoundingMode.DOWN).toPlainString());
             market.set(boostPath,targetBoost.toPlainString());
         }
         saveMarket();
@@ -1089,27 +1092,29 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private BigDecimal sellServerUnitPrice(Material material, UUID seller) {
         String root = "ah-market." + material.name();
+        BigDecimal basePrice;
+        try {
+            basePrice = new BigDecimal(market.getString("base-prices." + material.name(),
+                    defaultMarketPrice(material).toPlainString())).max(new BigDecimal("0.01"));
+        } catch (NumberFormatException ignored) {
+            basePrice = defaultMarketPrice(material).max(new BigDecimal("0.01"));
+        }
+        BigDecimal marketMultiplier = marketPrice(material).divide(basePrice, 12, RoundingMode.HALF_UP);
         BigDecimal median = validAuctionMedianUnitPrice(material, seller);
         if (median != null && median.signum() > 0) {
             market.set(root + ".last-price", median.toPlainString());
             market.set(root + ".last-qualified-at", System.currentTimeMillis());
             saveMarket();
-            return median.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
+            return median.multiply(new BigDecimal("0.10")).multiply(marketMultiplier)
+                    .setScale(2, RoundingMode.DOWN);
         }
 
-        BigDecimal defaultPrice;
-        try {
-            defaultPrice = new BigDecimal(market.getString("base-prices." + material.name(),
-                    defaultMarketPrice(material).toPlainString()));
-        } catch (NumberFormatException ignored) {
-            defaultPrice = defaultMarketPrice(material);
-        }
         BigDecimal lastPrice;
         try { lastPrice = new BigDecimal(market.getString(root + ".last-price", "")); }
         catch (NumberFormatException ignored) { lastPrice = null; }
         long lastQualifiedAt = market.getLong(root + ".last-qualified-at", 0L);
         if (lastPrice == null || lastQualifiedAt <= 0L) {
-            return defaultPrice.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
+            return marketPrice(material).multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
         }
 
         long age = Math.max(0L, System.currentTimeMillis() - lastQualifiedAt);
@@ -1121,10 +1126,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         } else {
             BigDecimal progress = BigDecimal.valueOf(Math.min(decayDuration, age - grace))
                     .divide(BigDecimal.valueOf(decayDuration), 12, RoundingMode.HALF_UP);
-            retainedPrice = lastPrice.subtract(defaultPrice).multiply(BigDecimal.ONE.subtract(progress))
-                    .add(defaultPrice).max(BigDecimal.ZERO);
+            retainedPrice = lastPrice.subtract(basePrice).multiply(BigDecimal.ONE.subtract(progress))
+                    .add(basePrice).max(BigDecimal.ZERO);
         }
-        return retainedPrice.multiply(new BigDecimal("0.10")).setScale(2, RoundingMode.DOWN);
+        return retainedPrice.multiply(new BigDecimal("0.10")).multiply(marketMultiplier)
+                .setScale(2, RoundingMode.DOWN);
     }
     private String bestValidOrder(Material material,UUID seller) {
         ConfigurationSection entries=orders.getConfigurationSection("entries");if(entries==null)return null;
