@@ -93,7 +93,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             switch (cmd) {
                 case "bounties" -> { choices.add("list"); players.run(); }
                 case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
-                case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "confirm", "cancel"));
+                case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
                 case "mangcoins" -> {
@@ -130,7 +130,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     if (!args[0].equalsIgnoreCase("list")) players.run();
                 }
                 case "ah" -> {
-                    if (Set.of("buy", "confirm", "cancel").contains(args[0].toLowerCase(Locale.ROOT))) {
+                    if (Set.of("buy", "cancel").contains(args[0].toLowerCase(Locale.ROOT))) {
                         ConfigurationSection listings = auctions.getConfigurationSection("listings");
                         if (listings != null) choices.addAll(listings.getKeys(false));
                     }
@@ -224,7 +224,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration transactions;
     private File auctionFile;
     private YamlConfiguration auctions;
-    private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
     private static final class GuiCreationDraft {
         final String type;
         int stage;
@@ -233,6 +232,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         BigDecimal price;
         ItemStack item;
         String priceInput = "";
+        String homeName;
         GuiCreationDraft(String type) { this.type = type; }
     }
     private final Map<UUID, GuiCreationDraft> pendingGuiCreations = new java.util.concurrent.ConcurrentHashMap<>();
@@ -740,7 +740,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
         }
         ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
-        im.setLore(List.of("§7Click a listing to begin purchase.","§7Use /ah list <total-price> to list","§7the item in your main hand."));
+        im.setLore(List.of("§7Click any listing to buy it instantly.","§7Use CREATE LISTING below to sell an item."));
         info.setItemMeta(im);inv.setItem(49,info);
         inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING", List.of("§7Open the listing creation menu.", "§7Hold the item you want to sell.")));
         ItemStack listingsButton=new ItemStack(Material.CHEST);ItemMeta lm=listingsButton.getItemMeta();
@@ -874,7 +874,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 pendingGuiCreations.put(p.getUniqueId(),draft);
                 openAuctionCreationGui(p);
             } else if(raw==53)openMyAuctionListings(p);
-            else if(raw<h.ids.size())auctionCommand(p,new String[]{"buy",h.ids.get(raw)});
+            else if(raw<h.ids.size()) {
+                if (purchaseAuction(p, h.ids.get(raw))) openAuctionGui(p);
+            }
         }
         else if(h.type.equals("ahmine")){
             if(raw<h.ids.size()){
