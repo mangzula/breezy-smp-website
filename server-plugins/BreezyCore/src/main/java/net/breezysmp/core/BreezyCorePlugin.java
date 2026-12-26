@@ -1985,23 +1985,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Objective objective = playerObjectives.get(uuid);
         Scoreboard board = playerBoards.get(uuid);
         if (objective == null || board == null) return;
-        String rankName = switch (mangcoinsConfig.getString("store-ranks." + uuid, "").toLowerCase(Locale.ROOT)) {
-            case "breeze" -> "§b[Breeze]";
-            case "gust" -> "§a[Gust]";
-            case "storm" -> "§c[Storm]";
-            default -> "§7[Member]";
-        };
-        String subscriptionTag = switch (mangcoinsConfig.getString("subscriptions." + uuid + ".plan", "")) {
-            case "breezy-plus" -> " §d[Breezy+]";
-            case "breezy-plus-plus" -> " §d[Breezy++]";
-            case "breezy-plus-plus-plus" -> " §d[Breezy+++]";
-            default -> "";
-        };
-        if (subscriptionHomeBonus(uuid) == 0) subscriptionTag = "";
-        player.setPlayerListName(rankName + " §f" + player.getName() + subscriptionTag);
+
+        // Tab-list names are owned by BreezyStaff so staff roles cannot be overwritten here.
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
         List<String> lines = List.of(
-                "§7Money: §a" + format(balance(uuid)),
+                "§7Money: §a" + formatCompact(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
                 "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
