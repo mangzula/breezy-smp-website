@@ -1,4 +1,4 @@
-version = "0.1.24"
+version = "0.1.25"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.22 adds private admin-action notifications on top of 0.1.21.
+// BreezyCore 0.1.25 adds staff chat and local spawn controls on top of the current core.
