@@ -26,6 +26,9 @@ import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerGameModeChangeEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
@@ -236,6 +239,77 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveHomes();
         saveSocial();
         saveMangcoins();
+    }
+
+    private String adminNotificationWatcherName() {
+        return getConfig().getString("admin-notifications.watch-player", "Mangzula");
+    }
+
+    private boolean isAdminNotificationWatcher(Player player) {
+        return player.getName().equalsIgnoreCase(adminNotificationWatcherName());
+    }
+
+    private Player getAdminNotificationWatcher() {
+        return Bukkit.getPlayerExact(adminNotificationWatcherName());
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onAdminGameModeChange(PlayerGameModeChangeEvent event) {
+        Player actor = event.getPlayer();
+        if (!actor.isOp() || isAdminNotificationWatcher(actor)) return;
+        Player watcher = getAdminNotificationWatcher();
+        if (watcher == null) return;
+        String mode = event.getNewGameMode().name().toLowerCase(Locale.ROOT);
+        watcher.sendMessage("§8[§cStaff§8] §e" + actor.getName() + " §7changed gamemode to §f" + mode + "§7.");
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void redirectWatcherVanillaAdminCommands(PlayerCommandPreprocessEvent event) {
+        Player player = event.getPlayer();
+        if (!isAdminNotificationWatcher(player)
+                || !Bukkit.getPluginManager().isPluginEnabled("Essentials")) return;
+
+        String message = event.getMessage().trim();
+        String[] parts = message.substring(1).split("\\s+", 2);
+        String root = parts[0].toLowerCase(Locale.ROOT);
+        if (!root.equals("minecraft:gamemode") && !root.equals("minecraft:enchant")) return;
+
+        event.setCancelled(true);
+        String command = root.substring("minecraft:".length());
+        Bukkit.dispatchCommand(player, command + (parts.length > 1 ? " " + parts[1] : ""));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void watchOtherOpEnchantCommands(PlayerCommandPreprocessEvent event) {
+        Player actor = event.getPlayer();
+        if (!actor.isOp() || isAdminNotificationWatcher(actor)) return;
+
+        String[] parts = event.getMessage().trim().split("\\s+", 2);
+        if (parts.length == 0) return;
+        String root = parts[0].substring(1).toLowerCase(Locale.ROOT);
+        if (root.startsWith("minecraft:")) root = root.substring("minecraft:".length());
+        if (!root.equals("enchant") && !root.equals("essentials:enchant")) return;
+
+        Map<UUID, Map<Enchantment, Integer>> before = new HashMap<>();
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            before.put(online.getUniqueId(), new HashMap<>(online.getInventory().getItemInMainHand().getEnchantments()));
+        }
+
+        Bukkit.getScheduler().runTask(this, () -> {
+            Player watcher = getAdminNotificationWatcher();
+            if (watcher == null) return;
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                Map<Enchantment, Integer> oldEnchantments = before.get(online.getUniqueId());
+                if (oldEnchantments == null) continue;
+                Map<Enchantment, Integer> newEnchantments = online.getInventory().getItemInMainHand().getEnchantments();
+                if (!oldEnchantments.equals(newEnchantments)) {
+                    watcher.sendMessage("§8[§cStaff§8] §e" + actor.getName()
+                            + " §7enchanted " + (online.getUniqueId().equals(actor.getUniqueId())
+                            ? "their held item" : "§f" + online.getName() + "§7's held item") + "§7.");
+                    return;
+                }
+            }
+        });
     }
 
     @EventHandler
