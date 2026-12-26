@@ -2211,7 +2211,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     case "storm" -> "Storm";
                     default -> "Member";
                 },
-                "§8breezysmp.net"
+                "§0§r",
+                "§b§lbreezysmp.net"
         );
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
