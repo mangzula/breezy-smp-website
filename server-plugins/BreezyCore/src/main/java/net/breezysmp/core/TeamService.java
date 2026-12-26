@@ -234,7 +234,7 @@ public final class TeamService implements Listener, TabCompleter {
                 if (args.length != 2) { p.sendMessage("§cUsage: /team " + args[0] + " <amount>"); return true; }
                 String id = teamId(p.getUniqueId()); if (id == null) { p.sendMessage("§cYou are not in a team."); return true; }
                 BigDecimal amount;
-                try { amount = new BigDecimal(args[1]).setScale(2, java.math.RoundingMode.UNNECESSARY); }
+                try { amount = BreezyCorePlugin.parseCompactAmount(args[1]); }
                 catch (NumberFormatException | ArithmeticException ex) { p.sendMessage("§cEnter a valid amount with up to 2 decimals."); return true; }
                 if (amount.signum() <= 0) { p.sendMessage("§cAmount must be positive."); return true; }
                 boolean deposit = args[0].equalsIgnoreCase("deposit");
