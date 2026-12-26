@@ -12,6 +12,11 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.Material;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
@@ -28,6 +33,13 @@ public final class TeamService implements Listener, TabCompleter {
     private final YamlConfiguration data;
     private final Map<UUID, String> chatMode = new ConcurrentHashMap<>();
     private static final int MAX_MEMBERS = 25;
+    private static final String MAIN_TITLE = "§8✦ Breezy Teams";
+    private static final String INVITES_TITLE = "§8✦ Team Invitations";
+    private static final String INVITE_PLAYERS_TITLE = "§8✦ Invite Players";
+    private static final String MEMBERS_TITLE = "§8✦ Team Members";
+    private static final String CONFIRM_TITLE = "§8✦ Confirm Team Action";
+    private final Set<UUID> awaitingTeamName = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, String> confirmActions = new ConcurrentHashMap<>();
 
     public TeamService(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -238,6 +250,189 @@ public final class TeamService implements Listener, TabCompleter {
         }
     }
 
+
+    private ItemStack menuItem(Material material, String name, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.setDisplayName(name);
+        if (lore.length > 0) meta.setLore(Arrays.asList(lore));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void openMainMenu(Player p) {
+        String id = teamId(p.getUniqueId());
+        Inventory inv = Bukkit.createInventory(null, 45, MAIN_TITLE);
+        inv.setItem(4, menuItem(Material.WHITE_BANNER, "§b§lTEAM CENTER",
+                "§7Manage your team from one menu.", "§7Maximum team size: §f25"));
+        if (id == null) {
+            inv.setItem(20, menuItem(Material.EMERALD_BLOCK, "§a§lCreate a Team",
+                    "§7Start your own team.", "§eClick to enter a team name."));
+            inv.setItem(24, menuItem(Material.WRITABLE_BOOK, "§e§lInvitations",
+                    "§7View and accept pending team invites."));
+        } else {
+            String name = data.getString(root(id) + ".name", "Team");
+            List<String> members = data.getStringList(root(id) + ".members");
+            boolean isLeader = leader(p, id);
+            inv.setItem(4, menuItem(Material.WHITE_BANNER, "§b§l" + name,
+                    "§7Members: §f" + members.size() + "/" + MAX_MEMBERS,
+                    "§7Role: " + (isLeader ? "§6Leader" : "§aMember")));
+            inv.setItem(19, menuItem(Material.PLAYER_HEAD, "§b§lMembers",
+                    "§7View everyone in your team.",
+                    isLeader ? "§eClick to manage members." : "§eClick to view members."));
+            inv.setItem(21, menuItem(Material.NAME_TAG, "§a§lInvite Players",
+                    "§7Invite online players who are not in a team.",
+                    isLeader ? "§eClick to choose a player." : "§cOnly the leader can invite."));
+            inv.setItem(23, menuItem(Material.COMPASS, "§d§lTeam Home",
+                    "§7Teleport to your team's home."));
+            inv.setItem(25, menuItem(Material.RED_BED, "§e§lSet Team Home",
+                    isLeader ? "§7Set the shared team home here." : "§cOnly the leader can set the home."));
+            inv.setItem(29, menuItem(Material.FEATHER, chatMode.containsKey(p.getUniqueId()) ? "§c§lDisable Team Chat" : "§b§lEnable Team Chat",
+                    "§7Toggle private team chat."));
+            inv.setItem(31, menuItem(Material.WRITABLE_BOOK, "§e§lInvitations",
+                    "§7View invitations sent to you."));
+            inv.setItem(33, menuItem(Material.IRON_DOOR, "§c§lLeave Team",
+                    isLeader ? "§7Leaders must disband the team." : "§eClick to leave your team."));
+            if (isLeader) inv.setItem(40, menuItem(Material.TNT, "§4§lDisband Team",
+                    "§cPermanently disband " + name + ".", "§eClick to confirm."));
+        }
+        inv.setItem(44, menuItem(Material.BARRIER, "§cClose"));
+        p.openInventory(inv);
+    }
+
+    private void openInvitesMenu(Player p) {
+        Inventory inv = Bukkit.createInventory(null, 27, INVITES_TITLE);
+        ConfigurationSection invites = data.getConfigurationSection("invites." + p.getUniqueId());
+        int slot = 10;
+        if (invites != null) for (String id : invites.getKeys(false)) {
+            long expiry = data.getLong("invites." + p.getUniqueId() + "." + id, 0L);
+            String name = data.getString(root(id) + ".name");
+            if (expiry < System.currentTimeMillis() || name == null) continue;
+            inv.setItem(slot++, menuItem(Material.PAPER, "§a§l" + name,
+                    "§7Invitation expires in " + Math.max(1, (expiry - System.currentTimeMillis()) / 1000) + "s.",
+                    "§eClick to accept."));
+            if (slot == 17) break;
+        }
+        inv.setItem(22, menuItem(Material.ARROW, "§eBack"));
+        inv.setItem(26, menuItem(Material.BARRIER, "§cClose"));
+        p.openInventory(inv);
+    }
+
+    private void openInvitePlayers(Player p) {
+        String id = teamId(p.getUniqueId());
+        if (id == null || !leader(p, id)) { p.sendMessage("§cOnly your team leader can invite players."); return; }
+        Inventory inv = Bukkit.createInventory(null, 54, INVITE_PLAYERS_TITLE);
+        int slot = 0;
+        for (Player target : Bukkit.getOnlinePlayers()) {
+            if (target.equals(p) || teamId(target.getUniqueId()) != null) continue;
+            inv.setItem(slot++, menuItem(Material.PLAYER_HEAD, "§a" + target.getName(),
+                    "§7Click to invite this player."));
+            if (slot >= 45) break;
+        }
+        inv.setItem(49, menuItem(Material.ARROW, "§eBack"));
+        inv.setItem(53, menuItem(Material.BARRIER, "§cClose"));
+        p.openInventory(inv);
+    }
+
+    private void openMembersMenu(Player p) {
+        String id = teamId(p.getUniqueId());
+        if (id == null) { openMainMenu(p); return; }
+        Inventory inv = Bukkit.createInventory(null, 54, MEMBERS_TITLE);
+        List<String> members = data.getStringList(root(id) + ".members");
+        int slot = 0;
+        for (String raw : members) {
+            try {
+                UUID uuid = UUID.fromString(raw);
+                OfflinePlayer member = Bukkit.getOfflinePlayer(uuid);
+                String name = member.getName() == null ? "Unknown" : member.getName();
+                boolean isLeader = uuid.toString().equals(data.getString(root(id) + ".leader"));
+                inv.setItem(slot++, menuItem(Material.PLAYER_HEAD, (isLeader ? "§6★ " : "§f") + name,
+                        isLeader ? "§6Team Leader" : "§7Team Member",
+                        leader(p, id) && !uuid.equals(p.getUniqueId()) ? "§cClick to remove this member." : "§7"));
+                if (slot >= 45) break;
+            } catch (IllegalArgumentException ignored) {}
+        }
+        inv.setItem(49, menuItem(Material.ARROW, "§eBack"));
+        inv.setItem(53, menuItem(Material.BARRIER, "§cClose"));
+        p.openInventory(inv);
+    }
+
+    private void openConfirmMenu(Player p, String action) {
+        confirmActions.put(p.getUniqueId(), action);
+        Inventory inv = Bukkit.createInventory(null, 27, CONFIRM_TITLE);
+        inv.setItem(11, menuItem(Material.LIME_CONCRETE, "§a§lConfirm",
+                "§7Proceed with this action."));
+        inv.setItem(15, menuItem(Material.RED_CONCRETE, "§c§lCancel",
+                "§7Return to the team menu."));
+        p.openInventory(inv);
+    }
+
+    @EventHandler
+    public void onTeamMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player p)) return;
+        String title = event.getView().getTitle();
+        if (!title.equals(MAIN_TITLE) && !title.equals(INVITES_TITLE)
+                && !title.equals(INVITE_PLAYERS_TITLE) && !title.equals(MEMBERS_TITLE)
+                && !title.equals(CONFIRM_TITLE)) return;
+        event.setCancelled(true);
+        if (event.getCurrentItem() == null || !event.getCurrentItem().hasItemMeta()) return;
+        String name = event.getCurrentItem().getItemMeta().getDisplayName();
+        int slot = event.getRawSlot();
+        if (title.equals(MAIN_TITLE)) {
+            String id = teamId(p.getUniqueId());
+            if (id == null) {
+                if (slot == 20) {
+                    awaitingTeamName.add(p.getUniqueId());
+                    p.closeInventory();
+                    p.sendMessage("§b§lTEAM SETUP §8» §7Type your new team name in chat (3–16 characters). Type §ccancel §7to stop.");
+                } else if (slot == 24) openInvitesMenu(p);
+            } else {
+                if (slot == 19) openMembersMenu(p);
+                else if (slot == 21) openInvitePlayers(p);
+                else if (slot == 23) command(p, new String[]{"home"});
+                else if (slot == 25) command(p, new String[]{"sethome"});
+                else if (slot == 29) { command(p, new String[]{"chat"}); openMainMenu(p); }
+                else if (slot == 31) openInvitesMenu(p);
+                else if (slot == 33 && !leader(p, id)) openConfirmMenu(p, "leave");
+                else if (slot == 40 && leader(p, id)) openConfirmMenu(p, "disband");
+            }
+            if (slot == 44) p.closeInventory();
+        } else if (title.equals(INVITES_TITLE)) {
+            if (slot == 22) openMainMenu(p);
+            else if (slot == 26) p.closeInventory();
+            else if (event.getCurrentItem().getType() == Material.PAPER) {
+                String team = name.substring(4);
+                command(p, new String[]{"accept", team});
+                openMainMenu(p);
+            }
+        } else if (title.equals(INVITE_PLAYERS_TITLE)) {
+            if (slot == 49) openMainMenu(p);
+            else if (slot == 53) p.closeInventory();
+            else if (event.getCurrentItem().getType() == Material.PLAYER_HEAD) {
+                String target = name.replace("§a", "");
+                command(p, new String[]{"invite", target});
+                openInvitePlayers(p);
+            }
+        } else if (title.equals(MEMBERS_TITLE)) {
+            if (slot == 49) openMainMenu(p);
+            else if (slot == 53) p.closeInventory();
+            else if (event.getCurrentItem().getType() == Material.PLAYER_HEAD) {
+                String target = name.replace("§6★ ", "").replace("§f", "");
+                String id = teamId(p.getUniqueId());
+                if (id != null && leader(p, id) && !target.equalsIgnoreCase(p.getName()))
+                    openConfirmMenu(p, "kick:" + target);
+            }
+        } else if (title.equals(CONFIRM_TITLE)) {
+            String action = confirmActions.remove(p.getUniqueId());
+            if (slot == 11 && action != null) {
+                if (action.equals("leave")) command(p, new String[]{"leave"});
+                else if (action.equals("disband")) command(p, new String[]{"disband"});
+                else if (action.startsWith("kick:")) command(p, new String[]{"kick", action.substring(5)});
+            }
+            openMainMenu(p);
+        }
+    }
+
     private String findTeam(String name) {
         ConfigurationSection teams = data.getConfigurationSection("teams");
         if (teams == null) return null;
@@ -278,7 +473,20 @@ public final class TeamService implements Listener, TabCompleter {
 
     @EventHandler(ignoreCancelled = true)
     public void onTeamChat(AsyncPlayerChatEvent event) {
-        String id = chatMode.get(event.getPlayer().getUniqueId());
+        UUID playerId = event.getPlayer().getUniqueId();
+        if (awaitingTeamName.remove(playerId)) {
+            event.setCancelled(true);
+            String input = event.getMessage().trim();
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Player player = Bukkit.getPlayer(playerId);
+                if (player == null) return;
+                if (input.equalsIgnoreCase("cancel")) { player.sendMessage("§7Team creation cancelled."); return; }
+                command(player, new String[]{"create", input});
+                openMainMenu(player);
+            });
+            return;
+        }
+        String id = chatMode.get(playerId);
         if (id == null) return;
         event.setCancelled(true);
         String teamName = data.getString(root(id) + ".name", "Team");
