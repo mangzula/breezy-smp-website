@@ -2092,7 +2092,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private int purchasedHomeBonus(UUID uuid) {
-        return Math.min(2, Math.max(0, mangcoinsConfig.getInt("home-upgrades." + uuid, 0)));
+        return Math.min(7, Math.max(0, mangcoinsConfig.getInt("home-upgrades." + uuid, 0)));
     }
 
     private int subscriptionHomeBonus(UUID uuid) {
@@ -2124,16 +2124,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack pane = homeGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
         for (int i = 0; i < 27; i++) inv.setItem(i, pane);
         inv.setItem(4, homeGuiItem(Material.SUNFLOWER, "§6Mangcoins: §e" + coins,
-                "§7Permanent home upgrades", "§7Purchased: " + bought + "/2",
+                "§7Permanent home upgrades", "§7Purchased: " + bought + "/7",
                 "§7Current limit: " + homeLimit(uuid)));
         inv.setItem(11, homeGuiItem(Material.BOOK, "§eUpgrade progress",
                 "§7Each purchase adds one permanent home.",
                 "§7Cost: 150 Mangcoins each.",
-                "§7Purchases remaining: " + (2 - bought)));
-        inv.setItem(13, homeGuiItem(bought < 2 ? Material.LIME_DYE : Material.BARRIER,
-                bought < 2 ? "§aBuy +1 home — 150 Mangcoins" : "§cAll upgrades purchased",
+                "§7Purchases remaining: " + (7 - bought)));
+        inv.setItem(13, homeGuiItem(bought < 7 ? Material.LIME_DYE : Material.BARRIER,
+                bought < 7 ? "§aBuy +1 home — 150 Mangcoins" : "§cAll upgrades purchased",
                 "§7Adds one permanent home slot.",
-                bought < 2 ? "§eClick to purchase" : "§7Maximum two purchases per player."));
+                bought < 7 ? "§eClick to purchase" : "§7Maximum seven purchases per player."));
         inv.setItem(22, homeGuiItem(Material.BOOK, "§bBreezy+ subscriptions",
                 "§7Breezy+ +9 homes — $2.49/month",
                 "§7Breezy++ +27 homes — $4.99/month",
@@ -2159,7 +2159,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int amount = 1;
         UUID uuid = player.getUniqueId();
         int bought = purchasedHomeBonus(uuid);
-        if (bought + amount > 2) { player.sendMessage("§cYou can purchase a maximum of two home upgrades."); return; }
+        if (bought + amount > 7) { player.sendMessage("§cYou can purchase a maximum of seven home upgrades."); return; }
         int cost = amount * 150;
         int balance = mangcoins.getOrDefault(uuid, 0);
         if (balance < cost) { player.sendMessage("§cYou need " + cost + " Mangcoins for this upgrade."); return; }
