@@ -967,6 +967,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if(draft.price==null) { p.sendMessage("§cSet the listing price first."); return; }
                 pendingGuiCreations.remove(p.getUniqueId());
                 auctionCommand(p,new String[]{"list",draft.price.toPlainString()});
+                openAuctionGui(p);
             } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Listing creation cancelled."); }
         }
         else if(h.type.equals("ordersmine")){if(raw<h.ids.size())p.sendMessage("§eOrder #"+h.ids.get(raw)+" §7— cancel it with §f/orders cancel "+h.ids.get(raw));}
