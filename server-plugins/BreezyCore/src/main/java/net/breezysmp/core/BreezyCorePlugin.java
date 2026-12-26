@@ -861,7 +861,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 for(int slot=0;slot<45;slot++){
                     ItemStack stack=sellInventory.getItem(slot);
                     if(stack==null||stack.getType().isAir())continue;
-                    total=total.add(sellItemStack(p,stack.clone(),()->sellInventory.setItem(slot,null)));
+                    int sellSlot=slot;
+                    total=total.add(sellItemStack(p,stack.clone(),()->sellInventory.setItem(sellSlot,null)));
                 }
                 if(total.signum()==0)p.sendMessage("§7No items in the sell menu had a valid market price.");
                 else p.sendMessage("§aTotal sold: "+formatCompact(total));
