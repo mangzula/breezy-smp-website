@@ -612,6 +612,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    boolean teamWithdrawMoney(UUID uuid, BigDecimal amount) {
+        if (amount.signum() <= 0 || balance(uuid).compareTo(amount) < 0) return false;
+        balances.put(uuid, balance(uuid).subtract(amount)); saveBalances(); return true;
+    }
+    void teamCreditMoney(UUID uuid, BigDecimal amount) {
+        balances.put(uuid, balance(uuid).add(amount)); saveBalances();
+    }
+
     private BigDecimal balance(UUID uuid) {
         return balances.computeIfAbsent(uuid, ignored -> startingBalance);
     }
