@@ -59,6 +59,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             if (registered != null) registered.setTabCompleter(this::onTabComplete);
         }
         Bukkit.getPluginManager().registerEvents(this, this);
+        // Re-apply tab names after other plugins finish join-time permission setup.
+        Bukkit.getScheduler().runTaskTimer(this,
+                () -> Bukkit.getOnlinePlayers().forEach(this::updateTabName), 20L, 40L);
         getLogger().info("BreezyStaff enabled with independent role and audit storage.");
     }
 
@@ -81,6 +84,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player joining = event.getPlayer();
         updateTabName(joining);
+        Bukkit.getScheduler().runTask(this, () -> {
+            if (joining.isOnline()) updateTabName(joining);
+        });
         applyGrimAlerts(joining);
         for (UUID uuid : vanished) {
             Player hidden = Bukkit.getPlayer(uuid);
