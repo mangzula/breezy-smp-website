@@ -827,7 +827,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (!actor.getName().equalsIgnoreCase("Mangzula")) return;
         String message = event.getMessage().trim();
         if (message.isEmpty() || !message.startsWith("/")) return;
-        String command = message.substring(1).split("\\\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
+        String command = message.substring(1).split("\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
         if (command.startsWith("minecraft:")) command = command.substring("minecraft:".length());
         if (!command.equals("gamemode") && !command.equals("enchant")) return;
 
