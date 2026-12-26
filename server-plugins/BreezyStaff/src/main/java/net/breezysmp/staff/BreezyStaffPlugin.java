@@ -458,7 +458,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String prefix = switch (rank) {
             case "OWNER" -> "§4[OWNER] ";
             case "CO_OWNER" -> "§c[CO-OWNER] ";
-            case "ADMIN" -> "§c[ADMIN] ";
+            case "ADMIN" -> "§d[ADMIN] ";
             case "SR_MOD" -> "§6[SR MOD] ";
             case "JR_MOD" -> "§a[JR MOD] ";
             case "MOD", "MODERATOR" -> "§2[MOD] ";
