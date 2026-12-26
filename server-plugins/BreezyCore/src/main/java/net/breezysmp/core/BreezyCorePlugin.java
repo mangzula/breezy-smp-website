@@ -413,6 +413,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
 
+        if (bareRoot.equals("effect")) {
+            if (handleWatcherEffectCommand(actor, args)) event.setCancelled(true);
+            return;
+        }
+        if (bareRoot.equals("tp") || bareRoot.equals("teleport")) {
+            if (handleWatcherTeleportCommand(actor, args)) event.setCancelled(true);
+            return;
+        }
+
         // Essentials-style /enchant <enchantment> [level], plus vanilla /enchant @s <enchantment> [level].
         if (!bareRoot.equals("enchant")) return;
         int enchantIndex = 0;
@@ -451,6 +460,133 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         held.addUnsafeEnchantment(enchantment, level);
         actor.sendMessage("§aApplied " + enchantment.getKey().getKey().replace('_', ' ')
                 + " " + level + " to your held item.");
+    }
+
+    private List<Player> resolveWatcherTargets(Player actor, String selector) {
+        if (selector.equalsIgnoreCase("@s") || selector.equalsIgnoreCase("@p")
+                || selector.equalsIgnoreCase(actor.getName())) return List.of(actor);
+        if (selector.equalsIgnoreCase("@a")) return new ArrayList<>(Bukkit.getOnlinePlayers());
+        Player target = Bukkit.getPlayerExact(selector);
+        return target == null ? List.of() : List.of(target);
+    }
+
+    private boolean handleWatcherEffectCommand(Player actor, String[] args) {
+        if (args.length == 0) return false;
+        boolean clear = args[0].equalsIgnoreCase("clear");
+        boolean give = args[0].equalsIgnoreCase("give");
+        int targetIndex = (clear || give) ? 1 : 0;
+        if (args.length <= targetIndex) return false;
+        List<Player> targets = resolveWatcherTargets(actor, args[targetIndex]);
+        if (targets.isEmpty()) {
+            actor.sendMessage("§cNo matching online player for that effect command.");
+            return true;
+        }
+        if (clear) {
+            PotionEffectType type = null;
+            if (args.length > targetIndex + 1) {
+                String name = args[targetIndex + 1].replace("minecraft:", "").toUpperCase(Locale.ROOT);
+                type = PotionEffectType.getByName(name);
+                if (type == null) {
+                    actor.sendMessage("§cUnknown potion effect.");
+                    return true;
+                }
+            }
+            for (Player target : targets) {
+                if (type == null) target.clearActivePotionEffects();
+                else target.removePotionEffect(type);
+            }
+            actor.sendMessage("§aCleared effects for " + targets.size() + " player(s).");
+            return true;
+        }
+
+        int effectIndex = targetIndex + 1;
+        if (args.length <= effectIndex) return false;
+        String effectName = args[effectIndex].replace("minecraft:", "").toUpperCase(Locale.ROOT);
+        PotionEffectType type = PotionEffectType.getByName(effectName);
+        if (type == null) {
+            actor.sendMessage("§cUnknown potion effect.");
+            return true;
+        }
+        int seconds = 30;
+        int amplifier = 0;
+        boolean particles = true;
+        try {
+            if (args.length > effectIndex + 1) seconds = Integer.parseInt(args[effectIndex + 1]);
+            if (args.length > effectIndex + 2) amplifier = Integer.parseInt(args[effectIndex + 2]);
+            if (args.length > effectIndex + 3) particles = !args[effectIndex + 3].equalsIgnoreCase("true");
+        } catch (NumberFormatException exception) {
+            actor.sendMessage("§cInvalid effect duration or amplifier.");
+            return true;
+        }
+        if (seconds < 1 || amplifier < 0 || amplifier > 255) {
+            actor.sendMessage("§cDuration must be positive and amplifier must be 0–255.");
+            return true;
+        }
+        PotionEffect effect = new PotionEffect(type, seconds * 20, amplifier, false, particles, particles);
+        for (Player target : targets) target.addPotionEffect(effect);
+        actor.sendMessage("§aApplied " + effectName.toLowerCase(Locale.ROOT).replace('_', ' ')
+                + " to " + targets.size() + " player(s).");
+        return true;
+    }
+
+    private boolean handleWatcherTeleportCommand(Player actor, String[] args) {
+        if (args.length == 0) return false;
+        List<Player> targets;
+        int destinationIndex;
+        if (args.length == 1) {
+            targets = List.of(actor);
+            destinationIndex = 0;
+        } else if (args.length >= 3 && (args[0].startsWith("~") || isCoordinate(args[0]))) {
+            targets = List.of(actor);
+            destinationIndex = 0;
+        } else {
+            targets = resolveWatcherTargets(actor, args[0]);
+            destinationIndex = 1;
+        }
+        if (targets.isEmpty()) {
+            actor.sendMessage("§cNo matching online player to teleport.");
+            return true;
+        }
+
+        Location destination;
+        if (args.length == destinationIndex + 1) {
+            List<Player> destinations = resolveWatcherTargets(actor, args[destinationIndex]);
+            if (destinations.isEmpty()) {
+                actor.sendMessage("§cNo matching online teleport destination.");
+                return true;
+            }
+            destination = destinations.get(0).getLocation();
+        } else if (args.length >= destinationIndex + 3) {
+            Player reference = targets.get(0);
+            Location current = reference.getLocation();
+            try {
+                double x = parseRelativeCoordinate(args[destinationIndex], current.getX());
+                double y = parseRelativeCoordinate(args[destinationIndex + 1], current.getY());
+                double z = parseRelativeCoordinate(args[destinationIndex + 2], current.getZ());
+                destination = new Location(reference.getWorld(), x, y, z, current.getYaw(), current.getPitch());
+            } catch (NumberFormatException exception) {
+                actor.sendMessage("§cInvalid teleport coordinates.");
+                return true;
+            }
+        } else {
+            return false;
+        }
+        for (Player target : targets) target.teleport(destination);
+        actor.sendMessage("§aTeleported " + targets.size() + " player(s).");
+        return true;
+    }
+
+    private boolean isCoordinate(String value) {
+        try { Double.parseDouble(value); return true; }
+        catch (NumberFormatException exception) { return false; }
+    }
+
+    private double parseRelativeCoordinate(String value, double current) {
+        if (value.startsWith("~")) {
+            String offset = value.substring(1);
+            return current + (offset.isEmpty() ? 0.0 : Double.parseDouble(offset));
+        }
+        return Double.parseDouble(value);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
