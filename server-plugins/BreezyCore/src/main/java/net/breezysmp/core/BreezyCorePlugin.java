@@ -1462,7 +1462,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
-            case "team" -> sender instanceof Player player ? teams.command(player, args) : consoleOnly(sender);
+            case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender);
             case "staffchat" -> staffChatCommand(sender);
             case "msg" -> messageCommand(sender, args);
