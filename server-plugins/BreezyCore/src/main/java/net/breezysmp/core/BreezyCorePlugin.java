@@ -673,7 +673,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (player == null || current == null || current.stage != stage) return;
             if (input.equalsIgnoreCase("cancel")) {
                 pendingGuiCreations.remove(playerId);
-                player.sendMessage("§7Creation cancelled.");
+                player.sendMessage("§7Cancelled.");
+                if (current.type.equals("homerename")) openHomesGui(player, false, "");
                 return;
             }
             if (current.type.equals("order")) {
@@ -707,6 +708,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 openOrderCreationGui(player);
+            } else if (current.type.equals("homerename") && stage == 4) {
+                String newName = input.toLowerCase(Locale.ROOT);
+                if (!newName.matches("[a-z0-9_-]{1,24}")) {
+                    player.sendMessage("§cUse 1-24 letters, numbers, _ or -. Try again, or type cancel.");
+                    return;
+                }
+                homeCommand(player, new String[]{"rename", current.homeName, newName});
+                openHomesGui(player, false, "");
             } else if (current.type.equals("auction") && stage == 3) {
                 try {
                     BigDecimal price = new BigDecimal(input).setScale(2, RoundingMode.UNNECESSARY);
@@ -2373,8 +2382,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (name == null) return;
         if (e.isRightClick()) openHomesGui(p, true, name, h.page);
         else if (e.isShiftClick() && e.isLeftClick()) {
+            GuiCreationDraft draft = new GuiCreationDraft("homerename");
+            draft.stage = 4;
+            draft.homeName = name;
+            pendingGuiCreations.put(p.getUniqueId(), draft);
             p.closeInventory();
-            p.sendMessage("§eUse /home rename " + name + " <new-name> to rename this home.");
+            p.sendMessage("§eEnter a new name for §f" + name + "§e (1-24 letters, numbers, _ or -). Type cancel to go back.");
         } else if (e.isLeftClick()) { p.closeInventory(); homeCommand(p, new String[]{name}); }
     }
 
