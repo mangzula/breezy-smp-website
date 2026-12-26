@@ -3656,6 +3656,53 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return section;
     }
 
+    private boolean purchaseAuction(Player player, String id) {
+        String root = "listings." + id;
+        ItemStack item = auctions.getItemStack(root + ".item");
+        if (!auctionListings().contains(id) || item == null
+                || auctions.getLong(root + ".expires", Long.MAX_VALUE) <= Instant.now().toEpochMilli()) {
+            player.sendMessage("§cThat listing is no longer available.");
+            return false;
+        }
+        UUID seller;
+        try {
+            seller = UUID.fromString(auctions.getString(root + ".seller", ""));
+        } catch (IllegalArgumentException exception) {
+            player.sendMessage("§cThis listing has invalid seller data. Contact staff.");
+            return false;
+        }
+        if (seller.equals(player.getUniqueId())) {
+            player.sendMessage("§cYou cannot buy your own listing.");
+            return false;
+        }
+        BigDecimal price = money(auctions.getString(root + ".price", "0"));
+        if (!earnedMoney.contains(player.getUniqueId())) {
+            player.sendMessage("§cYou must earn Money before buying items.");
+            return false;
+        }
+        if (balance(player.getUniqueId()).compareTo(price) < 0) {
+            player.sendMessage("§cYou do not have enough Money.");
+            return false;
+        }
+        if (!giveItemSafely(player, item)) {
+            player.sendMessage("§cMake room in your inventory before buying.");
+            return false;
+        }
+        balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
+        balances.put(seller, balance(seller).add(price));
+        earnedMoney.add(seller);
+        auctions.set(root, null);
+        saveBalances();
+        saveAuctions();
+        recordTransaction("AH_BUY", player.getUniqueId(), seller, price,
+                "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
+        player.sendMessage("§aPurchase complete. You bought " + item.getType().name() + " for " + formatCompact(price) + ".");
+        Player sellerOnline = Bukkit.getPlayer(seller);
+        if (sellerOnline != null && social.getBoolean("settings." + seller + ".auction-alerts", true))
+            sellerOnline.sendMessage("§aYour auction #" + id + " sold for " + formatCompact(price) + ".");
+        return true;
+    }
+
     private boolean auctionCommand(CommandSender sender, String[] args) {
         if (args.length > 0 && args[0].equalsIgnoreCase("history")) return progress.auctionHistory(sender, transactions);
         if (!(sender instanceof Player player)) {
@@ -3705,64 +3752,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     player.sendMessage("Usage: /ah buy <listing-id>");
                     return true;
                 }
-                String id = args[1];
-                String root = "listings." + id;
-                if (!auctionListings().contains(id) || auctions.getItemStack(root + ".item") == null) {
-                    player.sendMessage("That listing is no longer available.");
-                    return true;
-                }
-                pendingAuctionConfirmations.put(player.getUniqueId(), id);
-                player.sendMessage("§eConfirm purchase of " + auctions.getItemStack(root + ".item").getType().name() + " for " + formatCompact(money(auctions.getString(root + ".price", "0"))) + " with §a/ah confirm " + id + "§e.");
-                return true;
-            }
-            case "confirm" -> {
-                if (args.length != 2 || !args[1].equals(pendingAuctionConfirmations.get(player.getUniqueId()))) {
-                    player.sendMessage("No matching purchase confirmation. Use /ah buy <listing-id> first.");
-                    return true;
-                }
-                pendingAuctionConfirmations.remove(player.getUniqueId());
-                String id = args[1];
-                String root = "listings." + id;
-                ItemStack item = auctions.getItemStack(root + ".item");
-                if (item == null || !auctionListings().contains(id)) {
-                    player.sendMessage("That listing is no longer available.");
-                    return true;
-                }
-                UUID seller;
-                try {
-                    seller = UUID.fromString(auctions.getString(root + ".seller", ""));
-                } catch (IllegalArgumentException exception) {
-                    player.sendMessage("This listing has invalid seller data. Contact staff.");
-                    return true;
-                }
-                if (seller.equals(player.getUniqueId())) {
-                    player.sendMessage("You cannot buy your own listing.");
-                    return true;
-                }
-                BigDecimal price = money(auctions.getString(root + ".price", "0"));
-                if (!earnedMoney.contains(player.getUniqueId())) {
-                    player.sendMessage("You must earn Money before buying items.");
-                    return true;
-                }
-                if (balance(player.getUniqueId()).compareTo(price) < 0) {
-                    player.sendMessage("You do not have enough Money.");
-                    return true;
-                }
-                if (!giveItemSafely(player, item)) {
-                    player.sendMessage("Make room in your inventory before buying.");
-                    return true;
-                }
-                balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
-                balances.put(seller, balance(seller).add(price));
-                earnedMoney.add(seller);
-                auctions.set(root, null);
-                saveBalances();
-                saveAuctions();
-                recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
-                player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + formatCompact(price) + ".");
-                Player sellerOnline = Bukkit.getPlayer(seller);
-                if (sellerOnline != null && social.getBoolean("settings." + seller + ".auction-alerts", true))
-                    sellerOnline.sendMessage("Your auction #" + id + " sold for " + formatCompact(price) + ".");
+                purchaseAuction(player, args[1]);
                 return true;
             }
             case "cancel" -> {
@@ -3787,7 +3777,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             default -> {
-                player.sendMessage("Usage: /ah [browse [item]|list <price>|buy <id>|confirm <id>|cancel <id>]");
+                player.sendMessage("Usage: /ah [browse|list <price>|buy <id>|cancel <id>]");
                 return true;
             }
         }
