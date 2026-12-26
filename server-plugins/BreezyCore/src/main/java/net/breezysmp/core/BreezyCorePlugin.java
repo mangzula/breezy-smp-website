@@ -14,6 +14,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.entity.Monster;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.inventory.ItemStack;
@@ -249,6 +251,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
     private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> chatModes = new java.util.concurrent.ConcurrentHashMap<>();
     private final HttpClient storeHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
     private YamlConfiguration homes;
     private YamlConfiguration staffPunishmentsCache;
@@ -525,6 +528,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingGuiCreations.remove(quittingId);
         lastChatMessage.remove(quittingId);
+        chatModes.remove(quittingId);
         abilityCooldowns.remove(quittingId);
         lastMessaged.remove(quittingId);
         lastMessaged.values().removeIf(quittingId::equals);
@@ -1455,6 +1459,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
             case "settings" -> settingsCommand(sender);
+            case "staffchat" -> staffChatCommand(sender);
             case "msg" -> messageCommand(sender, args);
             case "reply" -> replyCommand(sender, args);
             case "ignore" -> ignoreCommand(sender, args);
@@ -2227,8 +2232,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onGlobalChat(AsyncPlayerChatEvent event) {
-        event.getRecipients().removeIf(recipient ->
-                !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
+        Player sender = event.getPlayer();
+        String mode = chatModes.get(sender.getUniqueId());
+        if ("STAFF".equals(mode)) {
+            if (!sender.hasPermission("breezycore.staffchat")) {
+                chatModes.remove(sender.getUniqueId());
+                event.setCancelled(true);
+                return;
+            }
+            event.getRecipients().removeIf(recipient -> !recipient.hasPermission("breezycore.staffchat"));
+            event.setFormat("§8[§cSTAFF§8] §c%1$s §8» §f%2$s");
+        } else {
+            event.getRecipients().removeIf(recipient ->
+                    !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
+        }
         long now = System.currentTimeMillis();
         UUID uuid = event.getPlayer().getUniqueId();
         Long previous = lastChatMessage.putIfAbsent(uuid, now);
@@ -2240,6 +2257,38 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         lastChatMessage.put(uuid, now);
     }
 
+    private boolean staffChatCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (!player.hasPermission("breezycore.staffchat")) { player.sendMessage("§cYou do not have permission to use staff chat."); return true; }
+        UUID id = player.getUniqueId();
+        if ("STAFF".equals(chatModes.get(id))) {
+            chatModes.remove(id);
+            player.sendMessage("§aStaff chat disabled. Your messages are public again.");
+        } else {
+            chatModes.put(id, "STAFF");
+            player.sendMessage("§cStaff chat enabled. §7Your messages are now staff-only. Run §f/staffchat §7again to return to public chat.");
+        }
+        return true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onLocalMobSpawnControl(CreatureSpawnEvent event) {
+        if (event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.NATURAL) return;
+        boolean phantom = event.getEntityType() == org.bukkit.entity.EntityType.PHANTOM;
+        if (!phantom && !(event.getEntity() instanceof Monster)) return;
+        Location spawn = event.getLocation();
+        int radius = Math.max(1, spawn.getWorld().getSimulationDistance()) * 16;
+        double radiusSquared = (double) radius * radius;
+        for (Player nearby : Bukkit.getOnlinePlayers()) {
+            if (!nearby.getWorld().equals(spawn.getWorld())) continue;
+            String key = phantom ? "phantom-spawning" : "hostile-spawning";
+            if (social.getBoolean("settings." + nearby.getUniqueId() + "." + key, true)) continue;
+            if (nearby.getLocation().distanceSquared(spawn) <= radiusSquared) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+    }
 
     @EventHandler
     public void onSpawnEntityExplosion(EntityExplodeEvent event) {
@@ -2875,12 +2924,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean settingsCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         UUID id = player.getUniqueId();
-        Inventory inventory = Bukkit.createInventory(null, 45, "§8Breezy Settings");
-        inventory.setItem(4, settingItem(Material.COMPASS, "§b§lBREEZY SETTINGS", "Click an option to toggle it"));
-        inventory.setItem(10, settingItem(Material.PAPER, "§e§lCHAT", "Chat preferences"));
-        inventory.setItem(12, settingItem(Material.BELL, "§e§lNOTIFICATIONS", "Choose which alerts you receive"));
-        inventory.setItem(14, settingItem(Material.ENDER_PEARL, "§e§lGAMEPLAY", "Gameplay preferences"));
-        inventory.setItem(16, settingItem(Material.PAINTING, "§e§lVISUALS", "Display preferences"));
+        Inventory inventory = Bukkit.createInventory(null, 54, "§8✦ Breezy Settings");
+        ItemStack border = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
+        ItemMeta borderMeta = border.getItemMeta();
+        if (borderMeta != null) { borderMeta.setDisplayName("§0 "); border.setItemMeta(borderMeta); }
+        for (int slot = 0; slot < 54; slot++) {
+            if (slot < 9 || slot >= 45 || slot % 9 == 0 || slot % 9 == 8) inventory.setItem(slot, border);
+        }
+        inventory.setItem(4, settingItem(Material.NETHER_STAR, "§b§l✦ BREEZY SETTINGS", "§7Personalize your Breezy experience"));
+        inventory.setItem(10, settingItem(Material.WRITABLE_BOOK, "§e§lCHAT", "§7Public chat and private messages"));
+        inventory.setItem(12, settingItem(Material.BELL, "§e§lNOTIFICATIONS", "§7Choose which alerts you receive"));
+        inventory.setItem(14, settingItem(Material.ENDER_PEARL, "§e§lGAMEPLAY", "§7Teleport and spawning preferences"));
+        inventory.setItem(16, settingItem(Material.PAINTING, "§e§lVISUALS", "§7Customize your display"));
         inventory.setItem(19, settingToggle(id, "public-chat", "Public Chat", Material.WRITABLE_BOOK));
         inventory.setItem(20, settingToggle(id, "pm-enabled", "Private Messages", Material.PAPER));
         inventory.setItem(21, settingToggle(id, "friend-alerts", "Friend Join Alerts", Material.PLAYER_HEAD));
@@ -2889,7 +2944,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         inventory.setItem(24, settingToggle(id, "order-alerts", "Order Alerts", Material.BARREL));
         inventory.setItem(25, settingToggle(id, "tpa-enabled", "Teleport Requests", Material.ENDER_PEARL));
         inventory.setItem(28, settingToggle(id, "scoreboard-enabled", "Scoreboard", Material.OAK_SIGN));
-        inventory.setItem(40, settingItem(Material.BARRIER, "§cClose", "Close this menu"));
+        inventory.setItem(29, settingToggle(id, "hostile-spawning", "Hostile Mob Spawning", Material.ZOMBIE_SPAWN_EGG));
+        inventory.setItem(30, settingToggle(id, "phantom-spawning", "Phantom Spawning", Material.PHANTOM_SPAWN_EGG));
+        inventory.setItem(31, settingItem(Material.COMPASS, "§b§lLOCAL SPAWN CONTROL", "§7Natural hostile mobs and phantoms"));
+        inventory.setItem(49, settingItem(Material.BARRIER, "§c§lCLOSE", "§7Close settings"));
         player.openInventory(inventory);
         return true;
     }
@@ -2908,11 +2966,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSettingsClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player) || !"§8Breezy Settings".equals(event.getView().getTitle())) return;
+        if (!(event.getWhoClicked() instanceof Player player) || !"§8✦ Breezy Settings".equals(event.getView().getTitle())) return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) return;
-        if (slot == 40) { player.closeInventory(); return; }
+        if (slot == 49) { player.closeInventory(); return; }
         String key = switch (slot) {
             case 19 -> "public-chat";
             case 20 -> "pm-enabled";
@@ -2922,6 +2980,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case 24 -> "order-alerts";
             case 25 -> "tpa-enabled";
             case 28 -> "scoreboard-enabled";
+            case 29 -> "hostile-spawning";
+            case 30 -> "phantom-spawning";
             default -> null;
         };
         if (key == null) return;
