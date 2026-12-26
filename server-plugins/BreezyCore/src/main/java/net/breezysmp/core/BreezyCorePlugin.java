@@ -117,7 +117,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
-                case "sell" -> choices.add("all");
+                case "sell" -> { }
                 default -> { }
             }
         } else if (args.length == 2) {
@@ -587,20 +587,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void openSellGui(Player p) {
         EconomyGuiHolder h=new EconomyGuiHolder("sell",new ArrayList<>(),new ArrayList<>());
         Inventory inv=Bukkit.createInventory(h,54,"§8Sell Items");
-        ItemStack[] contents=p.getInventory().getStorageContents();
-        for(int i=0;i<Math.min(contents.length,45);i++){
-            ItemStack stack=contents[i]; if(stack==null||stack.getType().isAir())continue;
-            BigDecimal unit=sellServerUnitPrice(stack.getType(),p.getUniqueId());
-            String orderId=bestValidOrder(stack.getType(),p.getUniqueId());
-            if(orderId!=null&&orderUnitPrice(orderId).compareTo(unit)>0)unit=orderUnitPrice(orderId);
-            ItemStack shown=stack.clone(); ItemMeta meta=shown.getItemMeta();
-            meta.setLore(List.of("§7Quantity: §f"+stack.getAmount(),"§7Reference unit price: §a"+formatCompact(unit),"§eClick to sell this stack"));
-            shown.setItemMeta(meta); inv.setItem(h.sourceSlots.size(),shown); h.sourceSlots.add(i);
-        }
-        ItemStack info=new ItemStack(Material.BOOK); ItemMeta im=info.getItemMeta();
-        im.setDisplayName("§a§lSELL EVERYTHING");
-        im.setLore(List.of("§7Click to sell every item shown","§7in this menu at the best available price.","§eClick to sell all"));
-        info.setItemMeta(im);inv.setItem(49,info);p.openInventory(inv);
+        ItemStack info=new ItemStack(Material.EMERALD); ItemMeta im=info.getItemMeta();
+        im.setDisplayName("§a§lSELL");
+        im.setLore(List.of("§7Place the items you want to sell","§7into the empty slots above.","§eClick to sell only those items."));
+        info.setItemMeta(im);inv.setItem(49,info);
+        p.openInventory(inv);
     }
 
     private ItemStack guiButton(Material material, String name, List<String> lore) {
@@ -860,20 +851,33 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler public void economyGuiClick(InventoryClickEvent e) {
         if(!(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder h))return;
-        e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
-        int raw=e.getRawSlot();if(raw<0||raw>=e.getView().getTopInventory().getSize())return;
+        int raw=e.getRawSlot();
         if(h.type.equals("sell")){
             if(raw==49){
+                e.setCancelled(true);
+                if(!(e.getWhoClicked() instanceof Player p))return;
+                Inventory sellInventory=e.getView().getTopInventory();
                 BigDecimal total=BigDecimal.ZERO;
-                for(int sourceSlot:h.sourceSlots)total=total.add(sellInventorySlot(p,sourceSlot));
-                if(total.signum()==0)p.sendMessage("§7You do not have any eligible items to sell.");
+                for(int slot=0;slot<45;slot++){
+                    ItemStack stack=sellInventory.getItem(slot);
+                    if(stack==null||stack.getType().isAir())continue;
+                    total=total.add(sellItemStack(p,stack.clone(),()->sellInventory.setItem(slot,null)));
+                }
+                if(total.signum()==0)p.sendMessage("§7No items in the sell menu had a valid market price.");
                 else p.sendMessage("§aTotal sold: "+formatCompact(total));
                 openSellGui(p);
-            }else if(raw<h.sourceSlots.size()){
-                sellInventorySlot(p,h.sourceSlots.get(raw));openSellGui(p);
+                return;
             }
+            if((raw>=0&&raw<45)||raw>=e.getView().getTopInventory().getSize()){
+                e.setCancelled(false);
+            }else{
+                e.setCancelled(true);
+            }
+            return;
         }
-        else if(h.type.equals("ah")){
+        e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
+        if(raw<0||raw>=e.getView().getTopInventory().getSize())return;
+        if(h.type.equals("ah")){
             if(raw==48) {
                 ItemStack hand = p.getInventory().getItemInMainHand();
                 if(hand==null||hand.getType().isAir()) { p.sendMessage("§cHold the item you want to list first."); return; }
@@ -972,7 +976,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         else if(h.type.equals("ordersmine")){if(raw<h.ids.size())p.sendMessage("§eOrder #"+h.ids.get(raw)+" §7— cancel it with §f/orders cancel "+h.ids.get(raw));}
     }
     @EventHandler public void economyGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
-        if(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder)e.setCancelled(true);
+        if(!(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder h))return;
+        if(!h.type.equals("sell")){e.setCancelled(true);return;}
+        int topSize=e.getView().getTopInventory().getSize();
+        boolean onlySellSlots=e.getRawSlots().stream().allMatch(slot->slot>=0&&slot<45);
+        boolean onlyPlayerInventory=e.getRawSlots().stream().allMatch(slot->slot>=topSize);
+        if(!onlySellSlots&&!onlyPlayerInventory)e.setCancelled(true);
     }
 
     private UUID marketSellerIdentity(UUID playerId) {
@@ -1115,7 +1124,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }return bestId;
     }
     private BigDecimal sellInventorySlot(Player seller,int inventorySlot) {
-        ItemStack source=seller.getInventory().getItem(inventorySlot);if(source==null||source.getType().isAir())return BigDecimal.ZERO;
+        ItemStack source=seller.getInventory().getItem(inventorySlot);
+        if(source==null||source.getType().isAir())return BigDecimal.ZERO;
+        return sellItemStack(seller,source,()->seller.getInventory().setItem(inventorySlot,null));
+    }
+
+    private BigDecimal sellItemStack(Player seller,ItemStack source,Runnable consumeSource) {
+        if(source==null||source.getType().isAir())return BigDecimal.ZERO;
         Material material=source.getType();int original=source.getAmount();
         BigDecimal reference=sellServerUnitPrice(material,seller.getUniqueId());
         String orderId=bestValidOrder(material,seller.getUniqueId());UUID buyer=null;Player onlineBuyer=null;
@@ -1134,7 +1149,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         BigDecimal serverPayment=reference.multiply(BigDecimal.valueOf(serverQuantity)).setScale(2,RoundingMode.DOWN);
         BigDecimal total=orderPayment.add(serverPayment);
         if(total.signum()<=0){seller.sendMessage("§cThat item has no valid market price.");return BigDecimal.ZERO;}
-        seller.getInventory().setItem(inventorySlot,null);
+        consumeSource.run();
         if(orderQuantity>0&&buyer!=null){
             if(onlineBuyer!=null&&buyerInventory!=null)onlineBuyer.getInventory().setStorageContents(buyerInventory.getStorageContents());
             else{List<ItemStack> pending=new ArrayList<>(orders.getList("pending-items."+buyer,List.of()).stream().filter(ItemStack.class::isInstance).map(ItemStack.class::cast).toList());pending.add(new ItemStack(material,orderQuantity));orders.set("pending-items."+buyer,pending);}
@@ -3602,17 +3617,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean sellCommand(CommandSender sender,String[] args) {
         if(!(sender instanceof Player p)){sender.sendMessage("This command can only be used in-game.");return true;}
         if(args.length==0){openSellGui(p);return true;}
-        if(args.length==1&&args[0].equalsIgnoreCase("all")){
-            BigDecimal total=BigDecimal.ZERO;
-            for(int slot=0;slot<p.getInventory().getStorageContents().length;slot++){
-                ItemStack item=p.getInventory().getItem(slot);
-                if(item!=null&&!item.getType().isAir())total=total.add(sellInventorySlot(p,slot));
-            }
-            if(total.signum()==0)p.sendMessage("§7You do not have any items to sell.");
-            else p.sendMessage("§aTotal sold: "+formatCompact(total));
-            return true;
-        }
-        p.sendMessage("Usage: /sell [all]");return true;
+        p.sendMessage("Usage: /sell");return true;
     }
 
     private boolean transactionsCommand(CommandSender sender) {
