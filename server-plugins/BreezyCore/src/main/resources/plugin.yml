@@ -61,7 +61,7 @@ commands:
     usage: /pay <player> <amount>
     permission: breezycore.pay
   sell:
-    description: Sell all eligible inventory items.
+    description: Sell only items placed in the sell menu.
     usage: /sell
     permission: breezycore.sell
   transactions:
