@@ -2,6 +2,7 @@ package net.breezysmp.staff;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.Server;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -37,6 +38,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
     private final java.util.Map<UUID, PermissionAttachment> coreAdminAttachments = new java.util.HashMap<>();
+    private final Set<PermissionAttachment> adminBroadcastSuppressions = new HashSet<>();
 
     @Override
     public void onEnable() {
@@ -816,6 +818,30 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+
+    // Hide only Mangzula's vanilla admin-command broadcasts from other online operators.
+    // The command still runs normally and the sender still receives their own feedback.
+    @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPrivateAdminCommand(PlayerCommandPreprocessEvent event) {
+        Player actor = event.getPlayer();
+        if (!actor.getName().equalsIgnoreCase("Mangzula")) return;
+        String message = event.getMessage().trim();
+        if (message.isEmpty() || !message.startsWith("/")) return;
+        String command = message.substring(1).split("\\\\s+", 2)[0].toLowerCase(java.util.Locale.ROOT);
+        if (command.startsWith("minecraft:")) command = command.substring("minecraft:".length());
+        if (!command.equals("gamemode") && !command.equals("enchant")) return;
+
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            if (viewer.equals(actor) || !viewer.isOp()) continue;
+            adminBroadcastSuppressions.add(viewer.addAttachment(this, Server.BROADCAST_CHANNEL_ADMINISTRATIVE, false));
+        }
+        Bukkit.getScheduler().runTask(this, () -> {
+            for (PermissionAttachment attachment : new HashSet<>(adminBroadcastSuppressions)) {
+                try { attachment.remove(); } catch (IllegalArgumentException ignored) { }
+            }
+            adminBroadcastSuppressions.clear();
+        });
+    }
 
     @EventHandler
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
