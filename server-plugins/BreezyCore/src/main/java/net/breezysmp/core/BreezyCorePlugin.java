@@ -380,17 +380,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             case "enchant" -> {
                 essentialsCommand = "enchant";
-                if (root.equals("minecraft:enchant")) {
-                    String[] enchantArguments = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
-                    if (enchantArguments.length >= 2
-                            && (enchantArguments[0].equalsIgnoreCase("@s")
-                            || enchantArguments[0].equalsIgnoreCase(player.getName()))) {
-                        arguments = String.join(" ", java.util.Arrays.copyOfRange(enchantArguments, 1, enchantArguments.length));
-                    } else if (enchantArguments.length > 0
-                            && Bukkit.getPlayerExact(enchantArguments[0]) != null
-                            && !enchantArguments[0].equalsIgnoreCase(player.getName())) {
-                        return;
-                    }
+                String[] enchantArguments = arguments.isBlank() ? new String[0] : arguments.split("\\s+");
+                if (enchantArguments.length >= 2
+                        && (enchantArguments[0].equalsIgnoreCase("@s")
+                        || enchantArguments[0].equalsIgnoreCase(player.getName()))) {
+                    arguments = String.join(" ", java.util.Arrays.copyOfRange(enchantArguments, 1, enchantArguments.length));
+                } else if (enchantArguments.length > 0
+                        && Bukkit.getPlayerExact(enchantArguments[0]) != null
+                        && !enchantArguments[0].equalsIgnoreCase(player.getName())) {
+                    // EssentialsX /enchant applies to the sender only; don't silently retarget another player.
+                    return;
                 }
             }
             default -> { return; }
