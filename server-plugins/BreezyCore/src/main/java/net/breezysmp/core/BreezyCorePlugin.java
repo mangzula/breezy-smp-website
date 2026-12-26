@@ -866,7 +866,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 if(total.signum()==0)p.sendMessage("§7No items in the sell menu had a valid market price.");
                 else p.sendMessage("§aTotal sold: "+formatCompact(total));
-                openSellGui(p);
                 return;
             }
             if((raw>=0&&raw<45)||raw>=e.getView().getTopInventory().getSize()){
@@ -976,6 +975,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         else if(h.type.equals("ordersmine")){if(raw<h.ids.size())p.sendMessage("§eOrder #"+h.ids.get(raw)+" §7— cancel it with §f/orders cancel "+h.ids.get(raw));}
     }
+    @EventHandler public void economySellClose(org.bukkit.event.inventory.InventoryCloseEvent e) {
+        if(!(e.getInventory().getHolder() instanceof EconomyGuiHolder h)||!h.type.equals("sell"))return;
+        if(!(e.getPlayer() instanceof Player p))return;
+        Inventory sellInventory=e.getInventory();
+        for(int slot=0;slot<45;slot++){
+            ItemStack item=sellInventory.getItem(slot);
+            if(item==null||item.getType().isAir())continue;
+            Map<Integer,ItemStack> leftovers=p.getInventory().addItem(item);
+            leftovers.values().forEach(leftover->p.getWorld().dropItemNaturally(p.getLocation(),leftover));
+            sellInventory.setItem(slot,null);
+        }
+    }
+
     @EventHandler public void economyGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
         if(!(e.getView().getTopInventory().getHolder() instanceof EconomyGuiHolder h))return;
         if(!h.type.equals("sell")){e.setCancelled(true);return;}
