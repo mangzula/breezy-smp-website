@@ -1,5 +1,5 @@
 name: BreezyStaff
-version: '0.3.1'
+version: '0.3.2'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
 author: Breezy SMP
