@@ -1998,12 +1998,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             default -> "";
         };
         if (subscriptionHomeBonus(uuid) == 0) subscriptionTag = "";
-        player.setPlayerListName(rankName + " §f" + player.getName() + subscriptionTag);
+        // Tab-list names are owned by BreezyStaff so staff roles cannot be overwritten here.
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
         List<String> lines = List.of(
-                "§7Money: §a" + format(balance(uuid)),
+                "§7Money: §a" + formatCompact(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
+                "§7Ping: §f" + player.getPing() + "ms",
                 "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
                     case "breeze" -> "Breeze";
                     case "gust" -> "Gust";
