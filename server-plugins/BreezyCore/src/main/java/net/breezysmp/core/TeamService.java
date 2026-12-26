@@ -12,6 +12,9 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabCompleter;
 
 import java.io.File;
 import java.io.IOException;
@@ -19,7 +22,7 @@ import java.math.BigDecimal;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public final class TeamService implements Listener {
+public final class TeamService implements Listener, TabCompleter {
     private final JavaPlugin plugin;
     private final File file;
     private final YamlConfiguration data;
@@ -30,6 +33,7 @@ public final class TeamService implements Listener {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "teams.yml");
         this.data = YamlConfiguration.loadConfiguration(file);
+        if (plugin.getCommand("team") != null) plugin.getCommand("team").setTabCompleter(this);
     }
 
     public void save() {
@@ -53,6 +57,47 @@ public final class TeamService implements Listener {
     private String root(String id) { return "teams." + id; }
     private boolean leader(Player p, String id) {
         return p.getUniqueId().toString().equals(data.getString(root(id) + ".leader"));
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (!(sender instanceof Player player)) return List.of();
+        List<String> suggestions = new ArrayList<>();
+        String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
+        if (args.length == 1) {
+            suggestions.addAll(List.of("info", "create", "invite", "accept", "leave", "kick", "disband", "chat", "sethome", "home"));
+        } else if (args.length == 2) {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            String id = teamId(player.getUniqueId());
+            if (sub.equals("invite")) {
+                for (Player online : Bukkit.getOnlinePlayers()) {
+                    if (!online.equals(player) && teamId(online.getUniqueId()) == null) suggestions.add(online.getName());
+                }
+            } else if (sub.equals("kick") && id != null && leader(player, id)) {
+                for (String raw : data.getStringList(root(id) + ".members")) {
+                    try {
+                        UUID memberId = UUID.fromString(raw);
+                        if (!memberId.equals(player.getUniqueId())) {
+                            OfflinePlayer member = Bukkit.getOfflinePlayer(memberId);
+                            if (member.getName() != null) suggestions.add(member.getName());
+                        }
+                    } catch (IllegalArgumentException ignored) {}
+                }
+            } else if (sub.equals("accept")) {
+                ConfigurationSection invites = data.getConfigurationSection("invites." + player.getUniqueId());
+                if (invites != null) {
+                    for (String teamId : invites.getKeys(false)) {
+                        if (data.getLong("invites." + player.getUniqueId() + "." + teamId, 0L) >= System.currentTimeMillis()) {
+                            String name = data.getString(root(teamId) + ".name");
+                            if (name != null) suggestions.add(name);
+                        }
+                    }
+                }
+            }
+        }
+        return suggestions.stream()
+                .filter(value -> value.toLowerCase(Locale.ROOT).startsWith(prefix))
+                .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
     }
 
     public boolean command(Player p, String[] args) {
