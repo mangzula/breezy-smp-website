@@ -93,7 +93,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             switch (cmd) {
                 case "bounties" -> { choices.add("list"); players.run(); }
                 case "pay", "msg", "tpa", "ignore", "breezygive" -> players.run();
-                case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "confirm", "cancel"));
+                case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
                 case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
                 case "mangcoins" -> {
@@ -130,7 +130,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     if (!args[0].equalsIgnoreCase("list")) players.run();
                 }
                 case "ah" -> {
-                    if (Set.of("buy", "confirm", "cancel").contains(args[0].toLowerCase(Locale.ROOT))) {
+                    if (Set.of("buy", "cancel").contains(args[0].toLowerCase(Locale.ROOT))) {
                         ConfigurationSection listings = auctions.getConfigurationSection("listings");
                         if (listings != null) choices.addAll(listings.getKeys(false));
                     }
@@ -224,7 +224,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration transactions;
     private File auctionFile;
     private YamlConfiguration auctions;
-    private final Map<UUID, String> pendingAuctionConfirmations = new HashMap<>();
     private static final class GuiCreationDraft {
         final String type;
         int stage;
@@ -233,6 +232,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         BigDecimal price;
         ItemStack item;
         String priceInput = "";
+        String homeName;
         GuiCreationDraft(String type) { this.type = type; }
     }
     private final Map<UUID, GuiCreationDraft> pendingGuiCreations = new java.util.concurrent.ConcurrentHashMap<>();
@@ -366,7 +366,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         combatUntil.remove(quittingId);
         tpaRequests.remove(quittingId);
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
-        pendingAuctionConfirmations.remove(quittingId);
         pendingGuiCreations.remove(quittingId);
         lastChatMessage.remove(quittingId);
         abilityCooldowns.remove(quittingId);
@@ -673,7 +672,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (player == null || current == null || current.stage != stage) return;
             if (input.equalsIgnoreCase("cancel")) {
                 pendingGuiCreations.remove(playerId);
-                player.sendMessage("§7Creation cancelled.");
+                player.sendMessage("§7Cancelled.");
+                if (current.type.equals("homerename")) openHomesGui(player, false, "");
                 return;
             }
             if (current.type.equals("order")) {
@@ -707,6 +707,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 openOrderCreationGui(player);
+            } else if (current.type.equals("homerename") && stage == 4) {
+                String newName = input.toLowerCase(Locale.ROOT);
+                if (!newName.matches("[a-z0-9_-]{1,24}")) {
+                    player.sendMessage("§cUse 1-24 letters, numbers, _ or -. Try again, or type cancel.");
+                    return;
+                }
+                homeCommand(player, new String[]{"rename", current.homeName, newName});
+                openHomesGui(player, false, "");
             } else if (current.type.equals("auction") && stage == 3) {
                 try {
                     BigDecimal price = new BigDecimal(input).setScale(2, RoundingMode.UNNECESSARY);
@@ -740,7 +748,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
         }
         ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
-        im.setLore(List.of("§7Click a listing to begin purchase.","§7Use /ah list <total-price> to list","§7the item in your main hand."));
+        im.setLore(List.of("§7Click any listing to buy it instantly.","§7Use CREATE LISTING below to sell an item."));
         info.setItemMeta(im);inv.setItem(49,info);
         inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING", List.of("§7Open the listing creation menu.", "§7Hold the item you want to sell.")));
         ItemStack listingsButton=new ItemStack(Material.CHEST);ItemMeta lm=listingsButton.getItemMeta();
@@ -874,7 +882,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 pendingGuiCreations.put(p.getUniqueId(),draft);
                 openAuctionCreationGui(p);
             } else if(raw==53)openMyAuctionListings(p);
-            else if(raw<h.ids.size())auctionCommand(p,new String[]{"buy",h.ids.get(raw)});
+            else if(raw<h.ids.size()) {
+                if (purchaseAuction(p, h.ids.get(raw))) openAuctionGui(p);
+            }
         }
         else if(h.type.equals("ahmine")){
             if(raw<h.ids.size()){
@@ -956,6 +966,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if(draft.price==null) { p.sendMessage("§cSet the listing price first."); return; }
                 pendingGuiCreations.remove(p.getUniqueId());
                 auctionCommand(p,new String[]{"list",draft.price.toPlainString()});
+                openAuctionGui(p);
             } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Listing creation cancelled."); }
         }
         else if(h.type.equals("ordersmine")){if(raw<h.ids.size())p.sendMessage("§eOrder #"+h.ids.get(raw)+" §7— cancel it with §f/orders cancel "+h.ids.get(raw));}
@@ -2371,8 +2382,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (name == null) return;
         if (e.isRightClick()) openHomesGui(p, true, name, h.page);
         else if (e.isShiftClick() && e.isLeftClick()) {
+            GuiCreationDraft draft = new GuiCreationDraft("homerename");
+            draft.stage = 4;
+            draft.homeName = name;
+            pendingGuiCreations.put(p.getUniqueId(), draft);
             p.closeInventory();
-            p.sendMessage("§eUse /home rename " + name + " <new-name> to rename this home.");
+            p.sendMessage("§eEnter a new name for §f" + name + "§e (1-24 letters, numbers, _ or -). Type cancel to go back.");
         } else if (e.isLeftClick()) { p.closeInventory(); homeCommand(p, new String[]{name}); }
     }
 
@@ -3641,6 +3656,53 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return section;
     }
 
+    private boolean purchaseAuction(Player player, String id) {
+        String root = "listings." + id;
+        ItemStack item = auctions.getItemStack(root + ".item");
+        if (!auctionListings().contains(id) || item == null
+                || auctions.getLong(root + ".expires", Long.MAX_VALUE) <= Instant.now().toEpochMilli()) {
+            player.sendMessage("§cThat listing is no longer available.");
+            return false;
+        }
+        UUID seller;
+        try {
+            seller = UUID.fromString(auctions.getString(root + ".seller", ""));
+        } catch (IllegalArgumentException exception) {
+            player.sendMessage("§cThis listing has invalid seller data. Contact staff.");
+            return false;
+        }
+        if (seller.equals(player.getUniqueId())) {
+            player.sendMessage("§cYou cannot buy your own listing.");
+            return false;
+        }
+        BigDecimal price = money(auctions.getString(root + ".price", "0"));
+        if (!earnedMoney.contains(player.getUniqueId())) {
+            player.sendMessage("§cYou must earn Money before buying items.");
+            return false;
+        }
+        if (balance(player.getUniqueId()).compareTo(price) < 0) {
+            player.sendMessage("§cYou do not have enough Money.");
+            return false;
+        }
+        if (!giveItemSafely(player, item)) {
+            player.sendMessage("§cMake room in your inventory before buying.");
+            return false;
+        }
+        balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
+        balances.put(seller, balance(seller).add(price));
+        earnedMoney.add(seller);
+        auctions.set(root, null);
+        saveBalances();
+        saveAuctions();
+        recordTransaction("AH_BUY", player.getUniqueId(), seller, price,
+                "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
+        player.sendMessage("§aPurchase complete. You bought " + item.getType().name() + " for " + formatCompact(price) + ".");
+        Player sellerOnline = Bukkit.getPlayer(seller);
+        if (sellerOnline != null && social.getBoolean("settings." + seller + ".auction-alerts", true))
+            sellerOnline.sendMessage("§aYour auction #" + id + " sold for " + formatCompact(price) + ".");
+        return true;
+    }
+
     private boolean auctionCommand(CommandSender sender, String[] args) {
         if (args.length > 0 && args[0].equalsIgnoreCase("history")) return progress.auctionHistory(sender, transactions);
         if (!(sender instanceof Player player)) {
@@ -3690,64 +3752,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     player.sendMessage("Usage: /ah buy <listing-id>");
                     return true;
                 }
-                String id = args[1];
-                String root = "listings." + id;
-                if (!auctionListings().contains(id) || auctions.getItemStack(root + ".item") == null) {
-                    player.sendMessage("That listing is no longer available.");
-                    return true;
-                }
-                pendingAuctionConfirmations.put(player.getUniqueId(), id);
-                player.sendMessage("§eConfirm purchase of " + auctions.getItemStack(root + ".item").getType().name() + " for " + formatCompact(money(auctions.getString(root + ".price", "0"))) + " with §a/ah confirm " + id + "§e.");
-                return true;
-            }
-            case "confirm" -> {
-                if (args.length != 2 || !args[1].equals(pendingAuctionConfirmations.get(player.getUniqueId()))) {
-                    player.sendMessage("No matching purchase confirmation. Use /ah buy <listing-id> first.");
-                    return true;
-                }
-                pendingAuctionConfirmations.remove(player.getUniqueId());
-                String id = args[1];
-                String root = "listings." + id;
-                ItemStack item = auctions.getItemStack(root + ".item");
-                if (item == null || !auctionListings().contains(id)) {
-                    player.sendMessage("That listing is no longer available.");
-                    return true;
-                }
-                UUID seller;
-                try {
-                    seller = UUID.fromString(auctions.getString(root + ".seller", ""));
-                } catch (IllegalArgumentException exception) {
-                    player.sendMessage("This listing has invalid seller data. Contact staff.");
-                    return true;
-                }
-                if (seller.equals(player.getUniqueId())) {
-                    player.sendMessage("You cannot buy your own listing.");
-                    return true;
-                }
-                BigDecimal price = money(auctions.getString(root + ".price", "0"));
-                if (!earnedMoney.contains(player.getUniqueId())) {
-                    player.sendMessage("You must earn Money before buying items.");
-                    return true;
-                }
-                if (balance(player.getUniqueId()).compareTo(price) < 0) {
-                    player.sendMessage("You do not have enough Money.");
-                    return true;
-                }
-                if (!giveItemSafely(player, item)) {
-                    player.sendMessage("Make room in your inventory before buying.");
-                    return true;
-                }
-                balances.put(player.getUniqueId(), balance(player.getUniqueId()).subtract(price));
-                balances.put(seller, balance(seller).add(price));
-                earnedMoney.add(seller);
-                auctions.set(root, null);
-                saveBalances();
-                saveAuctions();
-                recordTransaction("AH_BUY", player.getUniqueId(), seller, price, "Auction #" + id + " " + item.getAmount() + "x " + item.getType().name());
-                player.sendMessage("Purchase complete. You bought " + item.getType().name() + " for " + formatCompact(price) + ".");
-                Player sellerOnline = Bukkit.getPlayer(seller);
-                if (sellerOnline != null && social.getBoolean("settings." + seller + ".auction-alerts", true))
-                    sellerOnline.sendMessage("Your auction #" + id + " sold for " + formatCompact(price) + ".");
+                purchaseAuction(player, args[1]);
                 return true;
             }
             case "cancel" -> {
@@ -3772,7 +3777,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             default -> {
-                player.sendMessage("Usage: /ah [browse [item]|list <price>|buy <id>|confirm <id>|cancel <id>]");
+                player.sendMessage("Usage: /ah [browse|list <price>|buy <id>|cancel <id>]");
                 return true;
             }
         }

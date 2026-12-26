@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.18'
+version: '0.1.19'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -144,7 +144,7 @@ commands:
     permission: breezycore.mangcoins
   ah:
     description: Browse and manage auction house listings.
-    usage: /ah [browse|list|buy|confirm|cancel]
+    usage: /ah [browse|list|buy|cancel]
     aliases: [auctionhouse, auction]
     permission: breezycore.ah
   baltop:
