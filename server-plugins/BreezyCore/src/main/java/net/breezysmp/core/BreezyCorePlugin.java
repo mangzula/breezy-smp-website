@@ -396,7 +396,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             default -> { return; }
         }
 
-        // Force Mangzula's actions through EssentialsX's sender-only implementations.
+        // Force Mangzula's standard and vanilla-namespaced commands through EssentialsX's sender-only implementations.
         // This avoids vanilla's operator-wide command feedback broadcast.
         event.setCancelled(true);
         String dispatch = "essentials:" + essentialsCommand
