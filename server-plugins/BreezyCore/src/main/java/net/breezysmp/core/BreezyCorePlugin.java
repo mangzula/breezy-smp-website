@@ -868,6 +868,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 else p.sendMessage("§aTotal sold: "+formatCompact(total));
                 return;
             }
+            if(raw>=e.getView().getTopInventory().getSize()&&e.isShiftClick()){
+                e.setCancelled(true);
+                return;
+            }
             if((raw>=0&&raw<45)||raw>=e.getView().getTopInventory().getSize()){
                 e.setCancelled(false);
             }else{
@@ -1136,12 +1140,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if(bestId==null||unit.compareTo(best)>0){bestId=id;best=unit;}
         }return bestId;
     }
-    private BigDecimal sellInventorySlot(Player seller,int inventorySlot) {
-        ItemStack source=seller.getInventory().getItem(inventorySlot);
-        if(source==null||source.getType().isAir())return BigDecimal.ZERO;
-        return sellItemStack(seller,source,()->seller.getInventory().setItem(inventorySlot,null));
-    }
-
     private BigDecimal sellItemStack(Player seller,ItemStack source,Runnable consumeSource) {
         if(source==null||source.getType().isAir())return BigDecimal.ZERO;
         Material material=source.getType();int original=source.getAmount();
