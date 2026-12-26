@@ -1,4 +1,4 @@
-version = "0.1.18"
+version = "0.1.19"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.18 supports up to seven permanent Mangcoin home upgrades.
+// BreezyCore 0.1.19 adds home renaming and direct auction-house GUI actions.
