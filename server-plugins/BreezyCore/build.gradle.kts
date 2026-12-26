@@ -1,4 +1,4 @@
-version = "0.1.25"
+version = "0.1.26"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.25 adds staff chat and local spawn controls on top of the current core.
+// BreezyCore 0.1.26 adds the initial persistent team system and scoreboard integration.
