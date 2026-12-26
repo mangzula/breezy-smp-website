@@ -1,3 +1,7 @@
+admin-notifications:
+  # Player who receives private notices when another OP changes gamemode or enchants an item.
+  watch-player: Mangzula
+
 economy:
   starting-balance: 0.00
   currency-name: Money
