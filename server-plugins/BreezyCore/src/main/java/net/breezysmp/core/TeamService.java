@@ -88,7 +88,7 @@ public final class TeamService implements Listener, TabCompleter {
         List<String> suggestions = new ArrayList<>();
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         if (args.length == 1) {
-            suggestions.addAll(List.of("info", "create", "invite", "accept", "leave", "kick", "disband", "chat", "sethome", "home"));
+            suggestions.addAll(List.of("info", "create", "invite", "accept", "leave", "kick", "disband", "chat", "sethome", "home", "bank", "deposit", "withdraw", "alliance", "leaderboard"));
         } else if (args.length == 2) {
             String sub = args[0].toLowerCase(Locale.ROOT);
             String id = teamId(player.getUniqueId());
@@ -147,7 +147,12 @@ public final class TeamService implements Listener, TabCompleter {
                 data.set(root(id) + ".leader", p.getUniqueId().toString());
                 data.set(root(id) + ".members", List.of(p.getUniqueId().toString()));
                 data.set(root(id) + ".bank", "0.00");
+                data.set(root(id) + ".color", "§b");
+                data.set(root(id) + ".banner", "LIGHT_BLUE_BANNER");
+                data.set(root(id) + ".kills", 0);
+                data.set(root(id) + ".playtime-ms", 0L);
                 data.set(root(id) + ".created", System.currentTimeMillis());
+                joinedAt.put(p.getUniqueId(), System.currentTimeMillis());
                 save();
                 p.sendMessage("§aCreated team §f" + name + "§a. Use §f/team invite <player>§a to invite members.");
                 return true;
@@ -177,6 +182,7 @@ public final class TeamService implements Listener, TabCompleter {
                 List<String> members = data.getStringList(root(id) + ".members");
                 if (members.size() >= MAX_MEMBERS) { p.sendMessage("§cThat team is full."); return true; }
                 members.add(p.getUniqueId().toString());
+                joinedAt.put(p.getUniqueId(), System.currentTimeMillis());
                 data.set(root(id) + ".members", members);
                 data.set("invites." + p.getUniqueId(), null);
                 save();
