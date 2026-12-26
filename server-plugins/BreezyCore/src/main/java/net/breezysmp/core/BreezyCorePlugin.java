@@ -3,6 +3,7 @@ package net.breezysmp.core;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Difficulty;
+import org.bukkit.GameMode;
 import org.bukkit.GameRule;
 import org.bukkit.World;
 import org.bukkit.OfflinePlayer;
