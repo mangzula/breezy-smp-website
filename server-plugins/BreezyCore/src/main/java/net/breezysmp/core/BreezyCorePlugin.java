@@ -265,6 +265,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private CrateService crates;
     private ProgressService progress;
+    private TeamService teams;
 
     @Override
     public void onEnable() {
@@ -294,6 +295,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         homes = YamlConfiguration.loadConfiguration(homesFile);
         socialFile = new File(getDataFolder(), "social.yml");
         social = YamlConfiguration.loadConfiguration(socialFile);
+        teams = new TeamService(this);
+        Bukkit.getPluginManager().registerEvents(teams, this);
         mangcoinsFile = new File(getDataFolder(), "mangcoins.yml");
         mangcoinsConfig = YamlConfiguration.loadConfiguration(mangcoinsFile);
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
@@ -325,6 +328,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveMarket();
         saveHomes();
         saveSocial();
+        if (teams != null) teams.save();
         saveMangcoins();
     }
 
@@ -1458,6 +1462,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
+            case "team" -> sender instanceof Player player ? teams.command(player, args) : consoleOnly(sender);
             case "settings" -> settingsCommand(sender);
             case "staffchat" -> staffChatCommand(sender);
             case "msg" -> messageCommand(sender, args);
@@ -2197,6 +2202,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 "§7Money: §a" + formatCompact(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
+                "§7Team: §d" + (teams == null ? "None" : teams.teamName(uuid)),
                 "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
                     case "breeze" -> "Breeze";
                     case "gust" -> "Gust";
