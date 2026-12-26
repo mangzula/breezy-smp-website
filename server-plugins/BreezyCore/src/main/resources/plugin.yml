@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.24'
+version: '0.1.25'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -78,6 +78,11 @@ commands:
     description: Open player settings.
     usage: /settings
     permission: breezycore.settings
+  staffchat:
+    description: Toggle private staff chat.
+    usage: /staffchat
+    aliases: [sc]
+    permission: breezycore.staffchat
   msg:
     description: Send a private message.
     usage: /msg <player> <message>
@@ -195,6 +200,8 @@ permissions:
     default: true
   breezycore.settings:
     default: true
+  breezycore.staffchat:
+    default: op
   breezycore.msg:
     default: true
   breezycore.ignore:
