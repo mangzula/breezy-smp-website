@@ -2927,6 +2927,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return item;
     }
 
+    private ItemStack settingItem(Material material, String name, String state, String detail) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(name);
+            meta.setLore(List.of(state, detail));
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
     private static final String SETTINGS_MAIN = "§8✦ Breezy Settings";
     private static final String SETTINGS_CHAT = "§8✦ Settings • Chat";
     private static final String SETTINGS_NOTIFICATIONS = "§8✦ Settings • Notifications";
