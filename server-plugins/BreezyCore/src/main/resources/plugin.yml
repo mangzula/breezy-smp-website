@@ -1,7 +1,8 @@
 name: BreezyCore
-version: '0.1.21'
+version: '0.1.22'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
+softdepend: [Essentials]
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
