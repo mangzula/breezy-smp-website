@@ -1,4 +1,4 @@
-version = "0.1.16"
+version = "0.1.17"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.16 crate shop and lucky key drops.
+// BreezyCore 0.1.17 silent admin-action notifications.
