@@ -440,18 +440,20 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             else if (player.hasPermission("breezy.rank.gust")) rank = "GUST";
             else if (player.hasPermission("breezy.rank.breeze")) rank = "BREEZE";
         }
+        // Higher values are placed higher in the tab list. Keep every value positive
+        // (Paper requires a positive player-list order).
         int order = switch (rank) {
-            case "OWNER" -> 0;
-            case "CO_OWNER" -> 1;
-            case "ADMIN" -> 2;
-            case "SR_MOD" -> 3;
-            case "JR_MOD" -> 4;
-            case "MOD", "MODERATOR" -> 5;
-            case "HELPER" -> 6;
-            case "STORM" -> 7;
-            case "GUST" -> 8;
-            case "BREEZE" -> 9;
-            default -> 10;
+            case "OWNER" -> 100;
+            case "CO_OWNER" -> 90;
+            case "ADMIN" -> 80;
+            case "SR_MOD" -> 70;
+            case "JR_MOD" -> 60;
+            case "MOD", "MODERATOR" -> 50;
+            case "HELPER" -> 40;
+            case "STORM" -> 30;
+            case "GUST" -> 20;
+            case "BREEZE" -> 10;
+            default -> 1;
         };
         String prefix = switch (rank) {
             case "OWNER" -> "§4[OWNER] ";
