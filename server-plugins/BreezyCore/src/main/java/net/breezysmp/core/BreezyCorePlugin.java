@@ -612,6 +612,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    boolean teamWithdrawMoney(UUID uuid, BigDecimal amount) {
+        if (amount.signum() <= 0 || balance(uuid).compareTo(amount) < 0) return false;
+        balances.put(uuid, balance(uuid).subtract(amount)); saveBalances(); return true;
+    }
+    void teamCreditMoney(UUID uuid, BigDecimal amount) {
+        balances.put(uuid, balance(uuid).add(amount)); saveBalances();
+    }
+
     private BigDecimal balance(UUID uuid) {
         return balances.computeIfAbsent(uuid, ignored -> startingBalance);
     }
@@ -2204,7 +2212,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 "§7Money: §a" + formatCompact(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Team: §d" + (teams == null ? "None" : teams.teamName(uuid)),
+                "§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)),
                 "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
                     case "breeze" -> "Breeze";
                     case "gust" -> "Gust";
