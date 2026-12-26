@@ -2212,7 +2212,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 "§7Money: §a" + formatCompact(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Team: §d" + (teams == null ? "None" : teams.teamName(uuid)),
+                "§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)),
                 "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
                     case "breeze" -> "Breeze";
                     case "gust" -> "Gust";
