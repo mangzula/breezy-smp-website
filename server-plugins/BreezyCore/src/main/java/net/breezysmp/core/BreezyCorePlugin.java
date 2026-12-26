@@ -26,6 +26,7 @@ import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.number.NumberFormat;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -2171,6 +2172,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Scoreboard board = manager.getNewScoreboard();
         Objective objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+        objective.numberFormat(NumberFormat.blank());
         playerBoards.put(player.getUniqueId(), board);
         playerObjectives.put(player.getUniqueId(), objective);
         scoreboardLines.put(player.getUniqueId(), new ArrayList<>());
