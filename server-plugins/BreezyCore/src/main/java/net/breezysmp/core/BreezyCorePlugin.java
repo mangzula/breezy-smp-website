@@ -359,15 +359,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void syncInvisibleTabList() {
+        // Paper tracks tab-list visibility per viewer. Unlist only the tab entry;
+        // do not hide the player entity, so worn armor remains visible normally.
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
         for (Player target : online) {
             boolean invisible = target.hasPotionEffect(PotionEffectType.INVISIBILITY);
             for (Player viewer : online) {
                 if (viewer.equals(target)) continue;
                 if (invisible) {
-                    if (viewer.canSee(target)) viewer.hidePlayer(this, target);
-                } else {
-                    viewer.showPlayer(this, target);
+                    viewer.unlistPlayer(target);
+                } else if (viewer.canSee(target) && !viewer.isListed(target)) {
+                    viewer.listPlayer(target);
                 }
             }
         }
