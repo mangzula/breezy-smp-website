@@ -1,6 +1,6 @@
 package net.breezysmp.core;
 
-import io.papermc.paper.event.player.PlayerDeathEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
