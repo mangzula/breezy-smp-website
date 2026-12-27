@@ -207,19 +207,38 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration mangcoinsConfig;
     private final Map<UUID, org.bukkit.permissions.PermissionAttachment> storeRankAttachments = new HashMap<>();
 
+    private String storeRank(UUID id) {
+        String saved = mangcoinsConfig.getString("store-ranks." + id, "");
+        if (saved == null) return "";
+        return switch (saved.trim().toLowerCase(Locale.ROOT)) {
+            case "breeze", "gust", "storm" -> saved.trim().toLowerCase(Locale.ROOT);
+            default -> "";
+        };
+    }
+
+    private int storeRankTier(UUID id) {
+        return switch (storeRank(id)) {
+            case "breeze" -> 1;
+            case "gust" -> 2;
+            case "storm" -> 3;
+            default -> 0;
+        };
+    }
+
     private void applyStoreRank(Player player) {
         UUID id = player.getUniqueId();
         var old = storeRankAttachments.remove(id);
         if (old != null) player.removeAttachment(old);
-        String rank = mangcoinsConfig.getString("store-ranks." + id, "");
-        int tier = switch (rank) { case "breeze" -> 1; case "gust" -> 2; case "storm" -> 3; default -> 0; };
-        if (tier == 0) return;
-        var attachment = player.addAttachment(this);
-        storeRankAttachments.put(id, attachment);
-        for (String name : List.of("breeze", "gust", "storm")) {
-            int level = switch (name) { case "breeze" -> 1; case "gust" -> 2; default -> 3; };
-            if (level <= tier) attachment.setPermission("breezy.rank." + name, true);
+        int tier = storeRankTier(id);
+        if (tier > 0) {
+            var attachment = player.addAttachment(this);
+            storeRankAttachments.put(id, attachment);
+            for (String name : List.of("breeze", "gust", "storm")) {
+                int level = switch (name) { case "breeze" -> 1; case "gust" -> 2; default -> 3; };
+                if (level <= tier) attachment.setPermission("breezy.rank." + name, true);
+            }
         }
+        if (player.isOnline()) updateScoreboard(player);
     }
     private final Map<UUID, Scoreboard> playerBoards = new HashMap<>();
     private final Map<UUID, Objective> playerObjectives = new HashMap<>();
@@ -1610,7 +1629,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     if (!sender.equals(target)) target.sendMessage("§eYour store rank was reset to Member.");
                     yield true;
                 }
-                if (sender instanceof Player p) p.sendMessage("§eStore rank: §f" + mangcoinsConfig.getString("store-ranks." + p.getUniqueId(), "Member"));
+                if (sender instanceof Player p) {
+                    String rank = storeRank(p.getUniqueId());
+                    p.sendMessage("§eStore rank: §f" + (rank.isEmpty() ? "Member" : rank.substring(0, 1).toUpperCase(Locale.ROOT) + rank.substring(1)));
+                    p.sendMessage("§7Home limit: §f" + homeLimit(p.getUniqueId()) + " §8(3 base + rank and upgrades)");
+                }
                 else sender.sendMessage("Players only.");
                 yield true;
             }
@@ -2370,12 +2393,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
                 "§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)),
-                "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
-                    case "breeze" -> "Breeze";
-                    case "gust" -> "Gust";
-                    case "storm" -> "Storm";
-                    default -> "Member";
-                },
+                "§7Rank: §b" + (storeRank(uuid).isEmpty() ? "Member"
+                        : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1)),
                 "§0§r",
                 "§b§lbreezysmp.net"
         );
@@ -2506,7 +2525,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private int rankHomeBonus(UUID uuid) {
-        return switch (mangcoinsConfig.getString("store-ranks." + uuid, "").toLowerCase(Locale.ROOT)) {
+        return switch (storeRank(uuid)) {
             case "breeze" -> 5;
             case "gust" -> 10;
             case "storm" -> 15;
@@ -3500,7 +3519,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (rank != null) {
             String path = "store-ranks." + uuid;
             String previous = mangcoinsConfig.getString(path);
-            int oldTier = previous == null ? 0 : switch (previous) { case "breeze" -> 1; case "gust" -> 2; case "storm" -> 3; default -> 0; };
+            int oldTier = switch (previous == null ? "" : previous.trim().toLowerCase(Locale.ROOT)) {
+                case "breeze" -> 1; case "gust" -> 2; case "storm" -> 3; default -> 0;
+            };
             int newTier = switch (rank) { case "breeze" -> 1; case "gust" -> 2; default -> 3; };
             // A lower-tier purchase must not downgrade an existing permanent rank.
             if (newTier > oldTier) mangcoinsConfig.set(path, rank);
