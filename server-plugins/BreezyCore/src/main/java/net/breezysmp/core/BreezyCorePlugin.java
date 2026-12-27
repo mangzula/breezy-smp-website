@@ -277,7 +277,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private static final class StaffMessagesHolder implements InventoryHolder {
         final List<UUID> players;
         final UUID target;
-        StaffMessagesHolder(List<UUID> players, UUID target) { this.players = players; this.target = target; }
+        final int page;
+        StaffMessagesHolder(List<UUID> players, UUID target, int page) { this.players = players; this.target = target; this.page = page; }
         @Override public Inventory getInventory() { return null; }
     }
     private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
@@ -3370,13 +3371,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
-    private void openStaffMessagesGui(Player staff) {
+    private void openStaffMessagesGui(Player staff) { openStaffMessagesGui(staff, 0); }
+
+    private void openStaffMessagesGui(Player staff, int page) {
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
         online.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+        int pages = Math.max(1, (online.size() + 44) / 45);
+        int safePage = Math.max(0, Math.min(page, pages - 1));
         Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(
-                online.stream().map(Player::getUniqueId).toList(), null), 54, "§8Staff Message Console");
-        for (int i = 0; i < Math.min(45, online.size()); i++) {
-            Player target = online.get(i);
+                online.stream().map(Player::getUniqueId).toList(), null, safePage), 54, "§8Staff Message Console §7(" + (safePage + 1) + "/" + pages + ")");
+        for (int i = 0; i < Math.min(45, online.size() - safePage * 45); i++) {
+            Player target = online.get(safePage * 45 + i);
             ItemStack head = new ItemStack(Material.PLAYER_HEAD);
             if (head.getItemMeta() instanceof org.bukkit.inventory.meta.SkullMeta meta) {
                 meta.setOwningPlayer(target);
@@ -3386,6 +3391,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             inv.setItem(i, head);
         }
+        if (safePage > 0) inv.setItem(45, dailyIcon(Material.ARROW, "§ePrevious Page"));
+        if (safePage + 1 < pages) inv.setItem(53, dailyIcon(Material.ARROW, "§eNext Page"));
         inv.setItem(49, dailyIcon(Material.BARRIER, "§cClose"));
         staff.openInventory(inv);
     }
@@ -3394,7 +3401,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Player target = Bukkit.getPlayer(targetId);
         if (target == null) { openStaffMessagesGui(staff); staff.sendMessage("§cThat player is offline."); return; }
         staffViewedTargets.put(staff.getUniqueId(), targetId);
-        Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(List.of(), targetId), 27,
+        Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(List.of(), targetId, 0), 27,
                 "§8Messages: " + target.getName());
         inv.setItem(11, dailyIcon(Material.WRITABLE_BOOK, "§eSend Public Message",
                 "§7Opens chat input", "§7Public message is visibly staff-attributed"));
@@ -3427,8 +3434,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (slot < 0 || slot >= event.getInventory().getSize()) return;
         if (slot == 49 || slot == 26) { staffViewedTargets.remove(staff.getUniqueId()); staff.closeInventory(); return; }
         if (holder.target == null) {
-            if (slot >= holder.players.size()) return;
-            openStaffMessagesTarget(staff, holder.players.get(slot));
+            if (slot == 45 && holder.page > 0) { openStaffMessagesGui(staff, holder.page - 1); return; }
+            if (slot == 53 && (holder.page + 1) * 45 < holder.players.size()) { openStaffMessagesGui(staff, holder.page + 1); return; }
+            if (slot < 0 || slot >= 45) return;
+            int selected = holder.page * 45 + slot;
+            if (selected >= holder.players.size()) return;
+            openStaffMessagesTarget(staff, holder.players.get(selected));
             return;
         }
         if (slot == 22) { staffViewedTargets.remove(staff.getUniqueId()); openStaffMessagesGui(staff); return; }
