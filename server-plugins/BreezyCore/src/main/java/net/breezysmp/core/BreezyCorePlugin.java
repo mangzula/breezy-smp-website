@@ -1703,7 +1703,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "friend" -> friendCommand(sender, args);
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender);
-            case "staffchat" -> staffChatCommand(sender);\n            case "staffmessages" -> staffMessagesCommand(sender);
+            case "staffchat" -> staffChatCommand(sender);
+            case "staffmessages" -> staffMessagesCommand(sender);
             case "msg" -> messageCommand(sender, args);
             case "reply" -> replyCommand(sender, args);
             case "ignore" -> ignoreCommand(sender, args);
