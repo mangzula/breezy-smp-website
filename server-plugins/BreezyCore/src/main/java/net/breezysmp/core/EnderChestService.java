@@ -187,9 +187,51 @@ public final class EnderChestService implements Listener {
     }
 
     private void openInventoryView(Player viewer, Player target) {
-        // Open the target's actual PlayerInventory, not a read-only snapshot.
-        // Changes made by authorized staff are applied directly to the live inventory.
-        viewer.openInventory(target.getInventory());
+        Inventory inventory = Bukkit.createInventory(new ViewHolder("inventory", target.getUniqueId(), false),
+                54, "§8" + target.getName() + "'s Inventory");
+        ItemStack[] storage = target.getInventory().getStorageContents();
+        // Main inventory occupies the first three rows; hotbar is the fourth row.
+        for (int slot = 9; slot < 36; slot++) {
+            ItemStack item = storage[slot];
+            if (item != null && !item.getType().isAir()) inventory.setItem(slot - 9, item.clone());
+        }
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack item = storage[slot];
+            if (item != null && !item.getType().isAir()) inventory.setItem(slot + 27, item.clone());
+        }
+        ItemStack[] armor = target.getInventory().getArmorContents(); // boots, leggings, chestplate, helmet
+        inventory.setItem(45, armor[3] == null ? null : armor[3].clone());
+        inventory.setItem(46, armor[2] == null ? null : armor[2].clone());
+        inventory.setItem(47, armor[1] == null ? null : armor[1].clone());
+        inventory.setItem(48, armor[0] == null ? null : armor[0].clone());
+        ItemStack offhand = target.getInventory().getItemInOffHand();
+        inventory.setItem(50, offhand == null || offhand.getType().isAir() ? null : offhand.clone());
+        viewer.openInventory(inventory);
+    }
+
+    private void syncInventoryView(ViewHolder holder, Inventory view) {
+        if (!holder.type.equals("inventory")) return;
+        Player target = Bukkit.getPlayer(holder.owner);
+        if (target == null || !target.isOnline()) return;
+        ItemStack[] storage = target.getInventory().getStorageContents();
+        for (int slot = 9; slot < 36; slot++) {
+            ItemStack item = view.getItem(slot - 9);
+            storage[slot] = item == null || item.getType().isAir() ? null : item.clone();
+        }
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack item = view.getItem(slot + 27);
+            storage[slot] = item == null || item.getType().isAir() ? null : item.clone();
+        }
+        target.getInventory().setStorageContents(storage);
+        target.getInventory().setArmorContents(new ItemStack[] {
+                cloneOrNull(view.getItem(48)), cloneOrNull(view.getItem(47)),
+                cloneOrNull(view.getItem(46)), cloneOrNull(view.getItem(45))
+        });
+        target.getInventory().setItemInOffHand(cloneOrNull(view.getItem(50)));
+    }
+
+    private ItemStack cloneOrNull(ItemStack item) {
+        return item == null || item.getType().isAir() ? null : item.clone();
     }
 
     @EventHandler
@@ -199,20 +241,30 @@ public final class EnderChestService implements Listener {
             saveInventory(holder.owner, event.getInventory());
             data.set("players." + holder.owner + ".migrated", true);
             saveData();
+        } else if (holder.type.equals("inventory")) {
+            syncInventoryView(holder, event.getInventory());
         }
     }
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof ViewHolder holder && holder.readOnly) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof ViewHolder holder)) return;
+        if (holder.readOnly) {
             event.setCancelled(true);
+        } else if (holder.type.equals("inventory") && !event.isCancelled()) {
+            Inventory top = event.getView().getTopInventory();
+            Bukkit.getScheduler().runTask(plugin, () -> syncInventoryView(holder, top));
         }
     }
 
     @EventHandler
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof ViewHolder holder && holder.readOnly) {
+        if (!(event.getView().getTopInventory().getHolder() instanceof ViewHolder holder)) return;
+        if (holder.readOnly) {
             event.setCancelled(true);
+        } else if (holder.type.equals("inventory") && !event.isCancelled()) {
+            Inventory top = event.getView().getTopInventory();
+            Bukkit.getScheduler().runTask(plugin, () -> syncInventoryView(holder, top));
         }
     }
 

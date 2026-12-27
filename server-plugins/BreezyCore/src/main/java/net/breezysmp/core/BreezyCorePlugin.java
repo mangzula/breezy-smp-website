@@ -335,6 +335,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getScheduler().runTaskTimer(this, this::syncInvisibleTabList, 10L, 10L);
         inventoryService = new EnderChestService(this);
         Bukkit.getPluginManager().registerEvents(inventoryService, this);
         Bukkit.getPluginManager().registerEvents(new InvisibleDeathMessageService(), this);
@@ -355,6 +356,21 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         saveSocial();
         if (teams != null) teams.save();
         saveMangcoins();
+    }
+
+    private void syncInvisibleTabList() {
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        for (Player target : online) {
+            boolean invisible = target.hasPotionEffect(PotionEffectType.INVISIBILITY);
+            for (Player viewer : online) {
+                if (viewer.equals(target)) continue;
+                if (invisible) {
+                    if (viewer.canSee(target)) viewer.hidePlayer(this, target);
+                } else {
+                    viewer.showPlayer(this, target);
+                }
+            }
+        }
     }
 
     private String adminNotificationWatcherName() {
@@ -2846,10 +2862,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("§cNo permission.");
             return true;
         }
-        if (!isSpawnSafe(player.getLocation())) {
-            player.sendMessage("§cYou can only use /rtp inside spawn.");
-            return true;
-        }
         World world = player.getWorld();
         var border = world.getWorldBorder();
         Location center = border.getCenter();
@@ -2883,10 +2895,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         world.getChunkAtAsync(x >> 4, z >> 4, true).whenComplete((chunk, error) ->
             Bukkit.getScheduler().runTask(this, () -> {
                 if (!player.isOnline() || player.getWorld() != world) return;
-                if (!isSpawnSafe(player.getLocation())) {
-                    player.sendMessage("§cRTP cancelled: you left spawn.");
-                    return;
-                }
                 if (error == null && chunk != null) {
                     int y = world.getHighestBlockYAt(x, z);
                     if (y >= world.getMinHeight() && y + 2 < world.getMaxHeight()) {
