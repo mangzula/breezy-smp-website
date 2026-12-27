@@ -116,18 +116,19 @@ public final class EnderChestService implements Listener {
         Inventory inventory = Bukkit.createInventory(new ViewHolder("ender", owner, !editable),
                 36, "§8" + (editable ? "Ender Chest" : ownerName + "'s Ender Chest"));
 
-        if (editable && !data.getBoolean(root + ".migrated", false)) {
-            ItemStack[] oldContents = viewer.getEnderChest().getContents();
+        Player ownerPlayer = Bukkit.getPlayer(owner);
+        if (!data.getBoolean(root + ".migrated", false) && ownerPlayer != null) {
+            ItemStack[] oldContents = ownerPlayer.getEnderChest().getContents();
             for (int slot = 0; slot < Math.min(27, oldContents.length); slot++) {
                 ItemStack item = oldContents[slot];
                 if (item != null && !item.getType().isAir()) inventory.setItem(slot, item.clone());
             }
             if (saveInventory(owner, inventory)) {
-                viewer.getEnderChest().clear();
+                ownerPlayer.getEnderChest().clear();
                 data.set(root + ".migrated", true);
                 saveData();
             } else {
-                viewer.sendMessage("§cYour Ender Chest could not be saved. Please try again.");
+                viewer.sendMessage("§cThat Ender Chest could not be saved. Please try again.");
                 return;
             }
         } else {
