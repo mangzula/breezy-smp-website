@@ -206,6 +206,15 @@ public final class EnderChestService implements Listener {
         inventory.setItem(48, armor[0] == null ? null : armor[0].clone());
         ItemStack offhand = target.getInventory().getItemInOffHand();
         inventory.setItem(50, offhand == null || offhand.getType().isAir() ? null : offhand.clone());
+
+        // These positions are intentionally not mapped to the target inventory.
+        // Fill and lock them so items can never be placed into slots that are not saved.
+        ItemStack filler = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
+        org.bukkit.inventory.meta.ItemMeta fillerMeta = filler.getItemMeta();
+        fillerMeta.setDisplayName("§8");
+        filler.setItemMeta(fillerMeta);
+        for (int slot : new int[] {49, 51, 52, 53}) inventory.setItem(slot, filler);
+
         viewer.openInventory(inventory);
     }
 
@@ -246,12 +255,32 @@ public final class EnderChestService implements Listener {
         }
     }
 
+    private boolean isMappedInventorySlot(int slot) {
+        return (slot >= 0 && slot <= 48) || slot == 50;
+    }
+
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof ViewHolder holder)) return;
         if (holder.readOnly) {
             event.setCancelled(true);
-        } else if (holder.type.equals("inventory") && !event.isCancelled()) {
+            return;
+        }
+        if (!holder.type.equals("inventory")) return;
+
+        int rawSlot = event.getRawSlot();
+        if (rawSlot >= 0 && rawSlot < event.getView().getTopInventory().getSize()
+                && !isMappedInventorySlot(rawSlot)) {
+            event.setCancelled(true);
+            return;
+        }
+        // Prevent shift-clicking items from the viewer's inventory into unmapped
+        // display slots. Staff can still place items into mapped slots normally.
+        if (rawSlot >= event.getView().getTopInventory().getSize() && event.isShiftClick()) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!event.isCancelled()) {
             Inventory top = event.getView().getTopInventory();
             Bukkit.getScheduler().runTask(plugin, () -> syncInventoryView(holder, top));
         }
@@ -262,7 +291,16 @@ public final class EnderChestService implements Listener {
         if (!(event.getView().getTopInventory().getHolder() instanceof ViewHolder holder)) return;
         if (holder.readOnly) {
             event.setCancelled(true);
-        } else if (holder.type.equals("inventory") && !event.isCancelled()) {
+            return;
+        }
+        if (!holder.type.equals("inventory")) return;
+        for (int rawSlot : event.getRawSlots()) {
+            if (rawSlot < event.getView().getTopInventory().getSize() && !isMappedInventorySlot(rawSlot)) {
+                event.setCancelled(true);
+                return;
+            }
+        }
+        if (!event.isCancelled()) {
             Inventory top = event.getView().getTopInventory();
             Bukkit.getScheduler().runTask(plugin, () -> syncInventoryView(holder, top));
         }

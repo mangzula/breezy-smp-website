@@ -2877,10 +2877,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private void findRtp(Player player, World world, Location center, double half, int attempt) {
         if (!player.isOnline() || player.getWorld() != world) return;
-        if (!isSpawnSafe(player.getLocation())) {
-            player.sendMessage("§cRTP cancelled: you left spawn.");
-            return;
-        }
         if (attempt >= 24) {
             player.sendMessage("§cNo safe location found. Try again.");
             return;
