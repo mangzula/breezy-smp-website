@@ -375,7 +375,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             for (Player target : online) {
                 if (viewer.equals(target)) continue;
                 boolean invisible = target.hasPotionEffect(PotionEffectType.INVISIBILITY);
-                if (invisible) target.getName(); // keep the state check explicit for TAB below
                 if (invisible) viewer.unlistPlayer(target);
                 else if (viewer.canSee(target) && !viewer.isListed(target)) viewer.listPlayer(target);
 
@@ -2412,7 +2411,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private void refreshScoreboards() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (!playerObjectives.containsKey(player.getUniqueId())) createScoreboard(player);
+            if (!playerBoards.containsKey(player.getUniqueId())) createScoreboard(player);
             else updateScoreboard(player);
         }
     }
