@@ -83,7 +83,7 @@ public final class EnderChestService implements Listener {
             }
             if (root.equals("endersee")) {
                 OfflinePlayer target = Bukkit.getOfflinePlayer(parts[1]);
-                openEnderChest(player, target.getUniqueId(), target.getName() == null ? parts[1] : target.getName(), false);
+                openEnderChest(player, target.getUniqueId(), target.getName() == null ? parts[1] : target.getName(), true);
             } else {
                 Player target = Bukkit.getPlayerExact(parts[1]);
                 if (target == null) {
