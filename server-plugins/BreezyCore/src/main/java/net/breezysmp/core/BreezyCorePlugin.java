@@ -318,6 +318,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
         inventoryService = new EnderChestService(this);
         Bukkit.getPluginManager().registerEvents(inventoryService, this);
+        Bukkit.getPluginManager().registerEvents(new InvisibleDeathMessageService(), this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
 
