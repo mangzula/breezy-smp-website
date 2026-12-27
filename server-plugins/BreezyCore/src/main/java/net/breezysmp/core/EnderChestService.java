@@ -18,12 +18,10 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.List;
 import java.util.UUID;
 
 public final class EnderChestService implements Listener {
@@ -111,13 +109,38 @@ public final class EnderChestService implements Listener {
         openEnderChest(player, player.getUniqueId(), player.getName(), true);
     }
 
+    private boolean hasStoredItems(String root) {
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack item = data.getItemStack(root + ".slots." + slot);
+            if (item != null && !item.getType().isAir()) return true;
+        }
+        return false;
+    }
+
+    private boolean hasLegacyItems(Player owner) {
+        for (ItemStack item : owner.getEnderChest().getContents()) {
+            if (item != null && !item.getType().isAir()) return true;
+        }
+        return false;
+    }
+
     private void openEnderChest(Player viewer, UUID owner, String ownerName, boolean editable) {
         String root = "players." + owner;
         Inventory inventory = Bukkit.createInventory(new ViewHolder("ender", owner, !editable),
                 36, "§8" + (editable ? "Ender Chest" : ownerName + "'s Ender Chest"));
 
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack item = data.getItemStack(root + ".slots." + slot);
+            if (item != null && !item.getType().isAir()) inventory.setItem(slot, item.clone());
+        }
+
         Player ownerPlayer = Bukkit.getPlayer(owner);
-        if (!data.getBoolean(root + ".migrated", false) && ownerPlayer != null) {
+        boolean storedItemsExist = hasStoredItems(root);
+        boolean migrated = data.getBoolean(root + ".migrated", false);
+
+        // Import the vanilla 27-slot chest only when no expanded data exists.
+        // This also recovers a legacy chest if its migration flag was saved early.
+        if (ownerPlayer != null && !storedItemsExist && hasLegacyItems(ownerPlayer)) {
             ItemStack[] oldContents = ownerPlayer.getEnderChest().getContents();
             for (int slot = 0; slot < Math.min(27, oldContents.length); slot++) {
                 ItemStack item = oldContents[slot];
@@ -131,12 +154,15 @@ public final class EnderChestService implements Listener {
                 viewer.sendMessage("§cThat Ender Chest could not be saved. Please try again.");
                 return;
             }
-        } else {
-            for (int slot = 0; slot < 36; slot++) {
-                ItemStack item = data.getItemStack(root + ".slots." + slot);
-                if (item != null && !item.getType().isAir()) inventory.setItem(slot, item.clone());
-            }
+        } else if (!migrated && !storedItemsExist && ownerPlayer != null) {
+            data.set(root + ".migrated", true);
+            saveData();
+        } else if (storedItemsExist && ownerPlayer != null && hasLegacyItems(ownerPlayer)) {
+            plugin.getLogger().warning("Legacy Ender Chest contents for " + ownerName
+                    + " were left untouched because expanded Ender Chest data already exists. "
+                    + "Check the player's vanilla Ender Chest before clearing any data.");
         }
+
         viewer.openInventory(inventory);
     }
 
@@ -161,29 +187,9 @@ public final class EnderChestService implements Listener {
     }
 
     private void openInventoryView(Player viewer, Player target) {
-        Inventory inventory = Bukkit.createInventory(new ViewHolder("invsee", target.getUniqueId(), true),
-                54, "§8Inventory: " + target.getName());
-        ItemStack[] contents = target.getInventory().getStorageContents();
-        for (int slot = 0; slot < Math.min(36, contents.length); slot++) {
-            ItemStack item = contents[slot];
-            if (item != null && !item.getType().isAir()) inventory.setItem(slot, item.clone());
-        }
-        ItemStack pane = new ItemStack(Material.GRAY_STAINED_GLASS_PANE);
-        ItemMeta paneMeta = pane.getItemMeta();
-        paneMeta.setDisplayName(" ");
-        pane.setItemMeta(paneMeta);
-        for (int slot = 36; slot < 54; slot++) inventory.setItem(slot, pane);
-
-        ItemStack[] armor = target.getInventory().getArmorContents();
-        // Bukkit armor order: boots, leggings, chestplate, helmet.
-        int[] displaySlots = {48, 47, 46, 45};
-        for (int i = 0; i < Math.min(armor.length, displaySlots.length); i++) {
-            ItemStack item = armor[i];
-            if (item != null && !item.getType().isAir()) inventory.setItem(displaySlots[i], item.clone());
-        }
-        ItemStack offhand = target.getInventory().getItemInOffHand();
-        if (offhand != null && !offhand.getType().isAir()) inventory.setItem(50, offhand.clone());
-        viewer.openInventory(inventory);
+        // Open the target's actual PlayerInventory, not a read-only snapshot.
+        // Changes made by authorized staff are applied directly to the live inventory.
+        viewer.openInventory(target.getInventory());
     }
 
     @EventHandler
