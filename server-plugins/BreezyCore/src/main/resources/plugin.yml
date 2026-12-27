@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.27'
+version: '0.1.28'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -207,6 +207,8 @@ permissions:
   breezycore.team:
     default: true
   breezycore.staffchat:
+    default: op
+  breezycore.inventorysee:
     default: op
   breezycore.msg:
     default: true
