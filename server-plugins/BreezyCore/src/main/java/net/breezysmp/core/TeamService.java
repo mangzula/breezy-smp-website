@@ -77,6 +77,11 @@ public final class TeamService implements Listener, TabCompleter {
         return data.getString(root(id) + ".color", "§b") + "⚑ " + data.getString(root(id) + ".name", "Unknown");
     }
 
+    public boolean isSameTeam(UUID first, UUID second) {
+        String firstTeam = teamId(first);
+        return firstTeam != null && firstTeam.equals(teamId(second));
+    }
+
     private String root(String id) { return "teams." + id; }
     private boolean leader(Player p, String id) {
         return p.getUniqueId().toString().equals(data.getString(root(id) + ".leader"));
@@ -576,7 +581,12 @@ public final class TeamService implements Listener, TabCompleter {
         if (attacker != null) {
             String a = teamId(attacker.getUniqueId());
             String v=teamId(victim.getUniqueId());
-            if(a!=null&&(a.equals(v)||(v!=null&&data.getStringList(root(a)+".alliances").contains(v))))event.setCancelled(true);
+            if (a != null && a.equals(v)) {
+                // Team members cannot damage each other; the team leader may.
+                if (!leader(attacker, a)) event.setCancelled(true);
+            } else if (a != null && v != null && data.getStringList(root(a) + ".alliances").contains(v)) {
+                event.setCancelled(true);
+            }
         }
     }
 
