@@ -265,6 +265,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
 
     private CrateService crates;
+    private EnderChestService inventoryService;
     private ProgressService progress;
     private TeamService teams;
 
@@ -315,11 +316,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
+        inventoryService = new EnderChestService(this);
+        Bukkit.getPluginManager().registerEvents(inventoryService, this);
         getLogger().info("BreezyCore economy foundation enabled. No external economy dependency is used.");
     }
 
     @Override
     public void onDisable() {
+        if (inventoryService != null) inventoryService.save();
         if (progress != null) progress.save();
         if (crates != null) crates.save();
         saveBalances();
@@ -2314,7 +2318,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void applyWorldRules() {
         for (World world : Bukkit.getWorlds()) {
             world.setDifficulty(Difficulty.HARD);
-            world.getWorldBorder().setSize(100_000.0);
+            world.getWorldBorder().setSize(1_000_000.0);
             world.setGameRule(GameRule.KEEP_INVENTORY, false);
             world.setGameRule(GameRule.DO_INSOMNIA, true);
             world.setGameRule(GameRule.NATURAL_REGENERATION, true);
