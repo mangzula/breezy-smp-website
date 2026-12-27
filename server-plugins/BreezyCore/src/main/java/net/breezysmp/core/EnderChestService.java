@@ -56,7 +56,7 @@ public final class EnderChestService implements Listener {
                 || player.hasPermission("breezycore.admin");
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
     public void onCommand(PlayerCommandPreprocessEvent event) {
         String message = event.getMessage().trim();
         if (!message.startsWith("/")) return;
