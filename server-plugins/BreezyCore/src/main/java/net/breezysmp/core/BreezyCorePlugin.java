@@ -20,6 +20,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.Material;
@@ -271,6 +272,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private File socialFile;
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
+    private final Map<UUID, UUID> staffComposeTargets = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, UUID> staffCommandTargets = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, java.util.ArrayDeque<String>> staffRecentPublicChatHistory = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final class StaffMessagesHolder implements InventoryHolder {
+        final List<UUID> players;
+        final UUID target;
+        final int page;
+        StaffMessagesHolder(List<UUID> players, UUID target, int page) { this.players = players; this.target = target; this.page = page; }
+        @Override public Inventory getInventory() { return null; }
+    }
     private final Map<UUID, Long> lastChatMessage = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, String> chatModes = new java.util.concurrent.ConcurrentHashMap<>();
     private final HttpClient storeHttp = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
@@ -1695,6 +1706,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender);
             case "staffchat" -> staffChatCommand(sender);
+            case "staffmessages" -> staffMessagesCommand(sender);
             case "msg" -> messageCommand(sender, args);
             case "reply" -> replyCommand(sender, args);
             case "ignore" -> ignoreCommand(sender, args);
@@ -1703,6 +1715,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "mangshop" -> mangshopCommand(sender);
             case "clearitems" -> clearItemsCommand(sender);
             case "flyspeed" -> flySpeedCommand(sender, args);
+            case "announce" -> {
+                if (!sender.hasPermission("breezycore.announce")) {
+                    sender.sendMessage("§cNo permission.");
+                    yield true;
+                }
+                if (args.length == 0) {
+                    sender.sendMessage("§cUsage: /announce <message>");
+                    yield true;
+                }
+                String announcement = String.join(" ", args).trim();
+                Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + announcement);
+                sender.sendMessage("§aAnnouncement sent to all online players.");
+                yield true;
+            }
             default -> false;
         };
     }
@@ -2475,10 +2501,87 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         });
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onStaffCommandAsSelectedPlayer(PlayerCommandPreprocessEvent event) {
+        Player staff = event.getPlayer();
+        UUID targetId = staffCommandTargets.get(staff.getUniqueId());
+        if (targetId == null) return;
+        event.setCancelled(true);
+        String rawCommand = event.getMessage();
+        Bukkit.getScheduler().runTask(this, () -> {
+            Player currentStaff = Bukkit.getPlayer(staff.getUniqueId());
+            Player target = Bukkit.getPlayer(targetId);
+            if (currentStaff == null) return;
+            if (!currentStaff.hasPermission("breezycore.staffmessages")) {
+                staffCommandTargets.remove(currentStaff.getUniqueId());
+                currentStaff.sendMessage("§cYou no longer have permission to use the staff message console.");
+                return;
+            }
+            if (target == null) {
+                staffCommandTargets.remove(currentStaff.getUniqueId());
+                currentStaff.sendMessage("§cThat player is no longer online.");
+                return;
+            }
+            if (rawCommand.equalsIgnoreCase("/cancel")) {
+                staffCommandTargets.remove(currentStaff.getUniqueId());
+                currentStaff.sendMessage("§7Command cancelled.");
+                openStaffMessagesTarget(currentStaff, targetId);
+                return;
+            }
+            String command = rawCommand.startsWith("/") ? rawCommand.substring(1).trim() : "";
+            if (command.isBlank()) {
+                currentStaff.sendMessage("§cEnter a command beginning with /. Type /cancel to stop.");
+                return;
+            }
+            staffCommandTargets.remove(currentStaff.getUniqueId());
+            appendStaffCommandAudit(currentStaff, target, "/" + command);
+            target.performCommand(command);
+            currentStaff.sendMessage("§aSubmitted /" + command + " as " + target.getName()
+                    + ". §7The command uses the selected player's permissions.");
+            openStaffMessagesTarget(currentStaff, targetId);
+        });
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onGlobalChat(AsyncPlayerChatEvent event) {
         Player sender = event.getPlayer();
         String mode = chatModes.get(sender.getUniqueId());
+        UUID composingTarget = staffComposeTargets.get(sender.getUniqueId());
+        if (composingTarget != null) {
+            event.setCancelled(true);
+            String text = event.getMessage().trim();
+            Bukkit.getScheduler().runTask(this, () -> {
+                Player staff = Bukkit.getPlayer(sender.getUniqueId());
+                Player target = Bukkit.getPlayer(composingTarget);
+                if (staff == null) return;
+                if (!staff.hasPermission("breezycore.staffmessages")) {
+                    staffComposeTargets.remove(staff.getUniqueId());
+                    staff.sendMessage("§cYou no longer have permission to use the staff message console.");
+                    return;
+                }
+                if (target == null) {
+                    staffComposeTargets.remove(staff.getUniqueId());
+                    staff.sendMessage("§cThat player is no longer online.");
+                    return;
+                }
+                if (text.equalsIgnoreCase("cancel")) {
+                    staffComposeTargets.remove(staff.getUniqueId());
+                    openStaffMessagesTarget(staff, target.getUniqueId());
+                    staff.sendMessage("§7Message cancelled.");
+                    return;
+                }
+                if (text.isBlank()) {
+                    staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
+                    return;
+                }
+                Bukkit.broadcastMessage("§8<§f" + target.getName() + "§8> §f" + text);
+                appendStaffMessageAudit(staff, target, text);
+                staffComposeTargets.remove(staff.getUniqueId());
+                staff.sendMessage("§aGlobal message broadcast as " + target.getName() + ".");
+                openStaffMessagesTarget(staff, target.getUniqueId());
+            });
+            return;
+        }
         if ("STAFF".equals(mode)) {
             if (!sender.hasPermission("breezycore.staffchat")) {
                 chatModes.remove(sender.getUniqueId());
@@ -2500,6 +2603,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         lastChatMessage.put(uuid, now);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void recordPublicChatForStaffConsole(AsyncPlayerChatEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        String message = event.getMessage();
+        Bukkit.getScheduler().runTask(this, () -> {
+            java.util.ArrayDeque<String> history = staffRecentPublicChatHistory.computeIfAbsent(
+                    playerId, id -> new java.util.ArrayDeque<>());
+            history.addLast(message);
+            while (history.size() > 20) history.removeFirst();
+        });
     }
 
     private boolean staffChatCommand(CommandSender sender) {
@@ -3287,6 +3402,139 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 : title.equals(SETTINGS_NOTIFICATIONS) ? "notifications"
                 : title.equals(SETTINGS_GAMEPLAY) ? "gameplay" : "visuals";
         openSettingsCategory(player, category);
+    }
+
+    private void appendStaffMessageAudit(Player staff, Player target, String message) {
+        File audit = new File(getDataFolder(), "staff-message-audit.log");
+        String record = java.time.Instant.now() + " staff=" + staff.getName() + "(" + staff.getUniqueId()
+                + ") target=" + target.getName() + "(" + target.getUniqueId() + ") message="
+                + message.replace("\\n", " ").replace("\\r", " ");
+        try {
+            java.nio.file.Files.createDirectories(getDataFolder().toPath());
+            java.nio.file.Files.writeString(audit.toPath(), record + System.lineSeparator(),
+                    java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException exception) {
+            getLogger().warning("Could not write staff message audit log: " + exception.getMessage());
+        }
+    }
+
+    private void appendStaffCommandAudit(Player staff, Player target, String command) {
+        File audit = new File(getDataFolder(), "staff-message-audit.log");
+        String record = java.time.Instant.now() + " staff=" + staff.getName() + "(" + staff.getUniqueId()
+                + ") target=" + target.getName() + "(" + target.getUniqueId() + ") command="
+                + command.replace("\\n", " ").replace("\\r", " ");
+        try {
+            java.nio.file.Files.createDirectories(getDataFolder().toPath());
+            java.nio.file.Files.writeString(audit.toPath(), record + System.lineSeparator(),
+                    java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException exception) {
+            getLogger().warning("Could not write staff command audit log: " + exception.getMessage());
+        }
+    }
+
+    private boolean staffMessagesCommand(CommandSender sender) {
+        if (!(sender instanceof Player staff)) { sender.sendMessage("In-game only."); return true; }
+        if (!staff.hasPermission("breezycore.staffmessages")) { staff.sendMessage("§cNo permission."); return true; }
+        openStaffMessagesGui(staff);
+        return true;
+    }
+
+    private void openStaffMessagesGui(Player staff) { openStaffMessagesGui(staff, 0); }
+
+    private void openStaffMessagesGui(Player staff, int page) {
+        List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
+        online.sort(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER));
+        int pages = Math.max(1, (online.size() + 44) / 45);
+        int safePage = Math.max(0, Math.min(page, pages - 1));
+        Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(
+                online.stream().map(Player::getUniqueId).toList(), null, safePage), 54, "§8Staff Message Console §7(" + (safePage + 1) + "/" + pages + ")");
+        for (int i = 0; i < Math.min(45, online.size() - safePage * 45); i++) {
+            Player target = online.get(safePage * 45 + i);
+            ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+            if (head.getItemMeta() instanceof org.bukkit.inventory.meta.SkullMeta meta) {
+                meta.setOwningPlayer(target);
+                meta.setDisplayName("§e" + target.getName());
+                meta.setLore(List.of("§7Click to open message console", "§8Staff actions are logged"));
+                head.setItemMeta(meta);
+            }
+            inv.setItem(i, head);
+        }
+        if (safePage > 0) inv.setItem(45, dailyIcon(Material.ARROW, "§ePrevious Page"));
+        if (safePage + 1 < pages) inv.setItem(53, dailyIcon(Material.ARROW, "§eNext Page"));
+        inv.setItem(49, dailyIcon(Material.BARRIER, "§cClose"));
+        staff.openInventory(inv);
+    }
+
+    private void openStaffMessagesTarget(Player staff, UUID targetId) {
+        Player target = Bukkit.getPlayer(targetId);
+        if (target == null) { openStaffMessagesGui(staff); staff.sendMessage("§cThat player is offline."); return; }
+        Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(List.of(), targetId, 0), 27,
+                "§8Messages: " + target.getName());
+        inv.setItem(11, dailyIcon(Material.WRITABLE_BOOK, "§eBroadcast as " + target.getName(),
+                "§7Click, then type in chat", "§7Message is sent to EVERYONE", "§8Staff identity stays in the audit log"));
+        inv.setItem(13, dailyIcon(Material.COMMAND_BLOCK, "§cExecute Command as " + target.getName(),
+                "§7Click, then enter a command", "§7Example: /tpa player", "§7Uses selected player permissions", "§8Staff sender is privately audited"));
+        List<String> lore = new ArrayList<>();
+        lore.add("§7Recent public chat by " + target.getName() + ":");
+        java.util.ArrayDeque<String> history = staffRecentPublicChatHistory.get(targetId);
+        if (history == null || history.isEmpty()) lore.add("§8No public messages recorded this session.");
+        else {
+            int start = Math.max(0, history.size() - 8);
+            int index = 0;
+            for (String line : history) if (index++ >= start) lore.add("§f" + line);
+        }
+        inv.setItem(15, dailyIcon(Material.BOOK, "§bRecent Public Chat", lore.toArray(String[]::new)));
+        inv.setItem(22, dailyIcon(Material.ARROW, "§eBack to Players"));
+        inv.setItem(26, dailyIcon(Material.BARRIER, "§cClose"));
+        staff.openInventory(inv);
+    }
+
+    @EventHandler
+    public void staffMessagesGuiClick(InventoryClickEvent event) {
+        if (!(event.getInventory().getHolder() instanceof StaffMessagesHolder holder)) return;
+        event.setCancelled(true);
+        if (!(event.getWhoClicked() instanceof Player staff)) return;
+        if (!staff.hasPermission("breezycore.staffmessages")) {
+            staff.closeInventory();
+            staff.sendMessage("§cNo permission.");
+            return;
+        }
+        int slot = event.getRawSlot();
+        if (slot < 0 || slot >= event.getInventory().getSize()) return;
+        if (slot == 49 || slot == 26) { staff.closeInventory(); return; }
+        if (holder.target == null) {
+            if (slot == 45 && holder.page > 0) { openStaffMessagesGui(staff, holder.page - 1); return; }
+            if (slot == 53 && (holder.page + 1) * 45 < holder.players.size()) { openStaffMessagesGui(staff, holder.page + 1); return; }
+            if (slot < 0 || slot >= 45) return;
+            int selected = holder.page * 45 + slot;
+            if (selected >= holder.players.size()) return;
+            openStaffMessagesTarget(staff, holder.players.get(selected));
+            return;
+        }
+        if (slot == 22) { openStaffMessagesGui(staff); return; }
+        if (slot == 13) {
+            Player target = Bukkit.getPlayer(holder.target);
+            if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
+            staffCommandTargets.put(staff.getUniqueId(), holder.target);
+            staff.closeInventory();
+            staff.sendMessage("§eEnter a command beginning with / to execute as " + target.getName()
+                    + ". §7It uses that player's own permissions. Type §f/cancel §7to stop.");
+            return;
+        }
+        if (slot == 11) {
+            Player target = Bukkit.getPlayer(holder.target);
+            if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
+            staffComposeTargets.put(staff.getUniqueId(), holder.target);
+            staff.closeInventory();
+            staff.sendMessage("§eType a message to broadcast as " + target.getName() + " to everyone. §7Staff sender is recorded in the audit log. Type §fcancel §7to stop.");
+        }
+    }
+
+    @EventHandler
+    public void staffMessagesGuiDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof StaffMessagesHolder) event.setCancelled(true);
     }
 
     private boolean messageCommand(CommandSender sender, String[] args) {
