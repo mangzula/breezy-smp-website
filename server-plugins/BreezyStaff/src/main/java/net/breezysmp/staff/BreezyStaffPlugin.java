@@ -306,6 +306,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+    private static final class EnderChestView implements org.bukkit.inventory.InventoryHolder {
+        final UUID targetId;
+        EnderChestView(UUID targetId) { this.targetId = targetId; }
+        @Override public org.bukkit.inventory.Inventory getInventory() { return null; }
+    }
+
     private final Set<UUID> staffMode = new HashSet<>();
     private static final class StaffMenu implements org.bukkit.inventory.InventoryHolder {
         final String target;
@@ -484,7 +490,24 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 if(args.length!=1) { p.sendMessage("§e/ecsee <player>"); return true; }
                 Player target=Bukkit.getPlayerExact(args[0]);
                 if(target==null) { p.sendMessage("§cPlayer must be online."); return true; }
-                p.openInventory(target.getEnderChest()); log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened ender chest");
+
+                // Build a read-only snapshot from the target's own Bukkit EnderChest inventory.
+                // This avoids opening the target's live inventory directly, which can be affected
+                // by inventory-viewer plugins and makes the inspected contents explicit.
+                org.bukkit.inventory.Inventory source = target.getEnderChest();
+                org.bukkit.inventory.Inventory view = Bukkit.createInventory(
+                        new EnderChestView(target.getUniqueId()), 27, "§8Ender Chest: §f" + target.getName());
+                int occupied = 0;
+                for (int slot = 0; slot < 27; slot++) {
+                    org.bukkit.inventory.ItemStack item = source.getItem(slot);
+                    if (item != null && !item.getType().isAir()) {
+                        view.setItem(slot, item.clone());
+                        occupied++;
+                    }
+                }
+                p.openInventory(view);
+                p.sendMessage("§7Showing §f" + occupied + "§7 occupied Ender Chest slots for §f" + target.getName() + "§7.");
+                log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened read-only Ender Chest snapshot; occupied slots=" + occupied);
             }
         }
         return true;
@@ -501,6 +524,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             String cmd=switch(slot){case 10 -> "staffmode"; case 12 -> "stafflist"; case 14 -> "staffstats"; case 16 -> "stafflogs"; default -> "";};
             if(!cmd.isEmpty()) { p.closeInventory(); toolsCommand(p,cmd,new String[0]); }
         }
+    }
+    @EventHandler public void enderChestViewClick(org.bukkit.event.inventory.InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof EnderChestView) e.setCancelled(true);
+    }
+    @EventHandler public void enderChestViewDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof EnderChestView) e.setCancelled(true);
     }
     @EventHandler public void staffMenuDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
         if(e.getInventory().getHolder() instanceof StaffMenu) e.setCancelled(true);
