@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.42'
+version: '0.1.43'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -121,7 +121,7 @@ commands:
     usage: /home [name]
     permission: breezycore.homes
   delhome:
-    description: Delete a saved home.
+    description: Delete a home.
     usage: /delhome <name>
     permission: breezycore.homes
   spawn:
