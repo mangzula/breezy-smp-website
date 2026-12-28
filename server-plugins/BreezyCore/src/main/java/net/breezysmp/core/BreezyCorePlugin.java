@@ -348,6 +348,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getPluginManager().registerEvents(new PistonCompatibilityService(), this);
+        Bukkit.getPluginManager().registerEvents(new RedstoneSoundMuteService(this), this);
         Bukkit.getScheduler().runTaskTimer(this, this::syncInvisibleTabList, 10L, 10L);
         inventoryService = new EnderChestService(this);
         Bukkit.getPluginManager().registerEvents(inventoryService, this);
