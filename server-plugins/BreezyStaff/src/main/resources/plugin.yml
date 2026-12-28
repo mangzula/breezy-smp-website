@@ -32,7 +32,7 @@ commands:
   ecsee:
     description: Inspect a player ender chest.
     usage: /ecsee <player>
-    aliases: [echestsee, ecs]
+    aliases: [endersee, enderchestsee, echestsee, ecs]
   staffhistory:
     description: View recent staff actions against a player.
     usage: /staffhistory <player>
