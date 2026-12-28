@@ -255,7 +255,23 @@ public final class CrateService implements Listener, CommandExecutor {
         data.set("locations."+id,loc(e.getBlockPlaced())); save();
         e.getPlayer().sendMessage("§aCrate placed.");
     }
-    @EventHandler public void protect(BlockBreakEvent e) { if (at(e.getBlock())!=null) e.setCancelled(true); }
+    @EventHandler(priority=EventPriority.HIGHEST)
+    public void protect(BlockBreakEvent e) {
+        String id = at(e.getBlock());
+        if (id == null) return;
+        Player player = e.getPlayer();
+        if (player.isOp() || player.hasPermission("breezycore.admin")) {
+            data.set("locations." + id, null);
+            if (!save()) {
+                e.setCancelled(true);
+                player.sendMessage("§cCould not unregister this crate; it was left protected.");
+                return;
+            }
+            player.sendMessage("§aCrate removed.");
+            return;
+        }
+        e.setCancelled(true);
+    }
     @EventHandler public void click(InventoryClickEvent e) {
         if (e.getInventory().getHolder() instanceof LobbyHolder) {
             e.setCancelled(true);
