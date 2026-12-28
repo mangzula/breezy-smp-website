@@ -491,15 +491,21 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 Player target=Bukkit.getPlayerExact(args[0]);
                 if(target==null) { p.sendMessage("§cPlayer must be online."); return true; }
 
-                // Build a read-only snapshot from the target's own Bukkit EnderChest inventory.
-                // This avoids opening the target's live inventory directly, which can be affected
-                // by inventory-viewer plugins and makes the inspected contents explicit.
-                org.bukkit.inventory.Inventory source = target.getEnderChest();
+                // BreezyCore stores expanded 36-slot Ender Chests in its own YAML file.
+                // Reading Player#getEnderChest() here only reads the unused vanilla 27-slot chest.
+                org.bukkit.plugin.Plugin core = Bukkit.getPluginManager().getPlugin("BreezyCore");
+                if (core == null || !core.isEnabled()) {
+                    p.sendMessage("§cBreezyCore is unavailable; cannot read the expanded Ender Chest.");
+                    return true;
+                }
+                File enderChestFile = new File(core.getDataFolder(), "enderchests.yml");
+                YamlConfiguration enderChestData = YamlConfiguration.loadConfiguration(enderChestFile);
+                String root = "players." + target.getUniqueId() + ".slots.";
                 org.bukkit.inventory.Inventory view = Bukkit.createInventory(
-                        new EnderChestView(target.getUniqueId()), 27, "§8Ender Chest: §f" + target.getName());
+                        new EnderChestView(target.getUniqueId()), 36, "§8Ender Chest: §f" + target.getName());
                 int occupied = 0;
-                for (int slot = 0; slot < 27; slot++) {
-                    org.bukkit.inventory.ItemStack item = source.getItem(slot);
+                for (int slot = 0; slot < 36; slot++) {
+                    org.bukkit.inventory.ItemStack item = enderChestData.getItemStack(root + slot);
                     if (item != null && !item.getType().isAir()) {
                         view.setItem(slot, item.clone());
                         occupied++;
@@ -507,7 +513,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 }
                 p.openInventory(view);
                 p.sendMessage("§7Showing §f" + occupied + "§7 occupied Ender Chest slots for §f" + target.getName() + "§7.");
-                log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened read-only Ender Chest snapshot; occupied slots=" + occupied);
+                log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened read-only BreezyCore Ender Chest; occupied slots=" + occupied);
             }
         }
         return true;
