@@ -273,8 +273,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
     private final Map<UUID, UUID> staffComposeTargets = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<UUID, UUID> staffViewedTargets = new java.util.concurrent.ConcurrentHashMap<>();
-    private final Map<UUID, java.util.ArrayDeque<String>> staffPrivateMessageHistory = new HashMap<>();
+    private final Map<UUID, java.util.ArrayDeque<String>> staffRecentPublicChatHistory = new java.util.concurrent.ConcurrentHashMap<>();
     private static final class StaffMessagesHolder implements InventoryHolder {
         final List<UUID> players;
         final UUID target;
@@ -2501,7 +2500,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         });
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onGlobalChat(AsyncPlayerChatEvent event) {
         Player sender = event.getPlayer();
         String mode = chatModes.get(sender.getUniqueId());
@@ -2536,7 +2535,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 Bukkit.broadcastMessage("§8<§f" + target.getName() + "§8> §f" + text);
                 appendStaffMessageAudit(staff, target, text);
                 staffComposeTargets.remove(staff.getUniqueId());
-                staff.sendMessage("§aPrivate staff message sent to " + target.getName() + ".");
+                staff.sendMessage("§aGlobal message broadcast as " + target.getName() + ".");
                 openStaffMessagesTarget(staff, target.getUniqueId());
             });
             return;
@@ -2562,6 +2561,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         lastChatMessage.put(uuid, now);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void recordPublicChatForStaffConsole(AsyncPlayerChatEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        String message = event.getMessage();
+        Bukkit.getScheduler().runTask(this, () -> {
+            java.util.ArrayDeque<String> history = staffRecentPublicChatHistory.computeIfAbsent(
+                    playerId, id -> new java.util.ArrayDeque<>());
+            history.addLast(message);
+            while (history.size() > 20) history.removeFirst();
+        });
     }
 
     private boolean staffChatCommand(CommandSender sender) {
@@ -3351,19 +3362,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         openSettingsCategory(player, category);
     }
 
-    private void recordStaffPrivateMessage(Player sender, Player target, String message) {
-        String line = sender.getName() + " → " + target.getName() + ": " + message;
-        java.util.ArrayDeque<String> history = staffPrivateMessageHistory.computeIfAbsent(target.getUniqueId(), id -> new java.util.ArrayDeque<>());
-        history.addLast(line);
-        while (history.size() > 20) history.removeFirst();
-        for (Map.Entry<UUID, UUID> entry : staffViewedTargets.entrySet()) {
-            if (!entry.getValue().equals(target.getUniqueId())) continue;
-            Player viewer = Bukkit.getPlayer(entry.getKey());
-            if (viewer != null && viewer.hasPermission("breezycore.staffmessages"))
-                viewer.sendMessage("§8[§cSTAFF MONITOR§8] §7" + line);
-        }
-    }
-
     private void appendStaffMessageAudit(Player staff, Player target, String message) {
         File audit = new File(getDataFolder(), "staff-message-audit.log");
         String record = java.time.Instant.now() + " staff=" + staff.getName() + "(" + staff.getUniqueId()
@@ -3415,21 +3413,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void openStaffMessagesTarget(Player staff, UUID targetId) {
         Player target = Bukkit.getPlayer(targetId);
         if (target == null) { openStaffMessagesGui(staff); staff.sendMessage("§cThat player is offline."); return; }
-        staffViewedTargets.put(staff.getUniqueId(), targetId);
         Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(List.of(), targetId, 0), 27,
                 "§8Messages: " + target.getName());
-        inv.setItem(11, dailyIcon(Material.WRITABLE_BOOK, "§eSend Private Message",
-                "§7Opens chat input", "§7Only the selected player receives it"));
+        inv.setItem(11, dailyIcon(Material.WRITABLE_BOOK, "§eBroadcast as " + target.getName(),
+                "§7Click, then type in chat", "§7Message is sent to EVERYONE", "§8Staff identity stays in the audit log"));
         List<String> lore = new ArrayList<>();
-        lore.add("§7Recent private messages to " + target.getName() + ":");
-        java.util.ArrayDeque<String> history = staffPrivateMessageHistory.get(targetId);
-        if (history == null || history.isEmpty()) lore.add("§8No messages recorded in this session.");
+        lore.add("§7Recent public chat by " + target.getName() + ":");
+        java.util.ArrayDeque<String> history = staffRecentPublicChatHistory.get(targetId);
+        if (history == null || history.isEmpty()) lore.add("§8No public messages recorded this session.");
         else {
             int start = Math.max(0, history.size() - 8);
             int index = 0;
             for (String line : history) if (index++ >= start) lore.add("§f" + line);
         }
-        inv.setItem(15, dailyIcon(Material.BOOK, "§bRecent Private Messages", lore.toArray(String[]::new)));
+        inv.setItem(15, dailyIcon(Material.BOOK, "§bRecent Public Chat", lore.toArray(String[]::new)));
         inv.setItem(22, dailyIcon(Material.ARROW, "§eBack to Players"));
         inv.setItem(26, dailyIcon(Material.BARRIER, "§cClose"));
         staff.openInventory(inv);
@@ -3447,7 +3444,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= event.getInventory().getSize()) return;
-        if (slot == 49 || slot == 26) { staffViewedTargets.remove(staff.getUniqueId()); staff.closeInventory(); return; }
+        if (slot == 49 || slot == 26) { staff.closeInventory(); return; }
         if (holder.target == null) {
             if (slot == 45 && holder.page > 0) { openStaffMessagesGui(staff, holder.page - 1); return; }
             if (slot == 53 && (holder.page + 1) * 45 < holder.players.size()) { openStaffMessagesGui(staff, holder.page + 1); return; }
@@ -3457,7 +3454,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             openStaffMessagesTarget(staff, holder.players.get(selected));
             return;
         }
-        if (slot == 22) { staffViewedTargets.remove(staff.getUniqueId()); openStaffMessagesGui(staff); return; }
+        if (slot == 22) { openStaffMessagesGui(staff); return; }
         if (slot == 11) {
             Player target = Bukkit.getPlayer(holder.target);
             if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
@@ -3470,17 +3467,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void staffMessagesGuiDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
         if (event.getInventory().getHolder() instanceof StaffMessagesHolder) event.setCancelled(true);
-    }
-
-    @EventHandler
-    public void staffMessagesGuiClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
-        if (!(event.getPlayer() instanceof Player staff)) return;
-        if (event.getInventory().getHolder() instanceof StaffMessagesHolder) {
-            Bukkit.getScheduler().runTask(this, () -> {
-                if (!staff.isOnline() || !(staff.getOpenInventory().getTopInventory().getHolder() instanceof StaffMessagesHolder))
-                    staffViewedTargets.remove(staff.getUniqueId());
-            });
-        }
     }
 
     private boolean messageCommand(CommandSender sender, String[] args) {
@@ -3498,7 +3484,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String message = String.join(" ", java.util.Arrays.copyOfRange(args, 1, args.length));
         player.sendMessage("§d[To " + target.getName() + "] §f" + message);
         target.sendMessage("§d[From " + player.getName() + "] §f" + message);
-        recordStaffPrivateMessage(player, target, message);
         lastMessaged.put(player.getUniqueId(), target.getUniqueId());
         lastMessaged.put(target.getUniqueId(), player.getUniqueId());
         return true;
