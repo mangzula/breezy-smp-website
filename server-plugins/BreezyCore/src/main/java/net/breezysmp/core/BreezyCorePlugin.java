@@ -2519,10 +2519,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
                     return;
                 }
-                Bukkit.broadcastMessage("§8[§cSTAFF§8] §c" + staff.getName() + " §7(as " + target.getName() + ") §8» §f" + text);
+                target.sendMessage("§8[§cSTAFF MESSAGE§8] §c" + staff.getName() + " §8» §f" + text);
                 appendStaffMessageAudit(staff, target, text);
                 staffComposeTargets.remove(staff.getUniqueId());
-                staff.sendMessage("§aMessage sent with staff attribution.");
+                staff.sendMessage("§aPrivate staff message sent to " + target.getName() + ".");
                 openStaffMessagesTarget(staff, target.getUniqueId());
             });
             return;
@@ -3404,8 +3404,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         staffViewedTargets.put(staff.getUniqueId(), targetId);
         Inventory inv = Bukkit.createInventory(new StaffMessagesHolder(List.of(), targetId, 0), 27,
                 "§8Messages: " + target.getName());
-        inv.setItem(11, dailyIcon(Material.WRITABLE_BOOK, "§eSend Public Message",
-                "§7Opens chat input", "§7Public message is visibly staff-attributed"));
+        inv.setItem(11, dailyIcon(Material.WRITABLE_BOOK, "§eSend Private Message",
+                "§7Opens chat input", "§7Only the selected player receives it"));
         List<String> lore = new ArrayList<>();
         lore.add("§7Recent private messages to " + target.getName() + ":");
         java.util.ArrayDeque<String> history = staffPrivateMessageHistory.get(targetId);
@@ -3449,7 +3449,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
             staffComposeTargets.put(staff.getUniqueId(), holder.target);
             staff.closeInventory();
-            staff.sendMessage("§eType the public message for " + target.getName() + ". §7It will show your staff identity. Type §fcancel §7to stop.");
+            staff.sendMessage("§eType the private message for " + target.getName() + ". §7Only they will receive it, labeled as a staff message. Type §fcancel §7to stop.");
         }
     }
 
