@@ -306,6 +306,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+    private static final class EnderChestView implements org.bukkit.inventory.InventoryHolder {
+        final UUID targetId;
+        EnderChestView(UUID targetId) { this.targetId = targetId; }
+        @Override public org.bukkit.inventory.Inventory getInventory() { return null; }
+    }
+
     private final Set<UUID> staffMode = new HashSet<>();
     private static final class StaffMenu implements org.bukkit.inventory.InventoryHolder {
         final String target;
@@ -331,22 +337,95 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         p.openInventory(inv);
     }
+    private void sendStaffCommandDirectory(Player player) {
+        player.sendMessage("§8§m--------------------------------");
+        player.sendMessage("§c§lBREEZY STAFF §7» §fYour available commands");
+        player.sendMessage("§7Only commands allowed by your staff role are listed.");
+        sendStaffCommandGroup(player, "STAFF", new String[][]{
+                {"/staffmode", "Toggle staff mode", "staff.chat"},
+                {"/staffpanel", "Open the staff tools menu", "staff.chat"},
+                {"/stafflist", "List online staff", "staff.chat"},
+                {"/staffchat <message>", "Send a private staff message", "staff.chat"},
+                {"/vanish", "Toggle staff vanish", "staff.vanish"},
+                {"/announce <message>", "Broadcast a server announcement", "staff.announce"}
+        });
+        sendStaffCommandGroup(player, "MODERATION", new String[][]{
+                {"/punish <player>", "Open punishment shortcuts", "staff.chat"},
+                {"/warn <player> <reason>", "Issue a warning", "moderation.warn"},
+                {"/warns <player>", "View a player's warnings", "moderation.warn"},
+                {"/kick <player> <reason>", "Kick a player", "moderation.kick"},
+                {"/ban <player> <duration|perm> <reason>", "Ban a player", "moderation.ban"},
+                {"/unban <player>", "Remove a ban", "moderation.unban"},
+                {"/mute <player> <duration> <reason>", "Mute a player", "moderation.mute"},
+                {"/unmute <player>", "Remove a mute", "moderation.mute"},
+                {"/freeze <player>", "Freeze or unfreeze a player", "moderation.freeze"}
+        });
+        sendStaffCommandGroup(player, "PLAYER TOOLS", new String[][]{
+                {"/invsee <player>", "Inspect a player's inventory", "moderation.inventory"},
+                {"/ecsee <player>", "Inspect a player's Ender Chest", "moderation.inventory"},
+                {"/stafftp <player>", "Teleport to a player", "moderation.teleport"},
+                {"/staffspec", "Enter staff spectator mode", "staff.gamemode"},
+                {"/staffsurvival", "Return to survival mode", "staff.gamemode"}
+        });
+        sendStaffCommandGroup(player, "REPORTS & HISTORY", new String[][]{
+                {"/reports", "View open player reports", "reports.review"},
+                {"/reportclose <id> [resolution]", "Close a reviewed report", "reports.review"},
+                {"/staffhistory <player>", "View actions against a player", "reports.review"},
+                {"/staffnotes <player> [note]", "View or add private staff notes", "reports.review"}
+        });
+        sendStaffCommandGroup(player, "STAFF MANAGEMENT", new String[][]{
+                {"/stafflogs [staff]", "View recent staff actions", "reports.review"},
+                {"/staffstats [staff]", "Count staff actions", "reports.review"},
+                {"/alts <player> [link <other>]", "Review manually linked accounts", "reports.review"},
+                {"/staffrole <player> <role>", "Change a staff role", "staff.roles.manage"}
+        });
+        player.sendMessage("§8§m--------------------------------");
+        player.sendMessage("§7Use §f/staffpanel §7for the staff menu.");
+    }
+
+    private void sendStaffCommandGroup(Player player, String title, String[][] commands) {
+        java.util.List<String> available = new java.util.ArrayList<>();
+        for (String[] command : commands) {
+            String name = command[0].substring(1).split(" ", 2)[0];
+            boolean allowed = hasStaffPermission(player.getUniqueId(), command[2]);
+            if (name.equals("staffpanel") || name.equals("punish") || name.equals("stafflogs")
+                    || name.equals("staffstats") || name.equals("alts")) {
+                allowed = allowed && rolePriority(role(player.getUniqueId())) >= 60;
+            }
+            if (name.equals("staffpanel") && !hasStaffPermission(player.getUniqueId(), "staff.chat")) allowed = false;
+            if (name.equals("punish") && !hasStaffPermission(player.getUniqueId(), "staff.chat")) allowed = false;
+            if (allowed) available.add("§e" + command[0] + " §8— §7" + command[1]);
+        }
+        if (available.isEmpty()) return;
+        player.sendMessage("§6§l" + title);
+        for (String line : available) player.sendMessage(line);
+    }
+
     private boolean toolsCommand(CommandSender sender, String cmd, String[] args) {
-        if (!(sender instanceof Player p) || !hasStaffPermission(p.getUniqueId(),"staff.chat")) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("§cThis command can only be used in-game."); return true;
+        }
+        String requiredPermission = cmd.equals("ecsee") ? "moderation.inventory" : "staff.chat";
+        if (!hasStaffPermission(p.getUniqueId(), requiredPermission)) {
             sender.sendMessage("§cNo permission."); return true;
         }
         UUID id=p.getUniqueId();
         if (!p.isOp() && (cmd.equals("staffpanel") || cmd.equals("punish") || cmd.equals("stafflogs") || cmd.equals("staffstats") || cmd.equals("alts")) && rolePriority(role(id)) < 60) {
             p.sendMessage("§cNo permission."); return true;
         }
-        if (!p.isOp() && cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
-            p.sendMessage("§cNo permission."); return true;
-        }
         switch(cmd) {
             case "staffmode" -> {
-                if (staffMode.remove(id)) p.sendMessage("§cStaff mode off.");
-                else { staffMode.add(id); p.sendMessage("§aStaff mode on. Use /staffpanel for tools."); }
-                log(p.getName(),"STAFF_MODE",p.getName(),staffMode.contains(id)?"ON":"OFF");
+                boolean enabled;
+                if (staffMode.remove(id)) {
+                    enabled = false;
+                    p.sendMessage("§cStaff mode disabled.");
+                } else {
+                    staffMode.add(id);
+                    enabled = true;
+                    p.sendMessage("§aStaff mode enabled.");
+                }
+                log(p.getName(), "STAFF_MODE", p.getName(), enabled ? "ON" : "OFF");
+                sendStaffCommandDirectory(p);
             }
             case "staffpanel" -> panel(p,"",false);
             case "punish" -> {
@@ -411,7 +490,30 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 if(args.length!=1) { p.sendMessage("§e/ecsee <player>"); return true; }
                 Player target=Bukkit.getPlayerExact(args[0]);
                 if(target==null) { p.sendMessage("§cPlayer must be online."); return true; }
-                p.openInventory(target.getEnderChest()); log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened ender chest");
+
+                // BreezyCore stores expanded 36-slot Ender Chests in its own YAML file.
+                // Reading Player#getEnderChest() here only reads the unused vanilla 27-slot chest.
+                org.bukkit.plugin.Plugin core = Bukkit.getPluginManager().getPlugin("BreezyCore");
+                if (core == null || !core.isEnabled()) {
+                    p.sendMessage("§cBreezyCore is unavailable; cannot read the expanded Ender Chest.");
+                    return true;
+                }
+                File enderChestFile = new File(core.getDataFolder(), "enderchests.yml");
+                YamlConfiguration enderChestData = YamlConfiguration.loadConfiguration(enderChestFile);
+                String root = "players." + target.getUniqueId() + ".slots.";
+                org.bukkit.inventory.Inventory view = Bukkit.createInventory(
+                        new EnderChestView(target.getUniqueId()), 36, "§8Ender Chest: §f" + target.getName());
+                int occupied = 0;
+                for (int slot = 0; slot < 36; slot++) {
+                    org.bukkit.inventory.ItemStack item = enderChestData.getItemStack(root + slot);
+                    if (item != null && !item.getType().isAir()) {
+                        view.setItem(slot, item.clone());
+                        occupied++;
+                    }
+                }
+                p.openInventory(view);
+                p.sendMessage("§7Showing §f" + occupied + "§7 occupied Ender Chest slots for §f" + target.getName() + "§7.");
+                log(p.getName(),"ENDERCHEST_INSPECT",target.getName(),"Opened read-only BreezyCore Ender Chest; occupied slots=" + occupied);
             }
         }
         return true;
@@ -428,6 +530,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             String cmd=switch(slot){case 10 -> "staffmode"; case 12 -> "stafflist"; case 14 -> "staffstats"; case 16 -> "stafflogs"; default -> "";};
             if(!cmd.isEmpty()) { p.closeInventory(); toolsCommand(p,cmd,new String[0]); }
         }
+    }
+    @EventHandler public void enderChestViewClick(org.bukkit.event.inventory.InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof EnderChestView) e.setCancelled(true);
+    }
+    @EventHandler public void enderChestViewDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof EnderChestView) e.setCancelled(true);
     }
     @EventHandler public void staffMenuDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
         if(e.getInventory().getHolder() instanceof StaffMenu) e.setCancelled(true);
@@ -847,7 +955,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         String permission = switch (command) {
             case "announce" -> "staff.announce";
             case "staffchat", "sc", "stafflist" -> "staff.chat";
-            case "staffmode" -> rolePriority(role(id)) >= 50 ? "staff.chat" : "";
+            case "staffmode" -> "staff.chat";
             case "staffpanel", "punish" -> rolePriority(role(id)) >= 60 ? "staff.chat" : "";
             case "staffstats", "stafflogs", "alts" -> rolePriority(role(id)) >= 60 && hasStaffPermission(id, "staff.chat") ? "reports.review" : "";
             case "staffnotes" -> hasStaffPermission(id, "staff.chat") ? "reports.review" : "";

@@ -1,9 +1,9 @@
 name: BreezyStaff
-version: '0.3.2'
+version: '0.3.6'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
 author: Breezy SMP
-description: Independent staff roles, permissions, moderation and audit logging.
+description: Independent staff roles, permissions, moderation, command directory and audit logging.
 commands:
   announce:
     description: Broadcast a server announcement.
@@ -12,7 +12,7 @@ commands:
     description: Submit freeze verification code.
     usage: /verify <code>
   staffmode:
-    description: Toggle staff mode.
+    description: Toggle staff mode and display available staff commands.
   staffpanel:
     description: Open staff tools.
   punish:
@@ -32,7 +32,7 @@ commands:
   ecsee:
     description: Inspect a player ender chest.
     usage: /ecsee <player>
-    aliases: [echestsee, ecs]
+    aliases: [endersee, enderchestsee, echestsee, ecs]
   staffhistory:
     description: View recent staff actions against a player.
     usage: /staffhistory <player>
