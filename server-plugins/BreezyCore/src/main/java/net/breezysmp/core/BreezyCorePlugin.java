@@ -2519,7 +2519,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
                     return;
                 }
-                target.sendMessage("§8<§f" + target.getName() + "§8> §f" + text);
+                Bukkit.broadcastMessage("§8<§f" + target.getName() + "§8> §f" + text);
                 appendStaffMessageAudit(staff, target, text);
                 staffComposeTargets.remove(staff.getUniqueId());
                 staff.sendMessage("§aPrivate staff message sent to " + target.getName() + ".");
@@ -3449,7 +3449,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
             staffComposeTargets.put(staff.getUniqueId(), holder.target);
             staff.closeInventory();
-            staff.sendMessage("§eType a private message that will appear from " + target.getName() + " to them only. §7Staff sender is recorded in the audit log. Type §fcancel §7to stop.");
+            staff.sendMessage("§eType a message to broadcast as " + target.getName() + " to everyone. §7Staff sender is recorded in the audit log. Type §fcancel §7to stop.");
         }
     }
 
