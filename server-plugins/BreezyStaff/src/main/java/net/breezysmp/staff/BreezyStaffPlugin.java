@@ -162,21 +162,39 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean hasStaffPermission(UUID uuid, String permission) {
-        Player online = Bukkit.getPlayer(uuid);
-        if (online != null && online.isOp()) return true;
         String role = role(uuid);
+        // BreezyStaff is deliberately independent of Bukkit OP. OP alone grants no staff access.
         if (role.equals("OWNER") || role.equals("CO_OWNER")) return true;
-        // Mod and Jr Mod can both vanish, including on servers retaining an older config.
-        if ((role.equals("MOD") || role.equals("MODERATOR") || role.equals("JR_MOD")) && permission.equals("staff.vanish")) return true;
-        if (getConfig().getStringList("roles." + role + ".permissions").contains("*")
-                || getConfig().getStringList("roles." + role + ".permissions").contains(permission)) return true;
-        // Built-in staff tool grants also apply to existing installs whose config.yml has not been refreshed.
-        return switch (role) {
-            case "MODERATOR", "MOD" -> Set.of("staff.vanish", "moderation.ban", "moderation.teleport", "staff.gamemode", "grim.alerts").contains(permission);
-            case "JR_MOD" -> Set.of("staff.vanish", "moderation.ban", "staff.gamemode", "grim.alerts").contains(permission);
-            case "SR_MOD" -> Set.of("staff.gamemode", "grim.alerts").contains(permission);
-            default -> false;
+
+        List<String> configured = getConfig().getStringList("roles." + role + ".permissions");
+        if (configured.contains("*") || configured.contains(permission)) return true;
+
+        // Built-in grants are authoritative defaults, including for servers whose old config.yml
+        // is not overwritten by saveDefaultConfig(). Configured permissions can add to these.
+        Set<String> defaults = switch (role) {
+            case "ADMIN" -> Set.of("*");
+            case "SR_MOD" -> Set.of(
+                    "staff.chat", "staff.mode", "staff.panel", "staff.punish", "staff.logs",
+                    "staff.notes", "staff.alts", "staff.vanish", "staff.gamemode",
+                    "staff.announce", "staff.roles.manage", "server.commands.inspect",
+                    "moderation.warn", "moderation.ban", "moderation.ban.permanent",
+                    "moderation.unban", "moderation.kick", "moderation.mute",
+                    "moderation.freeze", "moderation.inventory", "moderation.teleport",
+                    "grim.alerts", "reports.review");
+            case "JR_MOD" -> Set.of(
+                    "staff.chat", "staff.mode", "staff.panel", "staff.punish", "staff.logs",
+                    "staff.notes", "staff.alts", "staff.vanish", "staff.gamemode",
+                    "moderation.warn", "moderation.ban", "moderation.kick", "moderation.mute",
+                    "moderation.freeze", "moderation.inventory", "moderation.teleport",
+                    "grim.alerts", "reports.review");
+            case "MOD", "MODERATOR" -> Set.of(
+                    "staff.chat", "staff.mode", "staff.vanish", "staff.gamemode",
+                    "moderation.warn", "moderation.ban", "moderation.kick", "moderation.mute",
+                    "moderation.freeze", "moderation.teleport", "grim.alerts", "reports.review");
+            case "HELPER" -> Set.of("staff.chat", "moderation.warn", "reports.review");
+            default -> Set.of();
         };
+        return defaults.contains("*") || defaults.contains(permission);
     }
 
     private void log(String actor, String action, String target, String details) {
@@ -286,10 +304,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             sender.sendMessage("§cNo permission."); return true;
         }
         UUID id=p.getUniqueId();
-        if (!p.isOp() && (cmd.equals("staffpanel") || cmd.equals("punish") || cmd.equals("stafflogs") || cmd.equals("staffstats") || cmd.equals("alts")) && rolePriority(role(id)) < 60) {
+        if ((cmd.equals("staffpanel") || cmd.equals("punish") || cmd.equals("stafflogs") || cmd.equals("staffstats") || cmd.equals("alts")) && rolePriority(role(id)) < 60) {
             p.sendMessage("§cNo permission."); return true;
         }
-        if (!p.isOp() && cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
+        if (cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
             p.sendMessage("§cNo permission."); return true;
         }
         switch(cmd) {
@@ -514,7 +532,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         if (args.length < 3) { sender.sendMessage("Usage: /ban <player> <duration|perm> <reason>"); return true; }
         int actorPriority = rolePriority(role(actor.getUniqueId()));
-        boolean tempBanOnly = !actor.isOp() && (actorPriority == 50 || actorPriority == 60);
+        boolean tempBanOnly = actorPriority == 50 || actorPriority == 60;
         if (tempBanOnly && (args[1].equalsIgnoreCase("perm") || args[1].equalsIgnoreCase("permanent"))) {
             sender.sendMessage("§cMods and Jr Mods can only issue temporary bans (maximum 7 days).");
             return true;
@@ -790,16 +808,17 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
     // Filter command suggestions only. Execution checks remain unchanged.
     private boolean showStaffCommand(Player player, String command) {
-        if (player.isOp()) return true;
         UUID id = player.getUniqueId();
         String permission = switch (command) {
             case "announce" -> "staff.announce";
             case "staffchat", "sc", "stafflist" -> "staff.chat";
-            case "staffmode" -> rolePriority(role(id)) >= 50 ? "staff.chat" : "";
-            case "staffpanel", "punish" -> rolePriority(role(id)) >= 60 ? "staff.chat" : "";
-            case "staffstats", "stafflogs", "alts" -> rolePriority(role(id)) >= 60 && hasStaffPermission(id, "staff.chat") ? "reports.review" : "";
-            case "staffnotes" -> hasStaffPermission(id, "staff.chat") ? "reports.review" : "";
-            case "ecsee", "echestsee", "ecs" -> hasStaffPermission(id, "staff.chat") ? "moderation.inventory" : "";
+            case "staffmode" -> "staff.mode";
+            case "staffpanel" -> "staff.panel";
+            case "punish" -> "staff.punish";
+            case "staffstats", "stafflogs" -> "staff.logs";
+            case "alts" -> "staff.alts";
+            case "staffnotes" -> "staff.notes";
+            case "ecsee", "echestsee", "ecs" -> "moderation.inventory";
             case "staffhistory", "reports", "reportclose" -> "reports.review";
             case "staffrole" -> "staff.roles.manage";
             case "warns", "warn" -> "moderation.warn";
