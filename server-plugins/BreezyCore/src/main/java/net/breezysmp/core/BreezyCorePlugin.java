@@ -1715,6 +1715,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "mangshop" -> mangshopCommand(sender);
             case "clearitems" -> clearItemsCommand(sender);
             case "flyspeed" -> flySpeedCommand(sender, args);
+            case "announce" -> {
+                if (!sender.hasPermission("breezycore.announce")) {
+                    sender.sendMessage("§cNo permission.");
+                    yield true;
+                }
+                if (args.length == 0) {
+                    sender.sendMessage("§cUsage: /announce <message>");
+                    yield true;
+                }
+                String announcement = String.join(" ", args).trim();
+                Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + announcement);
+                sender.sendMessage("§aAnnouncement sent to all online players.");
+                yield true;
+            }
             default -> false;
         };
     }
