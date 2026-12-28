@@ -1,5 +1,5 @@
 name: BreezyStaff
-version: '0.3.3'
+version: '0.3.4'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -32,7 +32,7 @@ commands:
   ecsee:
     description: Inspect a player ender chest.
     usage: /ecsee <player>
-    aliases: [echestsee, ecs]
+    aliases: [endersee, enderchestsee, echestsee, ecs]
   staffhistory:
     description: View recent staff actions against a player.
     usage: /staffhistory <player>
