@@ -301,7 +301,12 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         p.openInventory(inv);
     }
     private boolean toolsCommand(CommandSender sender, String cmd, String[] args) {
-        if (!(sender instanceof Player p) || !hasStaffPermission(p.getUniqueId(),"staff.chat")) {
+        if (!(sender instanceof Player p)) {
+            sender.sendMessage("§cThis command can only be used in-game."); return true;
+        }
+        // Ender-chest inspection is its own permission; it must not depend on staff chat.
+        String requiredPermission = cmd.equals("ecsee") ? "moderation.inventory" : "staff.chat";
+        if (!hasStaffPermission(p.getUniqueId(), requiredPermission)) {
             sender.sendMessage("§cNo permission."); return true;
         }
         UUID id=p.getUniqueId();
