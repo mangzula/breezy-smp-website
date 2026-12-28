@@ -310,6 +310,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (cmd.equals("staffmode") && rolePriority(role(id)) < 50) {
             p.sendMessage("§cNo permission."); return true;
         }
+        if (cmd.equals("staffnotes") && !hasStaffPermission(id, "staff.notes")) {
+            p.sendMessage("§cNo permission."); return true;
+        }
         switch(cmd) {
             case "staffmode" -> {
                 if (staffMode.remove(id)) p.sendMessage("§cStaff mode off.");
@@ -454,7 +457,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             return true;
         }
         OfflinePlayer target = Bukkit.getOfflinePlayer(args[0]);
-        if (actor != null && !actor.isOp()) {
+        if (actor != null) {
             int actorPriority = rolePriority(role(actor.getUniqueId()));
             int targetPriority = rolePriority(role(target.getUniqueId()));
             int requestedPriority = rolePriority(requested);
