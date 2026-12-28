@@ -2,7 +2,6 @@ package net.breezysmp.core;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -56,11 +55,11 @@ public final class RedstoneSoundMuteService implements Listener {
                 if (player.getLocation().distanceSquared(soundLocation) > LISTENER_RADIUS * LISTENER_RADIUS) {
                     continue;
                 }
-                player.stopSound(Sound.BLOCK_PISTON_EXTEND);
-                player.stopSound(Sound.BLOCK_PISTON_CONTRACT);
-                player.stopSound(Sound.BLOCK_OBSERVER_CLICK);
-                player.stopSound(Sound.BLOCK_REPEATER_CLICK);
-                player.stopSound(Sound.BLOCK_COMPARATOR_CLICK);
+                player.stopSound("minecraft:block.piston.extend");
+                player.stopSound("minecraft:block.piston.contract");
+                player.stopSound("minecraft:block.observer.click");
+                player.stopSound("minecraft:block.repeater.click");
+                player.stopSound("minecraft:block.comparator.click");
             }
         }, 1L);
     }
