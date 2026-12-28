@@ -1,5 +1,5 @@
 # BreezyStaff owns this role and permission configuration independently of BreezyCore.
-# Add verified Minecraft UUIDs to owners/co-owners after the project owner confirms them.
+# OP does not grant BreezyStaff permissions. Assign staff roles with /staffrole.
 owners: []
 co-owners: []
 roles:
@@ -9,28 +9,81 @@ roles:
     permissions: ["*"]
   ADMIN:
     permissions: ["*"]
-  MODERATOR:
+  SR_MOD:
     permissions:
       - "staff.chat"
+      - "staff.mode"
+      - "staff.panel"
+      - "staff.punish"
+      - "staff.logs"
+      - "staff.notes"
+      - "staff.alts"
       - "staff.vanish"
+      - "staff.gamemode"
+      - "moderation.warn"
       - "moderation.ban"
-      - "moderation.mute"
+      - "moderation.ban.permanent"
+      - "moderation.unban"
       - "moderation.kick"
+      - "moderation.mute"
       - "moderation.freeze"
       - "moderation.inventory"
       - "moderation.teleport"
-      - "moderation.warn"
-      - "staff.gamemode"
       - "grim.alerts"
       - "reports.review"
-  SR_MOD:
-    permissions: ["staff.chat","staff.vanish","moderation.ban","moderation.unban","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
   JR_MOD:
-    permissions: ["staff.chat","staff.vanish","moderation.ban","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
+    permissions:
+      - "staff.chat"
+      - "staff.mode"
+      - "staff.panel"
+      - "staff.punish"
+      - "staff.logs"
+      - "staff.notes"
+      - "staff.alts"
+      - "staff.vanish"
+      - "staff.gamemode"
+      - "moderation.warn"
+      - "moderation.ban"
+      - "moderation.kick"
+      - "moderation.mute"
+      - "moderation.freeze"
+      - "moderation.inventory"
+      - "moderation.teleport"
+      - "grim.alerts"
+      - "reports.review"
   MOD:
-    permissions: ["staff.chat","staff.vanish","moderation.ban","moderation.mute","moderation.kick","moderation.freeze","moderation.inventory","moderation.teleport","moderation.warn","staff.gamemode","grim.alerts","reports.review"]
+    permissions:
+      - "staff.chat"
+      - "staff.mode"
+      - "staff.vanish"
+      - "staff.gamemode"
+      - "moderation.warn"
+      - "moderation.ban"
+      - "moderation.kick"
+      - "moderation.mute"
+      - "moderation.freeze"
+      - "moderation.teleport"
+      - "grim.alerts"
+      - "reports.review"
+  MODERATOR:
+    permissions:
+      - "staff.chat"
+      - "staff.mode"
+      - "staff.vanish"
+      - "staff.gamemode"
+      - "moderation.warn"
+      - "moderation.ban"
+      - "moderation.kick"
+      - "moderation.mute"
+      - "moderation.freeze"
+      - "moderation.teleport"
+      - "grim.alerts"
+      - "reports.review"
   HELPER:
-    permissions: ["staff.chat","moderation.warn","reports.review"]
+    permissions:
+      - "staff.chat"
+      - "moderation.warn"
+      - "reports.review"
   MEMBER:
     permissions: []
 storage:
