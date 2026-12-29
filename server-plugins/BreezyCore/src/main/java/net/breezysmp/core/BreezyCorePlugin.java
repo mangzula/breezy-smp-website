@@ -1958,6 +1958,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (manager == null) return;
         if (!social.getBoolean("settings." + player.getUniqueId() + ".scoreboard-enabled", true)) {
             player.setScoreboard(manager.getMainScoreboard());
+            syncNametagVisibility();
             return;
         }
         Scoreboard board = manager.getNewScoreboard();
