@@ -78,7 +78,7 @@ public final class SettingsDialogService {
                 buttons.add(toggle("Show Rank", "scoreboard-rank", enabled));
             }
             case "general" -> {
-                buttons.add(toggle("Hostile Mob Spawning Preference", "hostile-spawning", enabled));
+                buttons.add(toggle("MOB SPAWNS", "hostile-spawning", enabled));
                 buttons.add(toggle("Phantom Spawning Preference", "phantom-spawning", enabled));
             }
             default -> { openMain(player, enabled); return; }
@@ -92,7 +92,9 @@ public final class SettingsDialogService {
         boolean active = enabled.test(key);
         String state = active ? " [ ON ]" : "[ OFF ]";
         Component text = Component.text("•  " + String.format("%-38s", label) + state,
-                active ? NamedTextColor.GREEN : NamedTextColor.GRAY).font(Key.key("minecraft:uniform"));
+                active ? NamedTextColor.GREEN : NamedTextColor.GRAY)
+                .font(Key.key("minecraft:uniform"))
+                .decoration(TextDecoration.BOLD, true);
         return ActionButton.builder(text)
                 .action(DialogAction.staticAction(ClickEvent.runCommand("/settings toggle " + key + " " + keyCategory(key))))
                 .build();
