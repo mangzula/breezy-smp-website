@@ -78,6 +78,9 @@ commands:
     description: Open player settings.
     usage: /settings
     permission: breezycore.settings
+  menu:
+    description: Open the Breezy SMP main menu.
+    usage: /menu
   msg:
     description: Send a private message.
     usage: /msg <player> <message>
