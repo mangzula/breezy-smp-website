@@ -91,6 +91,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
+    private final SettingsDialogService settingsDialogs = new SettingsDialogService();
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -1706,7 +1707,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
-            case "settings" -> settingsCommand(sender);
+            case "settings" -> settingsCommand(sender, args);
             case "staffchat" -> staffChatCommand(sender);
             case "staffmessages" -> staffMessagesCommand(sender);
             case "msg" -> messageCommand(sender, args);
@@ -3308,7 +3309,37 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private boolean settingsCommand(CommandSender sender) {
+        return settingsCommand(sender, new String[0]);
+    }
+
+    private boolean settingsCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("category")) {
+            if (settingsDialogs.isBedrock(player)) {
+                openSettingsCategory(player, args[1].toLowerCase(Locale.ROOT));
+            } else {
+                settingsDialogs.openCategory(player, args[1]);
+            }
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("toggle")) {
+            String key = args[1].toLowerCase(Locale.ROOT);
+            Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts", "payment-alerts",
+                    "auction-alerts", "order-alerts", "tpa-enabled", "hostile-spawning",
+                    "phantom-spawning", "scoreboard-enabled");
+            if (!allowed.contains(key)) { player.sendMessage("§cUnknown setting."); return true; }
+            String path = "settings." + player.getUniqueId() + "." + key;
+            boolean enabled = !social.getBoolean(path, true);
+            social.set(path, enabled);
+            saveSocial();
+            if (key.equals("scoreboard-enabled")) updateScoreboard(player);
+            player.sendMessage("§e" + key.replace('-', ' ') + ": " + (enabled ? "§aON" : "§cOFF"));
+            return true;
+        }
+        if (!settingsDialogs.isBedrock(player)) {
+            settingsDialogs.openMain(player);
+            return true;
+        }
         Inventory inventory = settingsBase(SETTINGS_MAIN, "§7Choose a category to personalize");
         inventory.setItem(20, settingItem(Material.WRITABLE_BOOK, "§b§lCHAT", "§7Public chat and private messages", "§8Click to open"));
         inventory.setItem(22, settingItem(Material.BELL, "§d§lNOTIFICATIONS", "§7Choose which alerts you receive", "§8Click to open"));
