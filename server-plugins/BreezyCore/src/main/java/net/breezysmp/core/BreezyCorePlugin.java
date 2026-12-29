@@ -2650,14 +2650,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
         String rank = storeRank(uuid).isEmpty() ? "Member"
                 : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1);
-        List<String> lines = List.of(
-                "§7Money: §a$" + balance(uuid).setScale(2, RoundingMode.DOWN).toPlainString(),
-                "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
-                "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Rank: §b" + rank,
-                "§0§r",
-                "§b§lbreezysmp.net"
-        );
+        List<String> lines = new ArrayList<>();
+        if (social.getBoolean("settings." + uuid + ".scoreboard-money", true))
+            lines.add("§7Money: §a" + format(balance(uuid)));
+        if (social.getBoolean("settings." + uuid + ".scoreboard-mangcoins", true))
+            lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
+        if (social.getBoolean("settings." + uuid + ".scoreboard-players", true))
+            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+        if (social.getBoolean("settings." + uuid + ".scoreboard-rank", true))
+            lines.add("§7Rank: §b" + rank);
+        lines.add("§0§r");
+        lines.add("§b§lbreezysmp.net");
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
         scoreboardLines.put(uuid, lines);
@@ -3763,13 +3766,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts", "payment-alerts",
                     "auction-alerts", "order-alerts", "tpa-enabled", "tpauto", "hostile-spawning",
-                    "phantom-spawning", "scoreboard-enabled", "players-hidden");
+                    "phantom-spawning", "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "players-hidden");
             if (!allowed.contains(key)) { player.sendMessage("§cUnknown setting."); return true; }
             String path = "settings." + player.getUniqueId() + "." + key;
             boolean enabled = !social.getBoolean(path, !key.equals("tpauto") && !key.equals("players-hidden"));
             social.set(path, enabled);
             saveSocial();
-            if (key.equals("scoreboard-enabled")) updateScoreboard(player);
+            if (key.startsWith("scoreboard-")) updateScoreboard(player);
             if (key.equals("players-hidden")) Bukkit.getOnlinePlayers().forEach(this::applyPlayerVisibility);
             if (args.length >= 3) {
                 String category = args[2].toLowerCase(Locale.ROOT);
