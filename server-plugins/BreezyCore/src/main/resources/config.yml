@@ -23,7 +23,6 @@ spawn-world: world
 website:
   api-base-url: "https://breezy-smp.pages.dev"
   store-token: ""
-  store-poll-seconds: 60
 
 # Custom ability tuning. Distances are blocks; lift/strength are velocity values.
 abilities:
