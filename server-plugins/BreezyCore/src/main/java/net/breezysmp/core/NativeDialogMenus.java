@@ -7,14 +7,18 @@ import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
+import org.geysermc.floodgate.api.FloodgateApi;
+import org.geysermc.cumulus.form.SimpleForm;
 
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Map;
 
 /**
- * Native Java-client menus. Bedrock routing is handled separately by the
- * platform adapter so Java dialogs are never sent to Bedrock clients.
+ * Platform-specific Breezy menus: native Paper Dialogs for Java and
+ * Floodgate/Cumulus forms for Bedrock clients.
  */
 public final class NativeDialogMenus {
     private NativeDialogMenus() {}
@@ -36,17 +40,65 @@ public final class NativeDialogMenus {
                 .type(DialogType.multiAction(buttons, null, columns)));
     }
 
+    private static boolean isBedrock(Player player) {
+        Plugin floodgate = Bukkit.getPluginManager().getPlugin("Floodgate");
+        if (floodgate == null || !floodgate.isEnabled()) return false;
+        try {
+            return FloodgateApi.getInstance().isFloodgatePlayer(player.getUniqueId());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void bedrockCommand(Player player, String command) {
+        Plugin plugin = Bukkit.getPluginManager().getPlugin("BreezyCore");
+        if (plugin == null || !plugin.isEnabled()) return;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (player.isOnline()) player.performCommand(command);
+        });
+    }
+
+    private static boolean sendBedrock(Player player, SimpleForm form) {
+        try {
+            return FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     public static void openMain(Player player) {
+        if (isBedrock(player)) {
+            sendBedrock(player, SimpleForm.builder().title("Breezy SMP")
+                    .content("Choose where you want to go.")
+                    .button("Settings", response -> bedrockCommand(player, "settings"))
+                    .button("Friends", response -> bedrockCommand(player, "friend list"))
+                    .button("Player Stats", response -> bedrockCommand(player, "stats"))
+                    .button("Homes", response -> bedrockCommand(player, "home"))
+                    .build());
+            return;
+        }
         player.showDialog(dialog("Breezy SMP", List.of(
                 button("Settings", "settings"),
                 button("Friends", "friend list"),
                 button("Player Stats", "stats"),
-                button("Homes", "home"),
-                button("Close", "menu close")
+                button("Homes", "home")
         ), 2));
     }
 
     public static void openSettings(Player player) {
+        if (isBedrock(player)) {
+            sendBedrock(player, SimpleForm.builder().title("Breezy Settings")
+                    .content("Select a settings category.")
+                    .button("Chat", response -> bedrockCommand(player, "settings chat"))
+                    .button("Notifications", response -> bedrockCommand(player, "settings notifications"))
+                    .button("PvP", response -> bedrockCommand(player, "settings pvp"))
+                    .button("Visuals", response -> bedrockCommand(player, "settings visuals"))
+                    .button("Privacy", response -> bedrockCommand(player, "settings privacy"))
+                    .button("Scoreboard", response -> bedrockCommand(player, "settings scoreboard"))
+                    .button("Back to Menu", response -> bedrockCommand(player, "menu"))
+                    .build());
+            return;
+        }
         player.showDialog(dialog("Breezy Settings", List.of(
                 button("Chat", "settings chat"),
                 button("Notifications", "settings notifications"),
@@ -76,6 +128,19 @@ public final class NativeDialogMenus {
             case "scoreboard" -> new String[]{"scoreboard-enabled"};
             default -> new String[]{};
         };
+        if (isBedrock(player)) {
+            SimpleForm.Builder form = SimpleForm.builder().title(title).content("Tap an option to change it.");
+            for (String key : keys) {
+                String label = key.replace('-', ' ');
+                label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
+                form.button(label + ": " + (states.getOrDefault(key, true) ? "ON" : "OFF"),
+                        response -> bedrockCommand(player, "settings toggle " + key + " " + normalized));
+            }
+            form.button("Back to Settings", response -> bedrockCommand(player, "settings"));
+            form.button("Back to Menu", response -> bedrockCommand(player, "menu"));
+            sendBedrock(player, form.build());
+            return;
+        }
         List<ActionButton> actions = new ArrayList<>();
         for (String key : keys) {
             String label = key.replace('-', ' ');
@@ -89,6 +154,17 @@ public final class NativeDialogMenus {
     }
 
     public static void openPvpSettings(Player player, boolean confirmationEnabled, boolean requestsEnabled) {
+        if (isBedrock(player)) {
+            sendBedrock(player, SimpleForm.builder().title("Settings • PvP")
+                    .content("Teleport request preferences.")
+                    .button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"),
+                            response -> bedrockCommand(player, "settings toggle tpa-confirmation pvp"))
+                    .button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"),
+                            response -> bedrockCommand(player, "settings toggle tpa-enabled pvp"))
+                    .button("Back to Settings", response -> bedrockCommand(player, "settings"))
+                    .build());
+            return;
+        }
         player.showDialog(dialog("Settings • PvP", List.of(
                 button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"), "settings toggle tpa-confirmation pvp"),
                 button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"), "settings toggle tpa-enabled pvp"),
@@ -97,6 +173,14 @@ public final class NativeDialogMenus {
     }
 
     public static void openTpaRequest(Player target, String requesterName) {
+        if (isBedrock(target)) {
+            sendBedrock(target, SimpleForm.builder().title("Teleport Request")
+                    .content(requesterName + " wants to teleport to you.")
+                    .button("Accept", response -> bedrockCommand(target, "tpaccept"))
+                    .button("Decline", response -> bedrockCommand(target, "tpdeny"))
+                    .build());
+            return;
+        }
         target.showDialog(dialog("Teleport Request • " + requesterName, List.of(
                 button("Accept", "tpaccept"),
                 button("Decline", "tpdeny")
