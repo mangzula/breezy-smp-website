@@ -1998,7 +1998,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             default -> "";
         };
         if (subscriptionHomeBonus(uuid) == 0) subscriptionTag = "";
-        player.setPlayerListName(rankName + " §f" + player.getName() + subscriptionTag);
+        player.setPlayerListName(social.getBoolean("settings." + uuid + ".rank-tags", true)
+                ? rankName + " §f" + player.getName() + subscriptionTag
+                : player.getName());
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
         List<String> lines = new ArrayList<>();
         String settings = "settings." + uuid + ".";
@@ -2584,15 +2586,16 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
             List<String> ids = social.getStringList("friends." + player.getUniqueId());
-            player.sendMessage("§6§lYour Friends");
-            if (ids.isEmpty()) player.sendMessage("§7You have no friends added.");
+            List<String> lines = new ArrayList<>();
             for (String id : ids) {
                 try {
                     OfflinePlayer friend = Bukkit.getOfflinePlayer(UUID.fromString(id));
                     String name = friend.getName() == null ? id : friend.getName();
-                    player.sendMessage((friend.isOnline() ? "§a● " : "§7○ ") + name);
+                    lines.add((friend.isOnline() ? "Online • " : "Offline • ") + name);
                 } catch (IllegalArgumentException ignored) {}
             }
+            if (lines.isEmpty()) lines.add("You have no friends added yet.");
+            NativeDialogMenus.openInfo(player, "Your Friends", String.join("\n", lines));
             return true;
         }
         if (args.length != 2) { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
@@ -2600,6 +2603,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         switch (args[0].toLowerCase()) {
             case "add" -> {
                 if (target == null || target.equals(player)) { player.sendMessage("That player must be online and cannot be yourself."); return true; }
+                if (!social.getBoolean("settings." + target.getUniqueId() + ".friend-requests", true)) {
+                    player.sendMessage("That player is not accepting friend requests."); return true;
+                }
                 if (social.getStringList("friends." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
                     player.sendMessage("You are already friends."); return true;
                 }
@@ -2655,7 +2661,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts",
                     "payment-alerts", "auction-alerts", "order-alerts", "tpa-enabled",
-                    "tpa-confirmation", "scoreboard-enabled", "scoreboard-money",
+                    "tpa-confirmation", "friend-requests", "rank-tags", "scoreboard-enabled", "scoreboard-money",
                     "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer");
             if (!allowed.contains(key)) {
                 player.sendMessage("Unknown setting.");
@@ -2686,6 +2692,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "chat" -> new String[]{"public-chat", "pm-enabled"};
                 case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
                 case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
+                case "visuals" -> new String[]{"rank-tags"};
+                case "privacy" -> new String[]{"friend-requests"};
                 case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money",
                         "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
                 default -> new String[]{};
