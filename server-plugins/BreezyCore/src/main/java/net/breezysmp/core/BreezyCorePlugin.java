@@ -1195,7 +1195,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     return;
                 }
                 homeCommand(player, new String[]{"rename", current.homeName, newName});
-                openHomesGui(player, false, "");
+                if (settingsDialogs.isBedrock(player)) openHomesGui(player, false, "");
+                else openHomesDialog(player);
             } else if (current.type.equals("auction") && stage == 3) {
                 try {
                     BigDecimal price = new BigDecimal(input).setScale(2, RoundingMode.UNNECESSARY);
@@ -3062,6 +3063,39 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
         if (args.length == 0) { if (settingsDialogs.isBedrock(player)) openHomesGui(player, false, ""); else openHomesDialog(player); return true; }
+        if (args.length == 2 && args[0].equalsIgnoreCase("manage")) {
+            String name = args[1].toLowerCase(Locale.ROOT);
+            String root = player.getUniqueId() + ".homes." + name;
+            if (!homes.contains(root + ".world")) { player.sendMessage("§cThat home does not exist."); return true; }
+            World world = Bukkit.getWorld(homes.getString(root + ".world", ""));
+            if (world == null) { player.sendMessage("§cThat home's world is unavailable."); return true; }
+            HomesDialogService.HomeEntry entry = new HomesDialogService.HomeEntry(name, world.getName(),
+                    homes.getDouble(root + ".x"), homes.getDouble(root + ".y"), homes.getDouble(root + ".z"),
+                    homes.getBoolean(root + ".subscription-slot", false));
+            new HomesDialogService().openDetails(player, entry);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("deleteconfirm")) {
+            String name = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + name + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            new HomesDialogService().openDeleteConfirmation(player, name);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("renameprompt")) {
+            String name = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + name + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            GuiCreationDraft draft = new GuiCreationDraft("homerename");
+            draft.stage = 4;
+            draft.homeName = name;
+            pendingGuiCreations.put(player.getUniqueId(), draft);
+            player.sendMessage("§eType the new name for §f" + name
+                    + "§e in chat (1-24 letters, numbers, _ or -). Type cancel to go back.");
+            return true;
+        }
         if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
             String oldName = args[1].toLowerCase(Locale.ROOT), newName = args[2].toLowerCase(Locale.ROOT);
             if (!newName.matches("[a-z0-9_-]{1,24}")) { player.sendMessage("§cUse 1-24 letters, numbers, _ or -."); return true; }
