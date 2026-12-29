@@ -3660,9 +3660,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean menuCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (!settingsDialogs.isBedrock(player)) {
+            new MainMenuDialogService().open(player);
+            return true;
+        }
         Inventory menu = Bukkit.createInventory(null, 27, "§8✦ Breezy SMP");
         menu.setItem(10, settingItem(Material.COMPARATOR, "§b§lSETTINGS", "§7Personalize your Breezy experience"));
-        menu.setItem(12, settingItem(Material.PLAYER_HEAD, "§a§lFRIENDS", "§7View your friends and requests"));
+        menu.setItem(12, settingItem(Material.PLAYER_HEAD, "§a§lFRIENDS", "§7View friends and requests"));
         menu.setItem(14, settingItem(Material.BOOK, "§e§lPLAYER STATS", "§7View your stats and progress"));
         menu.setItem(16, settingItem(Material.OAK_DOOR, "§6§lHOMES", "§7Manage and visit your homes"));
         player.openInventory(menu);
