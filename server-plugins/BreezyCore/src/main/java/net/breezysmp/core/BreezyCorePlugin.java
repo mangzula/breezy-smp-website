@@ -37,7 +37,9 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.event.player.AsyncPlayerChatEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
+import io.papermc.paper.chat.ChatRenderer;
+import net.kyori.adventure.text.Component;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.block.sign.Side;
 import io.papermc.paper.event.packet.UncheckedSignChangeEvent;
@@ -2665,19 +2667,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void onGlobalChat(AsyncPlayerChatEvent event) {
+    public void onGlobalChat(AsyncChatEvent event) {
         Player sender = event.getPlayer();
-        String mode = chatModes.get(sender.getUniqueId());
-        UUID composingTarget = staffComposeTargets.get(sender.getUniqueId());
+        UUID senderId = sender.getUniqueId();
+        String mode = chatModes.get(senderId);
+        UUID composingTarget = staffComposeTargets.get(senderId);
         if (composingTarget != null) {
-            String targetName = staffComposeNames.get(sender.getUniqueId());
-            String text = event.getMessage().trim();
+            String targetName = staffComposeNames.get(senderId);
+            String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
             if (targetName == null || text.isBlank() || text.equalsIgnoreCase("cancel")) {
                 event.setCancelled(true);
                 Bukkit.getScheduler().runTask(this, () -> {
-                    Player staff = Bukkit.getPlayer(sender.getUniqueId());
-                    staffComposeTargets.remove(sender.getUniqueId());
-                    staffComposeNames.remove(sender.getUniqueId());
+                    Player staff = Bukkit.getPlayer(senderId);
+                    staffComposeTargets.remove(senderId);
+                    staffComposeNames.remove(senderId);
                     if (staff == null) return;
                     if (text.equalsIgnoreCase("cancel")) {
                         staff.sendMessage("§7Message cancelled.");
@@ -2688,14 +2691,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 });
                 return;
             }
-            // Keep the real chat sender as the staff member so chat-head clients show
-            // the staff member's head. Only replace the visible text prefix with the
-            // selected player's name; deliberately do not add angle brackets.
-            event.setFormat("§f<" + targetName + "> §f%2$s");
+            // Keep the real sender as staff for chat-head identity; customize only rendered text.
+            event.renderer(ChatRenderer.viewerUnaware((source, sourceDisplayName, message) ->
+                    Component.text("<" + targetName + "> ").append(message)));
             Bukkit.getScheduler().runTask(this, () -> {
-                Player staff = Bukkit.getPlayer(sender.getUniqueId());
-                staffComposeTargets.remove(sender.getUniqueId());
-                staffComposeNames.remove(sender.getUniqueId());
+                Player staff = Bukkit.getPlayer(senderId);
+                staffComposeTargets.remove(senderId);
+                staffComposeNames.remove(senderId);
                 if (staff == null) return;
                 if (!staff.hasPermission("breezycore.staffmessages")) {
                     staff.sendMessage("§cYou no longer have permission to use the staff message console.");
@@ -2711,31 +2713,33 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         if ("STAFF".equals(mode)) {
             if (!sender.hasPermission("breezycore.staffchat")) {
-                chatModes.remove(sender.getUniqueId());
+                chatModes.remove(senderId);
                 event.setCancelled(true);
                 return;
             }
-            event.getRecipients().removeIf(recipient -> !recipient.hasPermission("breezycore.staffchat"));
-            event.setFormat("§8[§cSTAFF§8] §c%1$s §8» §f%2$s");
+            event.viewers().removeIf(viewer ->
+                    !(viewer instanceof Player recipient && recipient.hasPermission("breezycore.staffchat")));
+            event.renderer(ChatRenderer.viewerUnaware((source, sourceDisplayName, message) ->
+                    Component.text("[STAFF] ").append(sourceDisplayName).append(Component.text(" » ")).append(message)));
         } else {
-            event.getRecipients().removeIf(recipient ->
-                    !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
+            event.viewers().removeIf(viewer -> viewer instanceof Player recipient
+                    && !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
         }
         long now = System.currentTimeMillis();
-        UUID uuid = event.getPlayer().getUniqueId();
-        Long previous = lastChatMessage.putIfAbsent(uuid, now);
+        Long previous = lastChatMessage.putIfAbsent(senderId, now);
         if (previous != null && now - previous < 5_000L) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§cPlease wait before sending another chat message.");
+            Bukkit.getScheduler().runTask(this, () ->
+                    sender.sendMessage("§cPlease wait before sending another chat message."));
             return;
         }
-        lastChatMessage.put(uuid, now);
+        lastChatMessage.put(senderId, now);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void recordPublicChatForStaffConsole(AsyncPlayerChatEvent event) {
+    public void recordPublicChatForStaffConsole(AsyncChatEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
-        String message = event.getMessage();
+        String message = PlainTextComponentSerializer.plainText().serialize(event.message());
         Bukkit.getScheduler().runTask(this, () -> {
             java.util.ArrayDeque<String> history = staffRecentPublicChatHistory.computeIfAbsent(
                     playerId, id -> new java.util.ArrayDeque<>());
