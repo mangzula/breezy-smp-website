@@ -70,10 +70,10 @@ public final class NativeDialogMenus {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Breezy SMP")
                     .content("Choose where you want to go.")
-                    .button("Settings", response -> bedrockCommand(player, "settings"))
-                    .button("Friends", response -> bedrockCommand(player, "friend list"))
-                    .button("Player Stats", response -> bedrockCommand(player, "stats"))
-                    .button("Homes", response -> bedrockCommand(player, "home"))
+                    .button("Settings", null, response -> bedrockCommand(player, "settings"))
+                    .button("Friends", null, response -> bedrockCommand(player, "friend list"))
+                    .button("Player Stats", null, response -> bedrockCommand(player, "stats"))
+                    .button("Homes", null, response -> bedrockCommand(player, "home"))
                     .build());
             return;
         }
@@ -99,10 +99,10 @@ public final class NativeDialogMenus {
             form.button("§e" + homeName, response -> openHomeActions(player, homeName));
         }
         if (safePage > 0) {
-            form.button("Previous Page", response -> bedrockCommand(player, "home page " + (safePage - 1)));
+            form.button("Previous Page", null, response -> bedrockCommand(player, "home page " + (safePage - 1)));
         }
         if (safePage + 1 < pages) {
-            form.button("Next Page", response -> bedrockCommand(player, "home page " + (safePage + 1)));
+            form.button("Next Page", null, response -> bedrockCommand(player, "home page " + (safePage + 1)));
         }
         if (names.size() < homeLimit) {
             String newName = "home1";
@@ -113,22 +113,22 @@ public final class NativeDialogMenus {
             String chosenName = newName;
             form.button("Create Home (" + chosenName + ")", response -> bedrockCommand(player, "sethome " + chosenName));
         }
-        form.button("Back to Menu", response -> bedrockCommand(player, "menu"));
+        form.button("Back to Menu", null, response -> bedrockCommand(player, "menu"));
         sendBedrock(player, form.build());
     }
 
     private static void openHomeActions(Player player, String homeName) {
         sendBedrock(player, SimpleForm.builder().title("Home • " + homeName)
                 .content("Choose an action for this home.")
-                .button("Teleport", response -> bedrockCommand(player, "home " + homeName))
-                .button("Rename", response -> player.sendMessage("§eRename this home with: /home rename " + homeName + " <new-name>"))
-                .button("Delete", response -> sendBedrock(player, SimpleForm.builder()
+                .button("Teleport", null, response -> bedrockCommand(player, "home " + homeName))
+                .button("Rename", null, response -> player.sendMessage("§eRename this home with: /home rename " + homeName + " <new-name>"))
+                .button("Delete", null, response -> sendBedrock(player, SimpleForm.builder()
                         .title("Delete Home")
                         .content("Delete '" + homeName + "'? This cannot be undone.")
-                        .button("Confirm Delete", confirm -> bedrockCommand(player, "delhome " + homeName))
-                        .button("Cancel", cancel -> bedrockCommand(player, "home"))
+                        .button("Confirm Delete", null, confirm -> bedrockCommand(player, "delhome " + homeName))
+                        .button("Cancel", null, cancel -> bedrockCommand(player, "home"))
                         .build()))
-                .button("Back to Homes", response -> bedrockCommand(player, "home"))
+                .button("Back to Homes", null, response -> bedrockCommand(player, "home"))
                 .build());
     }
 
@@ -136,13 +136,13 @@ public final class NativeDialogMenus {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Breezy Settings")
                     .content("Select a settings category.")
-                    .button("Chat", response -> bedrockCommand(player, "settings chat"))
-                    .button("Notifications", response -> bedrockCommand(player, "settings notifications"))
-                    .button("PvP", response -> bedrockCommand(player, "settings pvp"))
-                    .button("Visuals", response -> bedrockCommand(player, "settings visuals"))
-                    .button("Privacy", response -> bedrockCommand(player, "settings privacy"))
-                    .button("Scoreboard", response -> bedrockCommand(player, "settings scoreboard"))
-                    .button("Back to Menu", response -> bedrockCommand(player, "menu"))
+                    .button("Chat", null, response -> bedrockCommand(player, "settings chat"))
+                    .button("Notifications", null, response -> bedrockCommand(player, "settings notifications"))
+                    .button("PvP", null, response -> bedrockCommand(player, "settings pvp"))
+                    .button("Visuals", null, response -> bedrockCommand(player, "settings visuals"))
+                    .button("Privacy", null, response -> bedrockCommand(player, "settings privacy"))
+                    .button("Scoreboard", null, response -> bedrockCommand(player, "settings scoreboard"))
+                    .button("Back to Menu", null, response -> bedrockCommand(player, "menu"))
                     .build());
             return;
         }
@@ -181,11 +181,11 @@ public final class NativeDialogMenus {
             for (String key : keys) {
                 String label = key.replace('-', ' ');
                 label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
-                form.button(label + ": " + (states.getOrDefault(key, true) ? "ON" : "OFF"),
+                form.button(label + ": " + (states.getOrDefault(key, true) ? "ON" : "OFF"), null,
                         response -> bedrockCommand(player, "settings toggle " + key + " " + normalized));
             }
-            form.button("Back to Settings", response -> bedrockCommand(player, "settings"));
-            form.button("Back to Menu", response -> bedrockCommand(player, "menu"));
+            form.button("Back to Settings", null, response -> bedrockCommand(player, "settings"));
+            form.button("Back to Menu", null, response -> bedrockCommand(player, "menu"));
             sendBedrock(player, form.build());
             return;
         }
@@ -209,7 +209,7 @@ public final class NativeDialogMenus {
                             response -> bedrockCommand(player, "settings toggle tpa-confirmation pvp"))
                     .button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"),
                             response -> bedrockCommand(player, "settings toggle tpa-enabled pvp"))
-                    .button("Back to Settings", response -> bedrockCommand(player, "settings"))
+                    .button("Back to Settings", null, response -> bedrockCommand(player, "settings"))
                     .build());
             return;
         }
@@ -224,8 +224,8 @@ public final class NativeDialogMenus {
         if (isBedrock(target)) {
             sendBedrock(target, SimpleForm.builder().title("Teleport Request")
                     .content(requesterName + " wants to teleport to you.")
-                    .button("Accept", response -> bedrockCommand(target, "tpaccept"))
-                    .button("Decline", response -> bedrockCommand(target, "tpdeny"))
+                    .button("Accept", null, response -> bedrockCommand(target, "tpaccept"))
+                    .button("Decline", null, response -> bedrockCommand(target, "tpdeny"))
                     .build());
             return;
         }
