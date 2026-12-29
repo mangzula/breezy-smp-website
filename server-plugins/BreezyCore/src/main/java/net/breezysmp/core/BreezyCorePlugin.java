@@ -2256,7 +2256,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private boolean homeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
-        if (args.length == 0) { openHomesGui(player, false, ""); return true; }
+        if (args.length == 0 || (args.length == 2 && args[0].equalsIgnoreCase("page"))) {
+            int page = 0;
+            if (args.length == 2) {
+                try { page = Math.max(0, Integer.parseInt(args[1])); }
+                catch (NumberFormatException exception) { player.sendMessage("Invalid homes page."); return true; }
+            }
+            ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+            List<String> names = section == null ? new ArrayList<>() : new ArrayList<>(section.getKeys(false));
+            Collections.sort(names);
+            NativeDialogMenus.openHomes(player, names, page, homeLimit(player.getUniqueId()));
+            if (!NativeDialogMenus.isBedrock(player)) openHomesGui(player, false, "", page);
+            return true;
+        }
         if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
             String oldName = args[1].toLowerCase(Locale.ROOT), newName = args[2].toLowerCase(Locale.ROOT);
             if (!newName.matches("[a-z0-9_-]{1,24}")) { player.sendMessage("§cUse 1-24 letters, numbers, _ or -."); return true; }
