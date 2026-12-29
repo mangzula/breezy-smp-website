@@ -24,11 +24,9 @@ public final class HomesDialogService {
             buttons.add(button("🏡  " + home.name(), "/home manage " + home.name()));
         }
 
-        buttons.add(button(homes.size() < limit
-                        ? "＋  CREATE A HOME\nSave your current location"
-                        : "🔒  HOME SLOTS FULL  •  " + homes.size() + " / " + limit,
+        buttons.add(button(homes.size() < limit ? "＋ CREATE HOME" : "HOME SLOTS FULL",
                 homes.size() < limit ? "/sethome" : "/homeshop"));
-        buttons.add(button("✦  HOME UPGRADES\nIncrease your permanent home slots", "/homeshop"));
+        buttons.add(button("HOME UPGRADES", "/homeshop"));
 
         String description = homes.size() + " / " + limit + " HOME SLOTS USED\n"
                 + permanentLimit + " permanent  •  " + subscriptionSlots + " Breezy+ bonus\n\n"
@@ -43,7 +41,7 @@ public final class HomesDialogService {
                                 Component.text(description, NamedTextColor.GRAY))))
                         .build())
                 // One full-width action per home makes every saved name easy to spot and select.
-                .type(DialogType.multiAction(buttons, null, 1))));
+                .type(DialogType.multiAction(buttons, null, 2))));
     }
 
     public void openDetails(Player player, HomeEntry home) {
@@ -51,12 +49,12 @@ public final class HomesDialogService {
                 + "COORDINATES  •  " + (int)Math.floor(home.x()) + ", "
                 + (int)Math.floor(home.y()) + ", " + (int)Math.floor(home.z()) + "\n"
                 + "SLOT  •  " + (home.subscription() ? "Breezy+ bonus" : "Permanent")
-                + "\n\nChoose an action for " + home.name() + ".";
+                ;
         List<ActionButton> buttons = List.of(
-                button("✦  TELEPORT\nTravel to this home", "/home " + home.name()),
-                button("✎  RENAME\nChange this home's name", "/home renameprompt " + home.name()),
-                button("✕  DELETE\nRemove this home", "/home deleteconfirm " + home.name()),
-                button("←  BACK TO HOMES\nReturn to your saved homes", "/home")
+                button("TELEPORT", "/home " + home.name()),
+                button("RENAME", "/home renameprompt " + home.name()),
+                button("DELETE", "/home deleteconfirm " + home.name()),
+                button("BACK", "/home")
         );
         player.showDialog(Dialog.create(builder -> builder.empty()
                 .base(DialogBase.builder(Component.text("🏡  " + home.name(),
@@ -70,8 +68,8 @@ public final class HomesDialogService {
 
     public void openDeleteConfirmation(Player player, String homeName) {
         List<ActionButton> buttons = List.of(
-                button("✕  YES, DELETE " + homeName.toUpperCase(), "/delhome " + homeName),
-                button("←  NO, KEEP THIS HOME", "/home manage " + homeName)
+                button("DELETE", "/delhome " + homeName),
+                button("CANCEL", "/home manage " + homeName)
         );
         player.showDialog(Dialog.create(builder -> builder.empty()
                 .base(DialogBase.builder(Component.text("DELETE HOME?",
