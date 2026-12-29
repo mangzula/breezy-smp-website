@@ -87,7 +87,7 @@ public final class SettingsDialogService {
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
         boolean active = enabled.test(key);
         String state = active ? " [ ON ]" : "[ OFF ]";
-        Component text = Component.text("•  " + label + "                         " + state,
+        Component text = Component.text("•  " + String.format("%-30s", label) + state,
                 active ? NamedTextColor.GREEN : NamedTextColor.GRAY);
         return ActionButton.builder(text)
                 .action(DialogAction.staticAction(ClickEvent.runCommand("/settings toggle " + key + " " + keyCategory(key))))
