@@ -6,6 +6,7 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -102,7 +103,10 @@ public final class NativeDialogMenus {
     }
 
     public static void openHomes(Player player, List<String> names, int page, int homeLimit) {
-        if (!isBedrock(player)) return;
+        if (!isBedrock(player)) {
+            openJavaHomes(player, names, page, homeLimit);
+            return;
+        }
         int pageSize = 8;
         int pages = Math.max(1, (names.size() + pageSize - 1) / pageSize);
         int safePage = Math.max(0, Math.min(page, pages - 1));
@@ -144,6 +148,75 @@ public final class NativeDialogMenus {
             if (selected == cursor + (canCreate ? 1 : 0)) bedrockCommand(player, "menu");
         });
         sendBedrock(player, form.build());
+    }
+
+    private static void openJavaHomes(Player player, List<String> names, int page, int homeLimit) {
+        int pageSize = 8;
+        int pages = Math.max(1, (names.size() + pageSize - 1) / pageSize);
+        int safePage = Math.max(0, Math.min(page, pages - 1));
+        int start = safePage * pageSize;
+        List<String> visible = new ArrayList<>(names.subList(start, Math.min(names.size(), start + pageSize)));
+        List<ActionButton> actions = new ArrayList<>();
+        for (String name : visible) actions.add(button("§e" + name, "home manage " + name));
+        if (safePage > 0) actions.add(button("Previous Page", "home page " + (safePage - 1)));
+        if (safePage + 1 < pages) actions.add(button("Next Page", "home page " + (safePage + 1)));
+        if (names.size() < homeLimit) actions.add(button("＋ Create Home", "home createform"));
+        actions.add(button("Back to Menu", "menu"));
+        Dialog homes = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Your Homes"))
+                        .body(List.of(DialogBody.plainMessage(Component.text(
+                                "Homes: " + names.size() + "/" + homeLimit + " • Page " + (safePage + 1) + "/" + pages), 360)))
+                        .canCloseWithEscape(true).build())
+                .type(DialogType.multiAction(actions, null, 2)));
+        player.showDialog(homes);
+    }
+
+    public static void openJavaHomeActions(Player player, String homeName) {
+        player.showDialog(dialog("Home • " + homeName, List.of(
+                button("Teleport", "home " + homeName),
+                button("Rename", "home renameform " + homeName),
+                button("Delete", "home deleteconfirm " + homeName),
+                button("Back to Homes", "home")
+        ), 2));
+    }
+
+    public static void openJavaRenameHome(Player player, String oldName) {
+        Dialog rename = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Rename Home"))
+                        .body(List.of(DialogBody.plainMessage(Component.text("Choose a new name for '" + oldName + "'."), 360)))
+                        .inputs(List.of(DialogInput.text("new_name", Component.text("New home name"))
+                                .initial(oldName).maxLength(24).width(240).build()))
+                        .canCloseWithEscape(true).build())
+                .type(DialogType.multiAction(List.of(
+                        ActionButton.create(Component.text("Save Name"), null, 220,
+                                DialogAction.commandTemplate("home rename " + oldName + " $(new_name)")),
+                        button("Cancel", "home")
+                ), null, 1)));
+        player.showDialog(rename);
+    }
+
+    public static void openJavaCreateHome(Player player) {
+        Dialog create = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Create Home"))
+                        .body(List.of(DialogBody.plainMessage(Component.text("Enter a name for your new home."), 360)))
+                        .inputs(List.of(DialogInput.text("new_name", Component.text("Home name"))
+                                .initial("home").maxLength(16).width(240).build()))
+                        .canCloseWithEscape(true).build())
+                .type(DialogType.multiAction(List.of(
+                        ActionButton.create(Component.text("Create Home"), null, 220,
+                                DialogAction.commandTemplate("sethome $(new_name)")),
+                        button("Cancel", "home")
+                ), null, 1)));
+        player.showDialog(create);
+    }
+
+    public static void openJavaDeleteHome(Player player, String homeName) {
+        Dialog confirm = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Delete Home"))
+                        .body(List.of(DialogBody.plainMessage(Component.text("Delete '" + homeName + "'? This cannot be undone."), 360)))
+                        .canCloseWithEscape(true).build())
+                .type(DialogType.confirmation(button("Delete", "delhome " + homeName), button("Cancel", "home"))));
+        player.showDialog(confirm);
     }
 
     private static void openHomeActions(Player player, String homeName) {
