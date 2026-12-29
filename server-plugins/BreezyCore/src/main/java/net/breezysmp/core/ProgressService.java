@@ -62,9 +62,6 @@ public final class ProgressService implements Listener {
         switch(cmd.toLowerCase(Locale.ROOT)) {
             case "stats" -> {
                 String root="players."+p.getUniqueId();
-                p.sendMessage("§6§lBreezy SMP Stats");
-                p.sendMessage("§eKills: §f"+data.getInt(root+".kills")+" §7| §eDeaths: §f"+data.getInt(root+".deaths"));
-                p.sendMessage("§ePlaytime: §f"+data.getInt(root+".minutes")+" minutes");
                 BigDecimal earned=BigDecimal.ZERO;
                 ConfigurationSection entries=transactions.getConfigurationSection("entries");
                 if(entries!=null) for(String key:entries.getKeys(false)) {
@@ -74,7 +71,11 @@ public final class ProgressService implements Listener {
                     if(type.equals("AH_BUY") && p.getUniqueId().toString().equals(transactions.getString(t+".to")))
                         earned=earned.add(amount(transactions.getString(t+".amount","0")));
                 }
-                p.sendMessage("§eMoney earned from sales: §a"+earned.toPlainString());
+                String content="Kills: "+data.getInt(root+".kills")
+                        +"\nDeaths: "+data.getInt(root+".deaths")
+                        +"\nPlaytime: "+data.getInt(root+".minutes")+" minutes"
+                        +"\nMoney earned from sales: "+earned.toPlainString();
+                NativeDialogMenus.openInfo(p, "Player Stats", content);
             }
             case "playtime" -> open(p);
             case "bounties" -> {
