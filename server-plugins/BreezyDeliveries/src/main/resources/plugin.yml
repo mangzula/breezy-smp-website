@@ -7,8 +7,8 @@ author: Breezy SMP
 description: Authenticated website store delivery queue and acknowledgement client.
 commands:
   breezydeliveries:
-    description: Check or poll the store delivery service.
-    usage: /breezydeliveries <status|poll>
+    description: Check, poll, or requeue a manually reviewed store delivery.
+    usage: /breezydeliveries <status|poll|requeue <deliveryId>>
     permission: breezydeliveries.admin
 permissions:
   breezydeliveries.admin:

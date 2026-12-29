@@ -26,7 +26,7 @@ Money spending is gated on the player having earned Money. The earned flag is pe
 ## BreezyDeliveries
 Independent website store-delivery queue client. Polls the authenticated `/api/store/deliveries` endpoint, leases pending deliveries, maps products and delegates currency/rank/test-key grants to BreezyCore's economy API on the server thread, and acknowledges only final statuses. The Core-side delivery ID ledger is durable and prevents duplicate grants if an acknowledgement fails.
 
-Configure `breezy_store_token` as a server environment variable (preferred), or set `delivery-token` in `plugins/BreezyDeliveries/config.yml`. The plugin depends on BreezyCore and has `/breezydeliveries status|poll` for diagnostics. Keep the token secret; never commit it.
+Configure `breezy_store_token` as a server environment variable (preferred), or set `delivery-token` in `plugins/BreezyDeliveries/config.yml`. The plugin depends on BreezyCore and has `/breezydeliveries status|poll` for diagnostics. Operators can use `/breezydeliveries requeue <deliveryId>` to move a reviewed delivery back to PENDING after resolving its cause. Keep the token secret; never commit it.
 
 ## Java pause-menu Settings button
 

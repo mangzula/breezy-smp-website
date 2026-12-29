@@ -209,6 +209,37 @@ public final class BreezyDeliveriesPlugin extends JavaPlugin {
         }
     }
 
+    private void requeueDelivery(CommandSender sender, String deliveryId) {
+        String token = deliveryToken();
+        String base = apiBase();
+        if (token.isBlank() || base.isBlank()) {
+            sender.sendMessage("§cDelivery token or API URL is missing.");
+            return;
+        }
+        JsonObject payload = new JsonObject();
+        payload.addProperty("deliveryId", deliveryId);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/store/deliveries/requeue"))
+                .timeout(Duration.ofSeconds(15))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload.toString()))
+                .build();
+        Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
+            String message;
+            try {
+                HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+                message = response.statusCode() == 200
+                        ? "§aDelivery " + deliveryId + " returned to PENDING."
+                        : "§cRequeue failed (HTTP " + response.statusCode() + "): " + response.body();
+            } catch (Exception exception) {
+                message = "§cCould not requeue delivery: " + exception.getClass().getSimpleName();
+            }
+            String finalMessage = message;
+            Bukkit.getScheduler().runTask(this, () -> sender.sendMessage(finalMessage));
+        });
+        sender.sendMessage("§7Requeue request sent for " + deliveryId + "...");
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!sender.hasPermission("breezydeliveries.admin")) {
@@ -227,7 +258,15 @@ public final class BreezyDeliveriesPlugin extends JavaPlugin {
             sender.sendMessage("§aDelivery poll requested.");
             return true;
         }
-        sender.sendMessage("§eUsage: /breezydeliveries <status|poll>");
+        if (args.length == 2 && args[0].equalsIgnoreCase("requeue")) {
+            if (!args[1].matches("[A-Za-z0-9:_-]{8,180}")) {
+                sender.sendMessage("§cInvalid delivery ID.");
+                return true;
+            }
+            requeueDelivery(sender, args[1]);
+            return true;
+        }
+        sender.sendMessage("§eUsage: /breezydeliveries <status|poll|requeue <deliveryId>>");
         return true;
     }
 }
