@@ -170,6 +170,10 @@ commands:
     description: Set your flight speed in Creative or Spectator mode.
     usage: /flyspeed <1-10>
     permission: breezycore.admin
+  godmode:
+    description: Toggle one-heart damage protection.
+    usage: /godmode
+    permission: breezycore.admin
   announce:
     description: Broadcast a server-wide announcement.
     usage: /announce <message>
