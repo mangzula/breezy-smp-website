@@ -3180,10 +3180,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private static final class HomesGui implements org.bukkit.inventory.InventoryHolder {
         final boolean confirm;
+        final boolean details;
         final String name;
         final int page;
         final java.util.Map<Integer,String> slots = new java.util.HashMap<>();
-        HomesGui(boolean confirm, String name, int page) { this.confirm=confirm; this.name=name; this.page=page; }
+        HomesGui(boolean confirm, String name, int page) { this(confirm, false, name, page); }
+        HomesGui(boolean confirm, boolean details, String name, int page) {
+            this.confirm=confirm; this.details=details; this.name=name; this.page=page;
+        }
         @Override public Inventory getInventory() { return null; }
     }
 
@@ -3240,16 +3244,64 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         p.openInventory(inv);
     }
 
+    private void openHomeDetailsGui(Player p, String name, int page) {
+        String root = p.getUniqueId() + ".homes." + name;
+        if (!homes.contains(root + ".world")) {
+            p.sendMessage("§cThat home does not exist.");
+            openHomesGui(p, false, "", page);
+            return;
+        }
+        String world = homes.getString(root + ".world", "unknown");
+        boolean subscription = homes.getBoolean(root + ".subscription-slot", false);
+        HomesGui holder = new HomesGui(false, true, name, page);
+        Inventory inv = Bukkit.createInventory(holder, 54, "§8Home: " + name);
+        ItemStack border = homeGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 54; i++) inv.setItem(i, border);
+        inv.setItem(20, homeGuiItem(Material.ENDER_PEARL, "§a✦ Teleport",
+                "§7Travel to " + name, "§73-second delay; cancels in combat."));
+        inv.setItem(22, homeGuiItem(Material.RED_BED, "§e§l" + name,
+                "§7World: " + world,
+                "§7X: " + homes.getDouble(root + ".x") + "  Y: " + homes.getDouble(root + ".y")
+                        + "  Z: " + homes.getDouble(root + ".z"),
+                subscription ? "§dBreezy+ slot" : "§aPermanent slot"));
+        inv.setItem(24, homeGuiItem(Material.NAME_TAG, "§b✎ Rename",
+                "§7Choose a new name for this home."));
+        inv.setItem(31, homeGuiItem(Material.TNT, "§c✕ Delete",
+                "§7You will be asked to confirm."));
+        inv.setItem(49, homeGuiItem(Material.ARROW, "§7← Back to homes"));
+        p.openInventory(inv);
+    }
+
     @EventHandler public void homesGuiClick(InventoryClickEvent e) {
         if (!(e.getInventory().getHolder() instanceof HomesGui h)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p)) return;
         int slot = e.getRawSlot();
         if (slot < 0 || slot >= e.getInventory().getSize()) return;
+        if (h.details) {
+            if (!e.isLeftClick()) return;
+            if (slot == 20) {
+                p.closeInventory();
+                homeCommand(p, new String[]{h.name});
+            } else if (slot == 24) {
+                GuiCreationDraft draft = new GuiCreationDraft("homerename");
+                draft.stage = 4;
+                draft.homeName = h.name;
+                pendingGuiCreations.put(p.getUniqueId(), draft);
+                p.closeInventory();
+                p.sendMessage("§eEnter a new name for §f" + h.name
+                        + "§e (1-24 letters, numbers, _ or -). Type cancel to go back.");
+            } else if (slot == 31) {
+                openHomesGui(p, true, h.name, h.page);
+            } else if (slot == 49) {
+                openHomesGui(p, false, "", h.page);
+            }
+            return;
+        }
         if (h.confirm) {
             if (!e.isLeftClick()) return;
             if (slot == 20) { deleteHomeCommand(p, new String[]{h.name}); openHomesGui(p, false, "", h.page); }
-            else if (slot == 24) openHomesGui(p, false, "", h.page);
+            else if (slot == 24) openHomeDetailsGui(p, h.name, h.page);
             return;
         }
         if (slot == 49 && e.isLeftClick()) {
@@ -3265,16 +3317,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (slot == 45 && e.isLeftClick() && h.page > 0) { openHomesGui(p, false, "", h.page - 1); return; }
         if (slot == 53 && e.isLeftClick()) { openHomesGui(p, false, "", h.page + 1); return; }
         String name = h.slots.get(slot);
-        if (name == null) return;
-        if (e.isRightClick()) openHomesGui(p, true, name, h.page);
-        else if (e.isShiftClick() && e.isLeftClick()) {
-            GuiCreationDraft draft = new GuiCreationDraft("homerename");
-            draft.stage = 4;
-            draft.homeName = name;
-            pendingGuiCreations.put(p.getUniqueId(), draft);
-            p.closeInventory();
-            p.sendMessage("§eEnter a new name for §f" + name + "§e (1-24 letters, numbers, _ or -). Type cancel to go back.");
-        } else if (e.isLeftClick()) { p.closeInventory(); homeCommand(p, new String[]{name}); }
+        if (name == null || !e.isLeftClick()) return;
+        openHomeDetailsGui(p, name, h.page);
     }
 
     @EventHandler public void homesGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
