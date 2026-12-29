@@ -2000,18 +2000,23 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (subscriptionHomeBonus(uuid) == 0) subscriptionTag = "";
         player.setPlayerListName(rankName + " §f" + player.getName() + subscriptionTag);
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
-        List<String> lines = List.of(
-                "§7Money: §a" + format(balance(uuid)),
-                "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
-                "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
-                    case "breeze" -> "Breeze";
-                    case "gust" -> "Gust";
-                    case "storm" -> "Storm";
-                    default -> "Member";
-                },
-                "§8breezysmp.net"
-        );
+        List<String> lines = new ArrayList<>();
+        String settings = "settings." + uuid + ".";
+        if (social.getBoolean(settings + "scoreboard-money", true))
+            lines.add("§7Money: §a" + format(balance(uuid)));
+        if (social.getBoolean(settings + "scoreboard-mangcoins", true))
+            lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
+        if (social.getBoolean(settings + "scoreboard-players", true))
+            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+        if (social.getBoolean(settings + "scoreboard-rank", true))
+            lines.add("§7Rank: §b" + switch (mangcoinsConfig.getString("store-ranks." + uuid, "")) {
+                case "breeze" -> "Breeze";
+                case "gust" -> "Gust";
+                case "storm" -> "Storm";
+                default -> "Member";
+            });
+        if (social.getBoolean(settings + "scoreboard-footer", true))
+            lines.add("§8breezysmp.net");
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
         scoreboardLines.put(uuid, lines);
@@ -2650,7 +2655,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts",
                     "payment-alerts", "auction-alerts", "order-alerts", "tpa-enabled",
-                    "tpa-confirmation", "scoreboard-enabled");
+                    "tpa-confirmation", "scoreboard-enabled", "scoreboard-money",
+                    "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer");
             if (!allowed.contains(key)) {
                 player.sendMessage("Unknown setting.");
                 return true;
@@ -2680,7 +2686,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "chat" -> new String[]{"public-chat", "pm-enabled"};
                 case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
                 case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
-                case "scoreboard" -> new String[]{"scoreboard-enabled"};
+                case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money",
+                        "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
                 default -> new String[]{};
             };
             Map<String, Boolean> states = new HashMap<>();
