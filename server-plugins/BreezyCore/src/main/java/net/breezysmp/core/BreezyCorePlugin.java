@@ -732,6 +732,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireAuctions();
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
+        if (!social.getBoolean("starter-kit-claimed." + uuid, false)) {
+            giveFirstJoinKit(event.getPlayer());
+            social.set("starter-kit-claimed." + uuid, true);
+            saveSocial();
+        }
         createScoreboard(event.getPlayer());
         notifyFriends(event.getPlayer(), true);
     }
@@ -2548,6 +2553,27 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void giveFirstJoinKit(Player player) {
+        ItemStack helmet = new ItemStack(Material.IRON_HELMET);
+        ItemStack chestplate = new ItemStack(Material.IRON_CHESTPLATE);
+        ItemStack leggings = new ItemStack(Material.IRON_LEGGINGS);
+        ItemStack boots = new ItemStack(Material.IRON_BOOTS);
+        for (ItemStack armor : List.of(helmet, chestplate, leggings, boots)) {
+            armor.addEnchantment(Enchantment.PROTECTION, 2);
+        }
+        player.getInventory().setHelmet(helmet);
+        player.getInventory().setChestplate(chestplate);
+        player.getInventory().setLeggings(leggings);
+        player.getInventory().setBoots(boots);
+
+        ItemStack steak = new ItemStack(Material.COOKED_BEEF, 16);
+        giveItemSafely(player, steak);
+        ItemStack shield = new ItemStack(Material.SHIELD);
+        shield.addEnchantment(Enchantment.UNBREAKING, 3);
+        giveItemSafely(player, shield);
+        player.sendMessage("§b§lBREEZY §8» §fWelcome! Your starter kit is ready.");
+    }
+
     private void createScoreboard(Player player) {
         var manager = Bukkit.getScoreboardManager();
         if (manager == null) return;
@@ -2597,13 +2623,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
         // Tab-list names are owned by BreezyStaff so staff roles cannot be overwritten here.
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
+        String rank = storeRank(uuid).isEmpty() ? "Member"
+                : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1);
         List<String> lines = List.of(
-                "§7Money: §a" + formatCompact(balance(uuid)),
+                "§7Money: §a$" + money(balance(uuid)),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)),
-                "§7Rank: §b" + (storeRank(uuid).isEmpty() ? "Member"
-                        : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1)),
+                "§7Rank: §b" + rank,
                 "§0§r",
                 "§b§lbreezysmp.net"
         );
