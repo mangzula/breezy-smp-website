@@ -33,15 +33,15 @@ public final class SettingsDialogService {
 
     public void openMain(Player player, Predicate<String> enabled) {
         List<ActionButton> buttons = List.of(
-                button("💬  Chat Settings", "/settings category chat"),
-                button("🔔  Notifications", "/settings category notifications"),
-                button("⚔  PvP & Teleports", "/settings category pvp"),
-                button("✨  Visuals", "/settings category visuals"),
-                button("🔒  Privacy", "/settings category privacy"),
-                button("📊  Scoreboard", "/settings category scoreboard"),
-                button("⚙  General", "/settings category general")
+                button("💬  CHAT & MESSAGES\nControl public chat", "/settings category chat"),
+                button("🔔  NOTIFICATIONS\nChoose your alerts", "/settings category notifications"),
+                button("⚔  PvP & TELEPORTS\nManage requests", "/settings category pvp"),
+                button("✨  VISUALS\nCustomize your view", "/settings category visuals"),
+                button("🔒  PRIVACY\nControl messages", "/settings category privacy"),
+                button("📊  SCOREBOARD\nYour server stats", "/settings category scoreboard"),
+                button("⚙  GAMEPLAY\nExtra preferences", "/settings category general")
         );
-        player.showDialog(dialog("✦  BREEZY SMP  •  SETTINGS", "⚡ Make Breezy yours. Pick a category to customize your experience.", buttons));
+        player.showDialog(dialog("✦  BREEZY SMP  •  SETTINGS", "✦  YOUR SERVER. YOUR RULES.\nTune the way Breezy looks, sounds and plays. Changes save automatically.", buttons));
     }
 
     public void openCategory(Player player, String category, Predicate<String> enabled) {
@@ -78,8 +78,8 @@ public final class SettingsDialogService {
     }
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
-        String state = enabled.test(key) ? "ON" : "OFF";
-        return button((enabled.test(key) ? "🟢  " : "🔴  ") + label + "  •  " + state, "/settings toggle " + key + " " + keyCategory(key));
+        String state = enabled.test(key) ? "ENABLED" : "DISABLED";
+        return button((enabled.test(key) ? "🟢  " : "⚪  ") + label + "  •  " + state, "/settings toggle " + key + " " + keyCategory(key));
     }
 
     private String keyCategory(String key) {
