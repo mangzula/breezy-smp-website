@@ -322,7 +322,7 @@ public final class NativeDialogMenus {
             case "chat" -> new String[]{"public-chat", "pm-enabled"};
             case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
             case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
-            case "visuals" -> new String[]{"rank-tags"};
+            case "visuals" -> new String[]{"rank-tags", "nametags-visible"};
             case "privacy" -> new String[]{"friend-requests"};
             case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins",
                     "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
