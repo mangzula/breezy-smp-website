@@ -19,7 +19,7 @@ sell-prices: {}
 # Main world used for the 200-block spawn safe zone.
 spawn-world: world
 
-# Optional Cloudflare Pages player-balance sync and store queue. Keep the token secret and out of Git.
+# Optional Cloudflare Pages player-balance and Breezy+ subscription sync. Keep the token secret and out of Git.
 website:
   api-base-url: "https://breezy-smp.pages.dev"
   store-token: ""
