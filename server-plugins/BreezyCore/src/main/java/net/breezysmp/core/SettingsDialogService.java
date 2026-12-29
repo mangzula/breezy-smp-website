@@ -33,15 +33,15 @@ public final class SettingsDialogService {
 
     public void openMain(Player player, Predicate<String> enabled) {
         List<ActionButton> buttons = List.of(
-                button("💬  CHAT & MESSAGES\nControl public chat", "/settings category chat"),
-                button("🔔  NOTIFICATIONS\nChoose your alerts", "/settings category notifications"),
-                button("⚔  PvP & TELEPORTS\nManage requests", "/settings category pvp"),
-                button("✨  VISUALS\nCustomize your view", "/settings category visuals"),
-                button("🔒  PRIVACY\nControl messages", "/settings category privacy"),
-                button("📊  SCOREBOARD\nYour server stats", "/settings category scoreboard"),
-                button("⚙  GAMEPLAY\nExtra preferences", "/settings category general")
+                button("💬  Chat", "/settings category chat"),
+                button("🔔  Notifications", "/settings category notifications"),
+                button("⚔  PvP & Teleports", "/settings category pvp"),
+                button("✨  Visuals", "/settings category visuals"),
+                button("🔒  Privacy", "/settings category privacy"),
+                button("📊  Scoreboard", "/settings category scoreboard"),
+                button("⚙  Gameplay", "/settings category general")
         );
-        player.showDialog(dialog("✦  BREEZY SMP  •  SETTINGS", "✦  YOUR SERVER. YOUR RULES.\nTune the way Breezy looks, sounds and plays. Changes save automatically.", buttons));
+        player.showDialog(dialog("BREEZY  •  SETTINGS", "Personalize your game.", buttons));
     }
 
     public void openCategory(Player player, String category, Predicate<String> enabled) {
@@ -72,13 +72,13 @@ public final class SettingsDialogService {
             }
             default -> { openMain(player, enabled); return; }
         }
-        buttons.add(button("⬅  Back to Settings", "/settings"));
-        player.showDialog(dialog("✦  BREEZY SMP  •  " + title(category).toUpperCase(),
-                "Tap a setting to switch it. Your choice saves automatically.", buttons));
+        buttons.add(button("←  Back", "/settings"));
+        player.showDialog(dialog("BREEZY  •  " + title(category).toUpperCase(),
+                "Select a setting to change it.", buttons));
     }
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
-        String state = enabled.test(key) ? "ENABLED" : "DISABLED";
+        String state = enabled.test(key) ? "ON" : "OFF";
         return button((enabled.test(key) ? "🟢  " : "⚪  ") + label + "  •  " + state, "/settings toggle " + key + " " + keyCategory(key));
     }
 
