@@ -807,6 +807,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     void progressCredit(UUID id, BigDecimal amount) {
         balances.put(id, balance(id).add(amount)); earnedMoney.add(id); saveBalances();
     }
+    public BigDecimal progressBalance(UUID id) { return balance(id); }
+    public String progressRank(UUID id) {
+        String rank = storeRank(id);
+        return rank.isEmpty() ? "Member" : rank.substring(0, 1).toUpperCase(Locale.ROOT) + rank.substring(1);
+    }
     void progressCoins(UUID id, int amount) {
         mangcoins.put(id, mangcoins.getOrDefault(id, 0) + amount); saveMangcoins();
     }
