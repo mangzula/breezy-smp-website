@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.26 adds the initial persistent team system and scoreboard integration.
+// BreezyCore 0.1.60 refreshes the Java-native homes dialogs.
