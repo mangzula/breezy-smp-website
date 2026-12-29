@@ -2988,10 +2988,30 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+
+    /** Opens the Java-native homes screen. Bedrock clients keep the inventory fallback. */
+    private void openHomesDialog(Player player) {
+        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+        List<HomesDialogService.HomeEntry> entries = new ArrayList<>();
+        if (section != null) {
+            List<String> names = new ArrayList<>(section.getKeys(false));
+            Collections.sort(names);
+            for (String name : names) {
+                String root = player.getUniqueId() + ".homes." + name;
+                entries.add(new HomesDialogService.HomeEntry(name,
+                        homes.getString(root + ".world", "unknown"),
+                        homes.getDouble(root + ".x"), homes.getDouble(root + ".y"), homes.getDouble(root + ".z"),
+                        homes.getBoolean(root + ".subscription-slot", false)));
+            }
+        }
+        new HomesDialogService().open(player, entries, homeLimit(player.getUniqueId()),
+                permanentHomeLimit(player.getUniqueId()), subscriptionHomeBonus(player.getUniqueId()));
+    }
+
     private boolean homeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
-        if (args.length == 0) { openHomesGui(player, false, ""); return true; }
+        if (args.length == 0) { if (settingsDialogs.isBedrock(player)) openHomesGui(player, false, ""); else openHomesDialog(player); return true; }
         if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
             String oldName = args[1].toLowerCase(Locale.ROOT), newName = args[2].toLowerCase(Locale.ROOT);
             if (!newName.matches("[a-z0-9_-]{1,24}")) { player.sendMessage("§cUse 1-24 letters, numbers, _ or -."); return true; }
