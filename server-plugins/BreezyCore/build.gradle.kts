@@ -1,4 +1,4 @@
-version = "0.1.62"
+version = "0.1.63"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -18,3 +18,5 @@ tasks.processResources {
 // Rebuild compact homes dialog patch.
 
 // Final CI trigger for compact home dialogs 0.1.62.
+
+// 0.1.63: static settings labels, compact Money formatting, and /friends alias.
