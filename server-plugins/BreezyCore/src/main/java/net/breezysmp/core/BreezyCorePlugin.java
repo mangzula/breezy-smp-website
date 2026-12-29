@@ -1253,7 +1253,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpaccept" -> tpAcceptCommand(sender);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
-            case "settings" -> settingsCommand(sender);
+            case "menu" -> menuCommand(sender, args);
+            case "settings" -> settingsCommand(sender, args);
             case "msg" -> messageCommand(sender, args);
             case "reply" -> replyCommand(sender, args);
             case "ignore" -> ignoreCommand(sender, args);
@@ -2619,6 +2620,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             default -> { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
         }
+    }
+
+    private boolean menuCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        NativeDialogMenus.openMain(player);
+        return true;
+    }
+
+    private boolean settingsCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (args.length > 0) {
+            NativeDialogMenus.openCategory(player, args[0]);
+        } else {
+            NativeDialogMenus.openSettings(player);
+        }
+        return true;
     }
 
     private ItemStack settingItem(Material material, String name, String state) {
