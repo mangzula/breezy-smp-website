@@ -2,6 +2,7 @@ name: BreezyStaff
 version: '0.3.0'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
+softdepend: [Floodgate]
 author: Breezy SMP
 description: Independent staff roles, permissions, moderation and audit logging.
 commands:
@@ -11,6 +12,9 @@ commands:
   verify:
     description: Submit freeze verification code.
     usage: /verify <code>
+  staffmenu:
+    description: Open the permission-aware Breezy Staff menu.
+    usage: /staffmenu
   staffmode:
     description: Toggle staff mode.
   staffpanel:
