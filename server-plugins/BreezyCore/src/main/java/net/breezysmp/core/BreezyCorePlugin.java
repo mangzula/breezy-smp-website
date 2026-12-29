@@ -38,6 +38,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import io.papermc.paper.chat.ChatRenderer;
 import net.kyori.adventure.text.Component;
 import org.bukkit.event.block.BlockBreakEvent;
