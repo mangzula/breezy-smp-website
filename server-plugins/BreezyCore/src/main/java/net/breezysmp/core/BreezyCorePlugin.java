@@ -112,7 +112,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "pay", "msg", "tpa", "tpahere", "ignore", "breezygive" -> players.run();
                 case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
-                case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
+                case "friend" -> choices.addAll(List.of("add", "accept", "deny", "remove", "block", "unblock", "list"));
+                case "follow" -> players.run();
                 case "mangcoins" -> {
                     if (sender.hasPermission("breezycore.admin"))
                         choices.addAll(List.of("give", "giveaway", "game", "panel"));
@@ -732,8 +733,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireAuctions();
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
-        if (!social.getBoolean("starter-kit-claimed." + uuid, false)) {
+        // Never grant a kit to an existing account: older saves may not have this flag.
+        if (!event.getPlayer().hasPlayedBefore()
+                && !social.getBoolean("starter-kit-claimed." + uuid, false)) {
             giveFirstJoinKit(event.getPlayer());
+            social.set("starter-kit-claimed." + uuid, true);
+            saveSocial();
+        } else if (event.getPlayer().hasPlayedBefore()
+                && !social.getBoolean("starter-kit-claimed." + uuid, false)) {
             social.set("starter-kit-claimed." + uuid, true);
             saveSocial();
         }
@@ -1838,6 +1845,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpaccept" -> tpAcceptCommand(sender, args);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
+            case "follow" -> {
+                if (args.length != 1) { sender.sendMessage("§cUsage: /follow <player>"); yield true; }
+                yield friendCommand(sender, new String[]{"add", args[0]});
+            }
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender, args);
             case "menu" -> menuCommand(sender);
@@ -3400,66 +3411,199 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private static final class FriendsGuiHolder implements InventoryHolder {
+        final Map<Integer, String> online = new HashMap<>(), requests = new HashMap<>(),
+                friends = new HashMap<>(), blocked = new HashMap<>();
+        @Override public Inventory getInventory() { return null; }
+    }
+
+    private ItemStack friendHead(UUID id, String title, List<String> lore) {
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        org.bukkit.inventory.meta.SkullMeta meta = (org.bukkit.inventory.meta.SkullMeta) head.getItemMeta();
+        if (meta != null) {
+            meta.setOwningPlayer(Bukkit.getOfflinePlayer(id));
+            meta.setDisplayName(title);
+            meta.setLore(lore);
+            head.setItemMeta(meta);
+        }
+        return head;
+    }
+
+    private void openFriendsGui(Player player) {
+        FriendsGuiHolder holder = new FriendsGuiHolder();
+        Inventory inventory = Bukkit.createInventory(holder, 54, "§8✦ Friends & Social");
+        ItemStack filler = settingItem(Material.BLACK_STAINED_GLASS_PANE, "§0 ", " ");
+        for (int i = 0; i < 54; i++) inventory.setItem(i, filler);
+        inventory.setItem(4, settingItem(Material.NETHER_STAR, "§b§lFRIENDS",
+                "§7Requests, friends and blocked players"));
+        int[] onlineSlots = {10,11,12,13,14,15,16};
+        int[] requestSlots = {19,20,21,22,23,24,25};
+        int[] friendSlots = {28,29,30,31,32,33,34};
+        int[] blockedSlots = {37,38,39,40,41,42,43};
+        inventory.setItem(9, settingItem(Material.LIME_DYE, "§a§lONLINE PLAYERS", "§7Left: send request", "§7Right: block"));
+        inventory.setItem(18, settingItem(Material.WRITABLE_BOOK, "§e§lREQUESTS", "§7Left: accept", "§7Right: deny"));
+        inventory.setItem(27, settingItem(Material.PLAYER_HEAD, "§b§lYOUR FRIENDS", "§7Left: /tpa", "§7Right: remove"));
+        inventory.setItem(36, settingItem(Material.BARRIER, "§c§lBLOCKED", "§7Left: unblock"));
+        Set<String> friendIds = new HashSet<>(social.getStringList("friends." + player.getUniqueId()));
+        Set<String> blockedIds = new HashSet<>(social.getStringList("blocked." + player.getUniqueId()));
+        List<Player> onlinePlayers = Bukkit.getOnlinePlayers().stream().filter(other -> !other.equals(player))
+                .filter(other -> !friendIds.contains(other.getUniqueId().toString()))
+                .filter(other -> !blockedIds.contains(other.getUniqueId().toString()))
+                .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER)).toList();
+        for (int i = 0; i < Math.min(onlineSlots.length, onlinePlayers.size()); i++) {
+            Player target = onlinePlayers.get(i); int slot = onlineSlots[i];
+            holder.online.put(slot, target.getUniqueId().toString());
+            inventory.setItem(slot, friendHead(target.getUniqueId(), "§a" + target.getName(),
+                    List.of("§7Online", "§eLeft: friend request", "§cRight: block")));
+        }
+        List<String> incoming = social.getStringList("requests." + player.getUniqueId());
+        for (int i = 0; i < Math.min(requestSlots.length, incoming.size()); i++) try {
+            UUID id = UUID.fromString(incoming.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
+            int slot = requestSlots[i]; holder.requests.put(slot, id.toString());
+            inventory.setItem(slot, friendHead(id, "§e" + (target.getName() == null ? "Unknown" : target.getName()),
+                    List.of("§7Friend request", "§aLeft: accept", "§cRight: deny")));
+        } catch (IllegalArgumentException ignored) {}
+        List<String> friendList = social.getStringList("friends." + player.getUniqueId());
+        for (int i = 0; i < Math.min(friendSlots.length, friendList.size()); i++) try {
+            UUID id = UUID.fromString(friendList.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
+            Player online = Bukkit.getPlayer(id); int slot = friendSlots[i];
+            holder.friends.put(slot, id.toString());
+            inventory.setItem(slot, friendHead(id, (online == null ? "§7" : "§a") + (target.getName() == null ? "Unknown" : target.getName()),
+                    List.of(online == null ? "§7Offline" : "§aOnline", "§eLeft: teleport request", "§cRight: remove")));
+        } catch (IllegalArgumentException ignored) {}
+        List<String> blockedList = social.getStringList("blocked." + player.getUniqueId());
+        for (int i = 0; i < Math.min(blockedSlots.length, blockedList.size()); i++) try {
+            UUID id = UUID.fromString(blockedList.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
+            int slot = blockedSlots[i]; holder.blocked.put(slot, id.toString());
+            inventory.setItem(slot, friendHead(id, "§c" + (target.getName() == null ? "Unknown" : target.getName()),
+                    List.of("§7Blocked", "§eLeft: unblock")));
+        } catch (IllegalArgumentException ignored) {}
+        inventory.setItem(49, settingItem(Material.BOOK, "§b§lSOCIAL GUIDE",
+                "§7/follow <player> sends a friend request", "§7/friend block <player> blocks a player"));
+        inventory.setItem(53, settingItem(Material.BARRIER, "§c§lCLOSE", "§7Close menu"));
+        player.openInventory(inventory);
+    }
+
+    @EventHandler
+    public void onFriendsGuiClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)
+                || !(event.getView().getTopInventory().getHolder() instanceof FriendsGuiHolder holder)) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        if (slot == 53) { player.closeInventory(); return; }
+        String id = holder.online.get(slot);
+        if (id != null) {
+            friendCommand(player, new String[]{event.isRightClick() ? "block" : "add", id});
+            openFriendsGui(player); return;
+        }
+        id = holder.requests.get(slot);
+        if (id != null) {
+            friendCommand(player, new String[]{event.isRightClick() ? "deny" : "accept", id});
+            openFriendsGui(player); return;
+        }
+        id = holder.friends.get(slot);
+        if (id != null) {
+            if (event.isRightClick()) friendCommand(player, new String[]{"remove", id});
+            else {
+                Player target = Bukkit.getPlayer(UUID.fromString(id));
+                if (target == null) player.sendMessage("§7That friend is offline.");
+                else player.performCommand("tpa " + target.getName());
+            }
+            openFriendsGui(player); return;
+        }
+        id = holder.blocked.get(slot);
+        if (id != null) { friendCommand(player, new String[]{"unblock", id}); openFriendsGui(player); }
+    }
+
+    @EventHandler
+    public void onFriendsGuiDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof FriendsGuiHolder) event.setCancelled(true);
+    }
+
+    private UUID resolveFriendId(String input) {
+        try { return UUID.fromString(input); }
+        catch (IllegalArgumentException ignored) { return Bukkit.getOfflinePlayer(input).getUniqueId(); }
+    }
+
     private boolean friendCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
-        if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
-            List<String> ids = social.getStringList("friends." + player.getUniqueId());
-            player.sendMessage("§6§lYour Friends");
-            if (ids.isEmpty()) player.sendMessage("§7You have no friends added.");
-            for (String id : ids) {
-                try {
-                    OfflinePlayer friend = Bukkit.getOfflinePlayer(UUID.fromString(id));
-                    String name = friend.getName() == null ? id : friend.getName();
-                    player.sendMessage((friend.isOnline() ? "§a● " : "§7○ ") + name);
-                } catch (IllegalArgumentException ignored) {}
-            }
+        if (args.length == 0 || args[0].equalsIgnoreCase("list")) { openFriendsGui(player); return true; }
+        if (args.length != 2) {
+            player.sendMessage("§cUsage: /friend <add|accept|deny|remove|block|unblock|list> <player>");
             return true;
         }
-        if (args.length != 2) { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
-        Player target = Bukkit.getPlayerExact(args[1]);
-        switch (args[0].toLowerCase()) {
+        String action = args[0].toLowerCase(Locale.ROOT);
+        UUID targetId = resolveFriendId(args[1]);
+        String self = player.getUniqueId().toString(), target = targetId.toString();
+        Player onlineTarget = Bukkit.getPlayer(targetId);
+        OfflinePlayer offlineTarget = Bukkit.getOfflinePlayer(targetId);
+        String targetName = offlineTarget.getName() == null ? args[1] : offlineTarget.getName();
+        switch (action) {
             case "add" -> {
-                if (target == null || target.equals(player)) { player.sendMessage("That player must be online and cannot be yourself."); return true; }
-                if (social.getStringList("friends." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
-                    player.sendMessage("You are already friends."); return true;
+                if (onlineTarget == null || onlineTarget.equals(player)) { player.sendMessage("§cPlayer must be online and cannot be yourself."); return true; }
+                if (social.getStringList("blocked." + self).contains(target)
+                        || social.getStringList("blocked." + target).contains(self)) {
+                    player.sendMessage("§cA block prevents this request."); return true;
                 }
-                List<String> pending = stringList("requests." + target.getUniqueId());
-                if (!pending.contains(player.getUniqueId().toString())) pending.add(player.getUniqueId().toString());
-                social.set("requests." + target.getUniqueId(), pending);
-                saveSocial();
-                player.sendMessage("Friend request sent to " + target.getName() + ".");
-                target.sendMessage("§a" + player.getName() + " sent you a friend request. Use /friend accept " + player.getName() + ".");
+                if (social.getStringList("friends." + self).contains(target)) { player.sendMessage("§7Already friends."); return true; }
+                List<String> pending = stringList("requests." + target);
+                if (!pending.contains(self)) pending.add(self);
+                social.set("requests." + target, pending); saveSocial();
+                player.sendMessage("§aFriend request sent to " + targetName + ".");
+                onlineTarget.sendMessage("§a" + player.getName() + " sent you a friend request. Open /menu → Friends.");
                 return true;
             }
             case "accept" -> {
-                if (target == null) { player.sendMessage("That player must be online to accept by name."); return true; }
-                List<String> pending = stringList("requests." + player.getUniqueId());
-                if (!pending.remove(target.getUniqueId().toString())) { player.sendMessage("You have no request from that player."); return true; }
-                List<String> mine = stringList("friends." + player.getUniqueId());
-                List<String> theirs = stringList("friends." + target.getUniqueId());
-                if (!mine.contains(target.getUniqueId().toString())) mine.add(target.getUniqueId().toString());
-                if (!theirs.contains(player.getUniqueId().toString())) theirs.add(player.getUniqueId().toString());
-                social.set("requests." + player.getUniqueId(), pending);
-                social.set("friends." + player.getUniqueId(), mine);
-                social.set("friends." + target.getUniqueId(), theirs);
-                saveSocial();
-                player.sendMessage("You are now friends with " + target.getName() + ".");
-                target.sendMessage("You are now friends with " + player.getName() + ".");
+                if (social.getStringList("blocked." + self).contains(target)
+                        || social.getStringList("blocked." + target).contains(self)) { player.sendMessage("§cA block prevents this request."); return true; }
+                List<String> pending = stringList("requests." + self);
+                if (!pending.remove(target)) { player.sendMessage("§cNo request from that player."); return true; }
+                List<String> mine = stringList("friends." + self), theirs = stringList("friends." + target);
+                if (!mine.contains(target)) mine.add(target);
+                if (!theirs.contains(self)) theirs.add(self);
+                social.set("requests." + self, pending); social.set("friends." + self, mine);
+                social.set("friends." + target, theirs); saveSocial();
+                player.sendMessage("§aYou are now friends with " + targetName + ".");
+                if (onlineTarget != null) onlineTarget.sendMessage("§aYou are now friends with " + player.getName() + ".");
+                return true;
+            }
+            case "deny" -> {
+                List<String> pending = stringList("requests." + self);
+                if (!pending.remove(target)) { player.sendMessage("§7No request from that player."); return true; }
+                social.set("requests." + self, pending); saveSocial();
+                player.sendMessage("§7Friend request declined.");
+                if (onlineTarget != null) onlineTarget.sendMessage("§7" + player.getName() + " declined your request.");
                 return true;
             }
             case "remove" -> {
-                if (target == null) { player.sendMessage("That player must be online to remove by name."); return true; }
-                List<String> mine = stringList("friends." + player.getUniqueId());
-                List<String> theirs = stringList("friends." + target.getUniqueId());
-                mine.remove(target.getUniqueId().toString());
-                theirs.remove(player.getUniqueId().toString());
-                social.set("friends." + player.getUniqueId(), mine);
-                social.set("friends." + target.getUniqueId(), theirs);
-                saveSocial();
-                player.sendMessage("Removed " + target.getName() + " from your friends.");
+                List<String> mine = stringList("friends." + self), theirs = stringList("friends." + target);
+                mine.remove(target); theirs.remove(self);
+                social.set("friends." + self, mine); social.set("friends." + target, theirs); saveSocial();
+                player.sendMessage("§7Removed " + targetName + " from friends."); return true;
+            }
+            case "block" -> {
+                if (targetId.equals(player.getUniqueId())) { player.sendMessage("§cCannot block yourself."); return true; }
+                List<String> blocked = stringList("blocked." + self);
+                if (!blocked.contains(target)) blocked.add(target);
+                social.set("blocked." + self, blocked);
+                List<String> mine = stringList("friends." + self), theirs = stringList("friends." + target);
+                mine.remove(target); theirs.remove(self);
+                social.set("friends." + self, mine); social.set("friends." + target, theirs);
+                List<String> incoming = stringList("requests." + self), outgoing = stringList("requests." + target);
+                incoming.remove(target); outgoing.remove(self);
+                social.set("requests." + self, incoming); social.set("requests." + target, outgoing);
+                saveSocial(); player.sendMessage("§cBlocked " + targetName + ".");
+                if (onlineTarget != null) onlineTarget.sendMessage("§7You can no longer interact with " + player.getName() + " through friends.");
                 return true;
             }
-            default -> { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
+            case "unblock" -> {
+                List<String> blocked = stringList("blocked." + self);
+                if (!blocked.remove(target)) { player.sendMessage("§7That player is not blocked."); return true; }
+                social.set("blocked." + self, blocked); saveSocial();
+                player.sendMessage("§aUnblocked " + targetName + "."); return true;
+            }
+            default -> { player.sendMessage("§cUsage: /friend <add|accept|deny|remove|block|unblock|list> <player>"); return true; }
         }
     }
 
@@ -3528,7 +3672,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (event.getRawSlot() < 0 || event.getRawSlot() >= event.getView().getTopInventory().getSize()) return;
         switch (event.getRawSlot()) {
             case 10 -> settingsCommand(player);
-            case 12 -> friendCommand(player, new String[]{"list"});
+            case 12 -> openFriendsGui(player);
             case 14 -> player.performCommand("stats");
             case 16 -> homeCommand(player, new String[0]);
             default -> { }
