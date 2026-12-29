@@ -142,7 +142,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             switch (cmd) {
                 case "pay", "msg", "tpa", "ignore" -> { }
                 case "friend" -> {
-                    if (Set.of("add", "accept", "remove").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
+                    if (Set.of("add", "accept", "deny", "remove", "block", "unblock").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
                 }
                 case "bounties" -> {
                     if (!args[0].equalsIgnoreCase("list")) players.run();
@@ -2577,10 +2577,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         for (ItemStack armor : List.of(helmet, chestplate, leggings, boots)) {
             armor.addEnchantment(Enchantment.PROTECTION, 2);
         }
-        player.getInventory().setHelmet(helmet);
-        player.getInventory().setChestplate(chestplate);
-        player.getInventory().setLeggings(leggings);
-        player.getInventory().setBoots(boots);
+        if (player.getInventory().getHelmet() == null || player.getInventory().getHelmet().getType().isAir())
+            player.getInventory().setHelmet(helmet);
+        else giveItemSafely(player, helmet);
+        if (player.getInventory().getChestplate() == null || player.getInventory().getChestplate().getType().isAir())
+            player.getInventory().setChestplate(chestplate);
+        else giveItemSafely(player, chestplate);
+        if (player.getInventory().getLeggings() == null || player.getInventory().getLeggings().getType().isAir())
+            player.getInventory().setLeggings(leggings);
+        else giveItemSafely(player, leggings);
+        if (player.getInventory().getBoots() == null || player.getInventory().getBoots().getType().isAir())
+            player.getInventory().setBoots(boots);
+        else giveItemSafely(player, boots);
 
         ItemStack steak = new ItemStack(Material.COOKED_BEEF, 16);
         giveItemSafely(player, steak);
