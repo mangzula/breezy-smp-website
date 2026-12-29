@@ -1,0 +1,15 @@
+name: BreezyDeliveries
+version: '0.1.0'
+main: net.breezysmp.deliveries.BreezyDeliveriesPlugin
+api-version: '1.21'
+depend: [BreezyCore]
+author: Breezy SMP
+description: Authenticated website store delivery queue and acknowledgement client.
+commands:
+  breezydeliveries:
+    description: Check or poll the store delivery service.
+    usage: /breezydeliveries <status|poll>
+    permission: breezydeliveries.admin
+permissions:
+  breezydeliveries.admin:
+    default: op
