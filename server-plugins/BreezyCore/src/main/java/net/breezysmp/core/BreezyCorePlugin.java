@@ -3459,7 +3459,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         inventory.setItem(36, settingItem(Material.BARRIER, "§c§lBLOCKED", "§7Left: unblock"));
         Set<String> friendIds = new HashSet<>(social.getStringList("friends." + player.getUniqueId()));
         Set<String> blockedIds = new HashSet<>(social.getStringList("blocked." + player.getUniqueId()));
-        List<Player> onlinePlayers = Bukkit.getOnlinePlayers().stream().filter(other -> !other.equals(player))
+        List<? extends Player> onlinePlayers = Bukkit.getOnlinePlayers().stream().filter(other -> !other.equals(player))
                 .filter(other -> !friendIds.contains(other.getUniqueId().toString()))
                 .filter(other -> !blockedIds.contains(other.getUniqueId().toString()))
                 .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER)).toList();
