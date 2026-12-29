@@ -40,7 +40,7 @@ public final class NativeDialogMenus {
                 .type(DialogType.multiAction(buttons, null, columns)));
     }
 
-    private static boolean isBedrock(Player player) {
+    public static boolean isBedrock(Player player) {
         Plugin floodgate = Bukkit.getPluginManager().getPlugin("Floodgate");
         if (floodgate == null || !floodgate.isEnabled()) return false;
         try {
