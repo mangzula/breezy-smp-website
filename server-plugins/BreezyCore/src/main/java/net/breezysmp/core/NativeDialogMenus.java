@@ -3,6 +3,7 @@ package net.breezysmp.core;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
 import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.body.DialogBody;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
@@ -154,6 +155,22 @@ public final class NativeDialogMenus {
                 }).build());
     }
 
+    public static void openInfo(Player player, String title, String content) {
+        if (isBedrock(player)) {
+            sendBedrock(player, SimpleForm.builder().title(title).content(content)
+                    .button("Back to Menu")
+                    .validResultHandler(response -> bedrockCommand(player, "menu"))
+                    .build());
+            return;
+        }
+        Dialog info = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text(title))
+                        .body(List.of(DialogBody.plainMessage(Component.text(content), 360)))
+                        .canCloseWithEscape(true).build())
+                .type(DialogType.multiAction(List.of(button("Back to Menu", "menu")), null, 1)));
+        player.showDialog(info);
+    }
+
     public static void openSettings(Player player) {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Breezy Settings")
@@ -191,6 +208,8 @@ public final class NativeDialogMenus {
             case "chat" -> new String[]{"public-chat", "pm-enabled"};
             case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
             case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
+            case "visuals" -> new String[]{"rank-tags"};
+            case "privacy" -> new String[]{"friend-requests"};
             case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins",
                     "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
             default -> new String[]{};
