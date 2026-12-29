@@ -96,7 +96,7 @@ public final class NativeDialogMenus {
         int start = safePage * pageSize;
         for (int i = start; i < Math.min(names.size(), start + pageSize); i++) {
             String homeName = names.get(i);
-            form.button("§e" + homeName, response -> openHomeActions(player, homeName));
+            form.button("§e" + homeName, null, response -> openHomeActions(player, homeName));
         }
         if (safePage > 0) {
             form.button("Previous Page", null, response -> bedrockCommand(player, "home page " + (safePage - 1)));
@@ -111,7 +111,7 @@ public final class NativeDialogMenus {
                 newName = "home" + suffix;
             }
             String chosenName = newName;
-            form.button("Create Home (" + chosenName + ")", response -> bedrockCommand(player, "sethome " + chosenName));
+            form.button("Create Home (" + chosenName + ")", null, response -> bedrockCommand(player, "sethome " + chosenName));
         }
         form.button("Back to Menu", null, response -> bedrockCommand(player, "menu"));
         sendBedrock(player, form.build());
@@ -205,9 +205,9 @@ public final class NativeDialogMenus {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Settings • PvP")
                     .content("Teleport request preferences.")
-                    .button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"),
+                    .button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"), null,
                             response -> bedrockCommand(player, "settings toggle tpa-confirmation pvp"))
-                    .button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"),
+                    .button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"), null,
                             response -> bedrockCommand(player, "settings toggle tpa-enabled pvp"))
                     .button("Back to Settings", null, response -> bedrockCommand(player, "settings"))
                     .build());
