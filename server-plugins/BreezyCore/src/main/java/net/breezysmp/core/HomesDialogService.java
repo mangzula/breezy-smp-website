@@ -26,7 +26,7 @@ public final class HomesDialogService {
             String label = "🏡  " + home.name().toUpperCase() + "  •  " + dimension
                     + "\n📍  " + (int)Math.floor(home.x()) + ", " + (int)Math.floor(home.y()) + ", "
                     + (int)Math.floor(home.z()) + slot;
-            buttons.add(button(label, "/home " + home.name()));
+            buttons.add(button(label, "/home manage " + home.name()));
         }
         if (homes.size() < limit) {
             buttons.add(button("➕  SET A HOME\nSave your current location", "/sethome"));
