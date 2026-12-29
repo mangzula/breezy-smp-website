@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.45'
+version: '0.1.46'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -76,7 +76,7 @@ commands:
     permission: breezycore.friends
   settings:
     description: Open player settings.
-    usage: /settings
+    usage: /settings [category <name>|toggle <setting>]
     permission: breezycore.settings
   team:
     description: Create and manage teams.
