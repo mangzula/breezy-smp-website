@@ -71,4 +71,19 @@ public final class NativeDialogMenus {
                 button("Back to Menu", "menu")
         ), 1));
     }
+
+    public static void openPvpSettings(Player player, boolean confirmationEnabled, boolean requestsEnabled) {
+        player.showDialog(dialog("Settings • PvP", List.of(
+                button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"), "settings toggle tpa-confirmation"),
+                button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"), "settings toggle tpa-enabled"),
+                button("Back to Settings", "settings")
+        ), 1));
+    }
+
+    public static void openTpaRequest(Player target, String requesterName) {
+        target.showDialog(dialog("Teleport Request • " + requesterName, List.of(
+                button("Accept", "tpaccept"),
+                button("Decline", "tpdeny")
+        ), 2));
+    }
 }
