@@ -3350,6 +3350,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void applyPlayerVisibility(Player viewer) {
+        boolean hidden = social.getBoolean("settings." + viewer.getUniqueId() + ".players-hidden", false);
+        for (Player other : Bukkit.getOnlinePlayers()) {
+            if (other.equals(viewer)) continue;
+            if (hidden) viewer.hidePlayer(this, other);
+            else viewer.showPlayer(this, other);
+        }
+    }
+
+    @EventHandler
+    public void onSettingsVisibilityJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::applyPlayerVisibility));
+    }
+
     private boolean settingsCommand(CommandSender sender) {
         return settingsCommand(sender, new String[0]);
     }
@@ -3361,7 +3375,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 openSettingsCategory(player, args[1].toLowerCase(Locale.ROOT));
             } else {
                 settingsDialogs.openCategory(player, args[1], key -> social.getBoolean(
-                        "settings." + player.getUniqueId() + "." + key, !key.equals("tpauto")));
+                        "settings." + player.getUniqueId() + "." + key, !key.equals("tpauto") && !key.equals("players-hidden")));
             }
             return true;
         }
@@ -3369,19 +3383,20 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts", "payment-alerts",
                     "auction-alerts", "order-alerts", "tpa-enabled", "tpauto", "hostile-spawning",
-                    "phantom-spawning", "scoreboard-enabled");
+                    "phantom-spawning", "scoreboard-enabled", "players-hidden");
             if (!allowed.contains(key)) { player.sendMessage("§cUnknown setting."); return true; }
             String path = "settings." + player.getUniqueId() + "." + key;
-            boolean enabled = !social.getBoolean(path, !key.equals("tpauto"));
+            boolean enabled = !social.getBoolean(path, !key.equals("tpauto") && !key.equals("players-hidden"));
             social.set(path, enabled);
             saveSocial();
             if (key.equals("scoreboard-enabled")) updateScoreboard(player);
+            if (key.equals("players-hidden")) Bukkit.getOnlinePlayers().forEach(this::applyPlayerVisibility);
             if (args.length >= 3) {
                 String category = args[2].toLowerCase(Locale.ROOT);
                 if (settingsDialogs.isBedrock(player)) openSettingsCategory(player, category);
                 else settingsDialogs.openCategory(player, category,
                         setting -> social.getBoolean("settings." + player.getUniqueId() + "." + setting,
-                                !setting.equals("tpauto")));
+                                !setting.equals("tpauto") && !setting.equals("players-hidden")));
             } else {
                 player.sendMessage("§e" + key.replace('-', ' ') + ": " + (enabled ? "§aON" : "§cOFF"));
             }
