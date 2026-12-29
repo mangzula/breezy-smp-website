@@ -73,8 +73,8 @@ public final class SettingsDialogService {
             default -> { openMain(player, enabled); return; }
         }
         buttons.add(button("⬅  Back to Settings", "/settings"));
-        player.showDialog(dialog("Breezy SMP • " + title(category),
-                "Tap a setting to switch it. Your choice saves automatically."), buttons));
+        player.showDialog(dialog("✦  BREEZY SMP  •  " + title(category).toUpperCase(),
+                "Tap a setting to switch it. Your choice saves automatically.", buttons));
     }
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
