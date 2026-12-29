@@ -15,6 +15,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -101,7 +104,7 @@ public final class BreezyDeliveriesPlugin extends JavaPlugin {
         CompletableFuture<String> result = new CompletableFuture<>();
         Bukkit.getScheduler().runTask(this, () -> {
             try {
-                result.complete(core.processStoreDelivery(id, uuid, product, quantity));
+                result.complete(grantProduct(id, uuid, product, quantity));
             } catch (Throwable throwable) {
                 result.completeExceptionally(throwable);
             }
@@ -119,6 +122,57 @@ public final class BreezyDeliveriesPlugin extends JavaPlugin {
             return;
         }
         acknowledge(token, base, id, status);
+    }
+
+    private String grantProduct(String deliveryId, String rawUuid, String productId, int quantity) {
+        if (quantity < 1 || quantity > 10) return "NEEDS_MANUAL_REVIEW";
+        UUID uuid = parseUuid(rawUuid);
+        if (uuid == null || productId == null || productId.isBlank()) return "NEEDS_MANUAL_REVIEW";
+
+        String testType = switch (productId) {
+            case "test-combat" -> "combat";
+            case "test-elite" -> "elite";
+            case "test-breeze" -> "breeze";
+            default -> null;
+        };
+        if (testType != null) return core.grantSandboxTestKeys(deliveryId, uuid, testType, quantity);
+
+        String rank = switch (productId) {
+            case "rank-breeze-perm" -> "breeze";
+            case "rank-gust-perm" -> "gust";
+            case "rank-storm-perm" -> "storm";
+            default -> null;
+        };
+        if (rank != null) {
+            if (quantity != 1) return "NEEDS_MANUAL_REVIEW";
+            return core.grantStoreRank(deliveryId, uuid, rank);
+        }
+
+        int perPack = switch (productId) {
+            case "mc-starter" -> 500;
+            case "mc-silver" -> 1200;
+            case "mc-gold" -> 2800;
+            case "mc-diamond" -> 6000;
+            case "mc-mega" -> 13000;
+            default -> 0;
+        };
+        if (perPack == 0) return "NEEDS_MANUAL_REVIEW";
+        try {
+            return core.grantStoreMangcoins(deliveryId, uuid, Math.multiplyExact(perPack, quantity));
+        } catch (ArithmeticException exception) {
+            return "NEEDS_MANUAL_REVIEW";
+        }
+    }
+
+    private UUID parseUuid(String rawUuid) {
+        if (rawUuid == null) return null;
+        String compact = rawUuid.replace("-", "").toLowerCase(Locale.ROOT);
+        if (!compact.matches("[0-9a-f]{32}")) return null;
+        String canonical = compact.substring(0, 8) + "-" + compact.substring(8, 12) + "-"
+                + compact.substring(12, 16) + "-" + compact.substring(16, 20) + "-"
+                + compact.substring(20, 32);
+        try { return UUID.fromString(canonical); }
+        catch (IllegalArgumentException ignored) { return null; }
     }
 
     private String stringField(JsonObject object, String key) {
