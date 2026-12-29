@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.62'
+version: '0.1.63'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -63,8 +63,9 @@ commands:
     aliases: [history]
     permission: breezycore.transactions
   friend:
-    description: Manage your Breezy SMP friends.
+    description: Manage your Breezy SMP friends and follow requests.
     usage: /friend <add|accept|remove|list> [player]
+    aliases: [friends]
     permission: breezycore.friends
   follow:
     description: Send a Breezy SMP friend request.
