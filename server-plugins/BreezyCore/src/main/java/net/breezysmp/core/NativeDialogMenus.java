@@ -96,7 +96,7 @@ public final class NativeDialogMenus {
         int start = safePage * pageSize;
         for (int i = start; i < Math.min(names.size(), start + pageSize); i++) {
             String homeName = names.get(i);
-            form.button("§e" + homeName, response -> bedrockCommand(player, "home " + homeName));
+            form.button("§e" + homeName, response -> openHomeActions(player, homeName));
         }
         if (safePage > 0) {
             form.button("Previous Page", response -> bedrockCommand(player, "home page " + (safePage - 1)));
@@ -105,10 +105,31 @@ public final class NativeDialogMenus {
             form.button("Next Page", response -> bedrockCommand(player, "home page " + (safePage + 1)));
         }
         if (names.size() < homeLimit) {
-            form.button("Create Home", response -> bedrockCommand(player, "sethome"));
+            String newName = "home1";
+            while (names.contains(newName)) {
+                int suffix = Integer.parseInt(newName.substring(4)) + 1;
+                newName = "home" + suffix;
+            }
+            String chosenName = newName;
+            form.button("Create Home (" + chosenName + ")", response -> bedrockCommand(player, "sethome " + chosenName));
         }
         form.button("Back to Menu", response -> bedrockCommand(player, "menu"));
         sendBedrock(player, form.build());
+    }
+
+    private static void openHomeActions(Player player, String homeName) {
+        sendBedrock(player, SimpleForm.builder().title("Home • " + homeName)
+                .content("Choose an action for this home.")
+                .button("Teleport", response -> bedrockCommand(player, "home " + homeName))
+                .button("Rename", response -> player.sendMessage("§eRename this home with: /home rename " + homeName + " <new-name>"))
+                .button("Delete", response -> sendBedrock(player, SimpleForm.builder()
+                        .title("Delete Home")
+                        .content("Delete '" + homeName + "'? This cannot be undone.")
+                        .button("Confirm Delete", confirm -> bedrockCommand(player, "delhome " + homeName))
+                        .button("Cancel", cancel -> bedrockCommand(player, "home"))
+                        .build()))
+                .button("Back to Homes", response -> bedrockCommand(player, "home"))
+                .build());
     }
 
     public static void openSettings(Player player) {
