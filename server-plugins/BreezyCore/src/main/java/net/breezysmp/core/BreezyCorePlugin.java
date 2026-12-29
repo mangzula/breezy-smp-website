@@ -990,7 +990,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private static final class EconomyGuiHolder implements org.bukkit.inventory.InventoryHolder {
-        final String type; final List<String> ids; final List<Integer> sourceSlots; String selectedId;
+        final String type; final List<String> ids; final List<Integer> sourceSlots; String selectedId; String searchTerm = "";
         EconomyGuiHolder(String type,List<String> ids,List<Integer> sourceSlots){this.type=type;this.ids=ids;this.sourceSlots=sourceSlots;}
         @Override public Inventory getInventory(){return null;}
     }
@@ -1062,6 +1062,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         if (signLocation != null)
             player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+        if ("auction-search".equals(inputType)) {
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (!player.isOnline()) return;
+                openAuctionGui(player, input);
+            });
+            return;
+        }
         if (!"auction-price".equals(inputType)) return;
         Bukkit.getScheduler().runTask(this, () -> {
             GuiCreationDraft draft = pendingGuiCreations.get(playerId);
@@ -1177,31 +1184,111 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void openAuctionGui(Player p) {
-        expireAuctions(); List<String> ids=new ArrayList<>();
-        EconomyGuiHolder h=new EconomyGuiHolder("ah",ids,new ArrayList<>());
-        Inventory inv=Bukkit.createInventory(h,54,"§8Breezy Auction House");
-        List<String> ordered=new ArrayList<>(auctionListings().getKeys(false));
-        ordered.sort((a,b)->money(auctions.getString("listings."+b+".price","0")).compareTo(money(auctions.getString("listings."+a+".price","0"))));
-        int slot=0;long now=Instant.now().toEpochMilli();
-        for(String id:ordered){
-            String root="listings."+id;
-            if(auctions.getLong(root+".expires",Long.MAX_VALUE)<=now)continue;
-            ItemStack item=auctions.getItemStack(root+".item");if(item==null||slot>=45)continue;
-            ItemStack shown=item.clone();ItemMeta meta=shown.getItemMeta();
-            BigDecimal total=money(auctions.getString(root+".price","0"));
-            BigDecimal unit=total.divide(BigDecimal.valueOf(Math.max(1,item.getAmount())),4,RoundingMode.HALF_UP);
-            meta.setLore(List.of("§7Listing: §f#"+id,"§7Total: §a"+formatCompact(total),"§7Unit: §a"+formatCompact(unit),
-                    "§7Seller: §f"+auctions.getString(root+".seller-name","Unknown"),"§eClick to purchase"));
-            shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
+        openAuctionGui(p, "");
+    }
+
+    private void openAuctionGui(Player p, String searchTerm) {
+        expireAuctions();
+        String filter = searchTerm == null ? "" : searchTerm.trim().toLowerCase(Locale.ROOT);
+        List<String> ids = new ArrayList<>();
+        EconomyGuiHolder holder = new EconomyGuiHolder("ah", ids, new ArrayList<>());
+        holder.searchTerm = filter;
+        Inventory inv = Bukkit.createInventory(holder, 54, "§8Breezy Auction House");
+        List<String> ordered = new ArrayList<>(auctionListings().getKeys(false));
+        ordered.sort((a,b) -> money(auctions.getString("listings."+b+".price","0"))
+                .compareTo(money(auctions.getString("listings."+a+".price","0"))));
+        int slot = 0;
+        long now = Instant.now().toEpochMilli();
+        for (String id : ordered) {
+            String root = "listings." + id;
+            if (auctions.getLong(root + ".expires", Long.MAX_VALUE) <= now) continue;
+            ItemStack item = auctions.getItemStack(root + ".item");
+            if (item == null) continue;
+            String materialName = item.getType().name().toLowerCase(Locale.ROOT);
+            ItemMeta itemMeta = item.getItemMeta();
+            String customName = itemMeta != null && itemMeta.hasDisplayName()
+                    ? org.bukkit.ChatColor.stripColor(itemMeta.getDisplayName()).toLowerCase(Locale.ROOT) : "";
+            if (!filter.isEmpty() && !materialName.contains(filter) && !customName.contains(filter)) continue;
+            if (slot >= 45) break;
+            ItemStack shown = item.clone();
+            ItemMeta meta = shown.getItemMeta();
+            BigDecimal total = money(auctions.getString(root + ".price", "0"));
+            BigDecimal unit = total.divide(BigDecimal.valueOf(Math.max(1, item.getAmount())), 4, RoundingMode.HALF_UP);
+            meta.setLore(List.of("§7Listing: §f#" + id, "§7Total: §a" + formatCompact(total),
+                    "§7Unit: §a" + formatCompact(unit),
+                    "§7Seller: §f" + auctions.getString(root + ".seller-name", "Unknown"),
+                    "§eClick to review purchase"));
+            shown.setItemMeta(meta);
+            inv.setItem(slot++, shown);
+            ids.add(id);
         }
-        ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
-        im.setLore(List.of("§7Click any listing to buy it instantly.","§7Use CREATE LISTING below to sell an item."));
-        info.setItemMeta(im);inv.setItem(49,info);
-        inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING", List.of("§7Open the listing creation menu.", "§7Hold the item you want to sell.")));
-        ItemStack listingsButton=new ItemStack(Material.CHEST);ItemMeta lm=listingsButton.getItemMeta();
-        lm.setDisplayName("§e§lMY LISTINGS");lm.setLore(List.of("§7View your active and expired listings."));
-        listingsButton.setItemMeta(lm);inv.setItem(53,listingsButton);
+        if (ids.isEmpty()) {
+            inv.setItem(22, guiButton(Material.PAPER, "§7No matching listings",
+                    List.of(filter.isEmpty() ? "§7The auction house is empty." : "§7Try another item name.")));
+        }
+        inv.setItem(45, guiButton(Material.COMPASS, "§b§lSEARCH ITEMS",
+                List.of("§7Search by item name.", "§eClick to type in a sign.",
+                        "§7Current: " + (filter.isEmpty() ? "All items" : filter))));
+        inv.setItem(46, guiButton(Material.BARRIER, "§c§lCLEAR SEARCH", List.of("§7Show every active listing.")));
+        inv.setItem(49, guiButton(Material.BOOK, "§6§lAUCTION HOUSE",
+                List.of("§7Select a listing to review it.", "§7Purchase requires confirmation.",
+                        "§7Offline sellers are shown by their listing name.")));
+        inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING",
+                List.of("§7Hold the item you want to sell.", "§7Set the total price using sign input.")));
+        inv.setItem(53, guiButton(Material.CHEST, "§e§lMY LISTINGS",
+                List.of("§7View your active and expired listings.")));
         p.openInventory(inv);
+    }
+
+    private void openAuctionPurchaseConfirm(Player player, String id, String searchTerm) {
+        String root = "listings." + id;
+        ItemStack item = auctions.getItemStack(root + ".item");
+        if (!auctionListings().contains(id) || item == null
+                || auctions.getLong(root + ".expires", Long.MAX_VALUE) <= Instant.now().toEpochMilli()) {
+            player.sendMessage("§cThat listing is no longer available.");
+            openAuctionGui(player, searchTerm);
+            return;
+        }
+        EconomyGuiHolder holder = new EconomyGuiHolder("ahconfirm", new ArrayList<>(), new ArrayList<>());
+        holder.selectedId = id;
+        holder.searchTerm = searchTerm == null ? "" : searchTerm;
+        Inventory inv = Bukkit.createInventory(holder, 27, "§8Confirm Auction Purchase");
+        ItemStack preview = item.clone();
+        ItemMeta meta = preview.getItemMeta();
+        BigDecimal price = money(auctions.getString(root + ".price", "0"));
+        meta.setLore(List.of("§7Seller: §f" + auctions.getString(root + ".seller-name", "Unknown"),
+                "§7Price: §a" + formatCompact(price), "§7This purchase is final."));
+        preview.setItemMeta(meta);
+        inv.setItem(4, preview);
+        inv.setItem(11, guiButton(Material.LIME_CONCRETE, "§a§lCONFIRM PURCHASE",
+                List.of("§7Buy this item for " + formatCompact(price) + ".")));
+        inv.setItem(15, guiButton(Material.BARRIER, "§c§lCANCEL",
+                List.of("§7Return to the auction house.")));
+        player.openInventory(inv);
+    }
+
+    private void openAuctionSearchSign(Player player) {
+        Location signLocation = player.getLocation().getBlock().getLocation().add(0, 2, 0);
+        pendingSignInputs.put(player.getUniqueId(), "auction-search");
+        pendingSignLocations.put(player.getUniqueId(), signLocation);
+        player.sendBlockChange(signLocation, Material.OAK_SIGN.createBlockData());
+        player.sendMessage("§eEnter an item name on the first line. Example: diamond");
+        try {
+            player.openVirtualSign(signLocation, Side.FRONT);
+        } catch (RuntimeException exception) {
+            pendingSignInputs.remove(player.getUniqueId());
+            pendingSignLocations.remove(player.getUniqueId());
+            player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+            player.sendMessage("§cCould not open sign input. Please try again.");
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!"auction-search".equals(pendingSignInputs.get(player.getUniqueId()))) return;
+            pendingSignInputs.remove(player.getUniqueId());
+            Location oldLocation = pendingSignLocations.remove(player.getUniqueId());
+            if (player.isOnline() && oldLocation != null)
+                player.sendBlockChange(oldLocation, oldLocation.getBlock().getBlockData());
+        }, 20L * 60L);
     }
 
     private void openMyAuctionListings(Player p) {
@@ -1338,7 +1425,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
         if(raw<0||raw>=e.getView().getTopInventory().getSize())return;
         if(h.type.equals("ah")){
-            if(raw==48) {
+            if(raw==45) openAuctionSearchSign(p);
+            else if(raw==46) openAuctionGui(p, "");
+            else if(raw==48) {
                 ItemStack hand = p.getInventory().getItemInMainHand();
                 if(hand==null||hand.getType().isAir()) { p.sendMessage("§cHold the item you want to list first."); return; }
                 GuiCreationDraft draft = new GuiCreationDraft("auction");
@@ -1347,8 +1436,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 openAuctionCreationGui(p);
             } else if(raw==53)openMyAuctionListings(p);
             else if(raw<h.ids.size()) {
-                if (purchaseAuction(p, h.ids.get(raw))) openAuctionGui(p);
+                openAuctionPurchaseConfirm(p, h.ids.get(raw), h.searchTerm);
             }
+        }
+        else if(h.type.equals("ahconfirm")) {
+            if(raw==11) {
+                if(h.selectedId==null) return;
+                if(purchaseAuction(p,h.selectedId)) openAuctionGui(p,h.searchTerm);
+                else openAuctionGui(p,h.searchTerm);
+            } else if(raw==15) openAuctionGui(p,h.searchTerm);
         }
         else if(h.type.equals("ahmine")){
             if(raw<h.ids.size()){
