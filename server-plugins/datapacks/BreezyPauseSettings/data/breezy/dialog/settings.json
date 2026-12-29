@@ -76,6 +76,16 @@
         "action": "run_command",
         "command": "/settings category scoreboard"
       }
+    },
+    {
+      "label": {
+        "text": "General"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category general"
+      }
     }
   ]
 }
