@@ -22,7 +22,7 @@ Implemented source foundations include:
 Money spending is gated on the player having earned Money. The earned flag is persisted separately from the balance, so receiving a payment alone does not unlock spending.
 
 ## BreezyDeliveries
-Independent website store-delivery queue client. Polls the authenticated `/api/store/deliveries` endpoint, leases pending deliveries, delegates item/currency/rank grants to BreezyCore's economy API on the server thread, and acknowledges only final statuses. The Core-side delivery ID ledger is durable and prevents duplicate grants if an acknowledgement fails.
+Independent website store-delivery queue client. Polls the authenticated `/api/store/deliveries` endpoint, leases pending deliveries, maps products and delegates currency/rank/test-key grants to BreezyCore's economy API on the server thread, and acknowledges only final statuses. The Core-side delivery ID ledger is durable and prevents duplicate grants if an acknowledgement fails.
 
 Configure `breezy_store_token` as a server environment variable (preferred), or set `delivery-token` in `plugins/BreezyDeliveries/config.yml`. The plugin depends on BreezyCore and has `/breezydeliveries status|poll` for diagnostics. Keep the token secret; never commit it.
 
@@ -37,6 +37,6 @@ Independent staff role, moderation, reports, and audit storage. It does not stor
 - PayPal remains Sandbox-only. Do not enable Live payments.
 
 ## Release status
-This is a development build, not a live-server release. The CI workflow compiles and packages both JARs, but a successful compile is not proof of runtime compatibility. Before installation, test on a staging Paper 1.21.11 / Java 25 server, verify persistence across restarts, audit all permission paths, and complete the Sandbox delivery tests. Do not install these builds on the live server yet.
+This is a development build, not a live-server release. The CI workflow compiles and packages all three plugin JARs, but a successful compile is not proof of runtime compatibility. Before installation, test on a staging Paper 1.21.11 / Java 25 server, verify persistence across restarts, audit all permission paths, and complete the Sandbox delivery tests. Do not install these builds on the live server yet.
 
 The `/shop` design and implementation remain deferred until the other systems are complete.
