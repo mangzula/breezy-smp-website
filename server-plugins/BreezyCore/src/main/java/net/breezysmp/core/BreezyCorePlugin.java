@@ -3836,7 +3836,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             case "scoreboard" -> {
                 inventory = settingsBase(SETTINGS_SCOREBOARD, "§7Customize your sidebar");
-                inventory.setItem(22, settingToggle(id, "scoreboard-enabled", "Scoreboard", Material.OAK_SIGN));
+                inventory.setItem(19, settingToggle(id, "scoreboard-enabled", "Scoreboard Sidebar", Material.OAK_SIGN));
+                inventory.setItem(21, settingToggle(id, "scoreboard-money", "Show Money", Material.GOLD_INGOT));
+                inventory.setItem(23, settingToggle(id, "scoreboard-mangcoins", "Show Mangcoins", Material.SUNFLOWER));
+                inventory.setItem(25, settingToggle(id, "scoreboard-players", "Show Player Count", Material.PLAYER_HEAD));
+                inventory.setItem(31, settingToggle(id, "scoreboard-rank", "Show Rank", Material.NAME_TAG));
             }
             default -> { settingsCommand(player); return; }
         }
@@ -3882,7 +3886,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case SETTINGS_GAMEPLAY -> switch (slot) { case 20 -> "hostile-spawning"; case 22 -> "phantom-spawning"; default -> null; };
             case SETTINGS_PVP -> slot == 22 ? "tpa-enabled" : null;
             case SETTINGS_PRIVACY -> slot == 22 ? "pm-enabled" : null;
-            case SETTINGS_SCOREBOARD -> slot == 22 ? "scoreboard-enabled" : null;
+            case SETTINGS_SCOREBOARD -> switch (slot) {
+                case 19 -> "scoreboard-enabled"; case 21 -> "scoreboard-money";
+                case 23 -> "scoreboard-mangcoins"; case 25 -> "scoreboard-players";
+                case 31 -> "scoreboard-rank"; default -> null;
+            };
             default -> null;
         };
         if (key == null) return;
@@ -3890,7 +3898,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean enabled = !social.getBoolean(path, true);
         social.set(path, enabled);
         saveSocial();
-        if (key.equals("scoreboard-enabled")) {
+        if (key.startsWith("scoreboard-")) {
             if (enabled) createScoreboard(player);
             else {
                 var manager = Bukkit.getScoreboardManager();
