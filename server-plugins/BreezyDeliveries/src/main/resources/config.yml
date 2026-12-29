@@ -1,0 +1,6 @@
+# Keep secrets out of this file when possible. The breezy_store_token environment
+# variable takes precedence over delivery-token.
+api-base-url: "https://breezy-smp.pages.dev"
+delivery-token: ""
+poll-seconds: 60
+batch-limit: 20

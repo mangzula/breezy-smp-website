@@ -340,8 +340,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollStoreOrders, 40L,
-                Math.max(20L, getConfig().getLong("website.store-poll-seconds", 60L) * 20L));
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollSubscriptions, 80L,
                 Math.max(1200L, getConfig().getLong("website.subscription-poll-seconds", 60L) * 20L));
         progress = new ProgressService(this);
@@ -1653,9 +1651,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
-            case "daily" -> dailyCommand(sender);
-            case "rewards" -> rewardsCommand(sender);
-            case "weekly" -> weeklyCommand(sender);
             case "rank" -> {
                 if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
                     if (!sender.hasPermission("breezycore.admin")) {
@@ -3780,45 +3775,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         for (Player player : Bukkit.getOnlinePlayers()) updateScoreboard(player);
     }
 
-    private void pollStoreOrders() {
-        String base = getConfig().getString("website.api-base-url", "https://breezy-smp.pages.dev").replaceAll("/+$", "");
-        String token = getConfig().getString("website.store-token", "").trim();
-        if (base.isBlank() || token.isBlank()) return;
-        try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/store/deliveries?limit=20"))
-                    .timeout(Duration.ofSeconds(15))
-                    .header("Authorization", "Bearer " + token)
-                    .header("Accept", "application/json")
-                    .GET().build();
-            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                getLogger().warning("Store delivery queue returned HTTP " + response.statusCode() + ".");
-                return;
-            }
-            JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
-            JsonArray pending = root.has("deliveries") && root.get("deliveries").isJsonArray()
-                    ? root.getAsJsonArray("deliveries") : new JsonArray();
-            for (JsonElement element : pending) {
-                if (!element.isJsonObject()) continue;
-                JsonObject delivery = element.getAsJsonObject();
-                CompletableFuture<String> processed = new CompletableFuture<>();
-                Bukkit.getScheduler().runTask(this, () -> {
-                    try { processed.complete(processStoreDelivery(delivery)); }
-                    catch (Exception exception) { processed.complete("NEEDS_MANUAL_REVIEW"); }
-                });
-                String status;
-                try { status = processed.get(20, TimeUnit.SECONDS); }
-                catch (Exception exception) {
-                    getLogger().warning("Timed out processing a store delivery.");
-                    continue;
-                }
-                acknowledgeStoreDelivery(token, base, delivery, status);
-            }
-        } catch (Exception exception) {
-            getLogger().warning("Could not poll the Breezy SMP store queue: " + exception.getClass().getSimpleName());
-        }
-    }
-
     public void showSandboxTestKeys(Player player) {
         UUID uuid = player.getUniqueId();
         player.sendMessage("§eSandbox test keys (separate from normal crate keys):");
@@ -3827,147 +3783,94 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private String processStoreDelivery(JsonObject delivery) {
-        if (!delivery.has("delivery_id") || !delivery.has("minecraft_uuid")
-                || !delivery.has("product_id") || !delivery.has("quantity")) {
-            return "NEEDS_MANUAL_REVIEW";
-        }
+    /**
+     * Economy-side API used by BreezyDeliveries. The delivery plugin owns HTTP polling;
+     * Core owns the actual balances/ranks and the durable idempotency marker.
+     */
+    private boolean storeDeliveryAlreadyProcessed(String deliveryId) {
+        return mangcoinsConfig.getBoolean("store-delivered." + deliveryId, false);
+    }
 
-        String deliveryId = delivery.get("delivery_id").getAsString();
-        if (!deliveryId.matches("[A-Za-z0-9_:-]{1,128}")) return "NEEDS_MANUAL_REVIEW";
-        String deliveredPath = "store-delivered." + deliveryId;
-        if (mangcoinsConfig.getBoolean(deliveredPath, false)) return "DELIVERED";
+    private boolean validStoreDeliveryId(String deliveryId) {
+        return deliveryId != null && deliveryId.matches("[A-Za-z0-9:_-]{8,180}");
+    }
 
-        UUID uuid;
-        try {
-            String rawUuid = delivery.get("minecraft_uuid").getAsString().replace("-", "").toLowerCase(Locale.ROOT);
-            if (!rawUuid.matches("[0-9a-f]{32}")) return "NEEDS_MANUAL_REVIEW";
-            String canonicalUuid = rawUuid.substring(0, 8) + "-"
-                    + rawUuid.substring(8, 12) + "-"
-                    + rawUuid.substring(12, 16) + "-"
-                    + rawUuid.substring(16, 20) + "-"
-                    + rawUuid.substring(20, 32);
-            uuid = UUID.fromString(canonicalUuid);
-        } catch (IllegalArgumentException exception) {
-            return "NEEDS_MANUAL_REVIEW";
-        }
-
-        String productId = delivery.get("product_id").getAsString();
-        int quantity = delivery.get("quantity").getAsInt();
-        if (quantity < 1 || quantity > 10) return "NEEDS_MANUAL_REVIEW";
-
-        // Sandbox-only test keys are separate from the random crate key balances.
-        String testType = switch (productId) {
-            case "test-combat" -> "combat";
-            case "test-elite" -> "elite";
-            case "test-breeze" -> "breeze";
-            default -> null;
-        };
-        if (testType != null) {
-            String path = "sandbox-test-keys." + uuid + "." + testType;
-            int old = mangcoinsConfig.getInt(path, 0);
-            if (old < 0 || old > Integer.MAX_VALUE - quantity) return "NEEDS_MANUAL_REVIEW";
-            mangcoinsConfig.set(path, old + quantity);
-            mangcoinsConfig.set(deliveredPath, true);
-            if (!saveMangcoins()) {
-                mangcoinsConfig.set(path, old);
-                mangcoinsConfig.set(deliveredPath, null);
-                return "NEEDS_MANUAL_REVIEW";
-            }
-            Player online = Bukkit.getPlayer(uuid);
-            if (online != null) online.sendMessage("§aSandbox test keys delivered: " + quantity + " " + testType);
-            getLogger().info("Delivered sandbox test keys " + deliveryId + " to " + uuid);
-            return "DELIVERED";
-        }
-        // Store ranks are independent of staff roles and never grant staff permissions.
-        String rank = switch (productId) {
-            case "rank-breeze-perm" -> "breeze";
-            case "rank-gust-perm" -> "gust";
-            case "rank-storm-perm" -> "storm";
-            default -> null;
-        };
-        if (rank != null) {
-            String path = "store-ranks." + uuid;
-            String previous = mangcoinsConfig.getString(path);
-            int oldTier = switch (previous == null ? "" : previous.trim().toLowerCase(Locale.ROOT)) {
-                case "breeze" -> 1; case "gust" -> 2; case "storm" -> 3; default -> 0;
-            };
-            int newTier = switch (rank) { case "breeze" -> 1; case "gust" -> 2; default -> 3; };
-            // A lower-tier purchase must not downgrade an existing permanent rank.
-            if (newTier > oldTier) mangcoinsConfig.set(path, rank);
-            mangcoinsConfig.set(deliveredPath, true);
-            if (!saveMangcoins()) {
-                mangcoinsConfig.set(path, previous);
-                mangcoinsConfig.set(deliveredPath, null);
-                return "NEEDS_MANUAL_REVIEW";
-            }
-            Player online = Bukkit.getPlayer(uuid);
-            if (online != null) {
-                applyStoreRank(online);
-                online.sendMessage("§aPermanent store rank delivered: §f" + mangcoinsConfig.getString(path));
-            }
-            getLogger().info("Delivered permanent store rank " + rank + " for " + uuid + " (" + deliveryId + ").");
-            return "DELIVERED";
-        }
-        int perPack = switch (productId) {
-            case "mc-starter" -> 500;
-            case "mc-silver" -> 1200;
-            case "mc-gold" -> 2800;
-            case "mc-diamond" -> 6000;
-            case "mc-mega" -> 13000;
-            default -> 0;
-        };
-        if (perPack == 0) return "NEEDS_MANUAL_REVIEW";
-
-        int totalCoins;
-        try {
-            totalCoins = Math.multiplyExact(perPack, quantity);
-        } catch (ArithmeticException exception) {
-            return "NEEDS_MANUAL_REVIEW";
-        }
-        if (totalCoins <= 0) return "NEEDS_MANUAL_REVIEW";
-
+    /**
+     * Economy storage API for BreezyDeliveries. Catalog/product mapping stays in that plugin;
+     * Core owns persistent balances and the idempotency ledger.
+     */
+    public String grantStoreMangcoins(String deliveryId, UUID uuid, int amount) {
+        if (!validStoreDeliveryId(deliveryId) || uuid == null || amount <= 0) return "NEEDS_MANUAL_REVIEW";
+        if (storeDeliveryAlreadyProcessed(deliveryId)) return "DELIVERED";
         int previous = mangcoins.getOrDefault(uuid, 0);
         int updated;
-        try {
-            updated = Math.addExact(previous, totalCoins);
-        } catch (ArithmeticException exception) {
-            return "NEEDS_MANUAL_REVIEW";
-        }
-
+        try { updated = Math.addExact(previous, amount); }
+        catch (ArithmeticException exception) { return "NEEDS_MANUAL_REVIEW"; }
         mangcoins.put(uuid, updated);
         mangcoinsConfig.set("balances." + uuid, updated);
-        mangcoinsConfig.set(deliveredPath, true);
+        mangcoinsConfig.set("store-delivered." + deliveryId, true);
         if (!saveMangcoins()) {
             mangcoins.put(uuid, previous);
             mangcoinsConfig.set("balances." + uuid, previous);
-            mangcoinsConfig.set(deliveredPath, null);
+            mangcoinsConfig.set("store-delivered." + deliveryId, null);
             return "NEEDS_MANUAL_REVIEW";
         }
-
         Player online = Bukkit.getPlayer(uuid);
-        if (online != null) online.sendMessage("§6Store purchase delivered: +" + totalCoins + " Mangcoins.");
-        getLogger().info("Delivered store delivery " + deliveryId + " to linked player " + uuid + ".");
+        if (online != null) online.sendMessage("§6Store purchase delivered: +" + amount + " Mangcoins.");
+        getLogger().info("Delivered store Mangcoins " + deliveryId + " to " + uuid + ".");
         return "DELIVERED";
     }
 
-    private void acknowledgeStoreDelivery(String token, String base, JsonObject delivery, String status) {
-        try {
-            JsonObject payload = new JsonObject();
-            payload.addProperty("deliveryId", delivery.get("delivery_id").getAsString());
-            payload.addProperty("status", status);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/api/store/deliveries/ack"))
-                    .timeout(Duration.ofSeconds(15))
-                    .header("Authorization", "Bearer " + token)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build();
-            HttpResponse<String> response = storeHttp.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) {
-                getLogger().warning("Store delivery acknowledgement returned HTTP " + response.statusCode() + ".");
-            }
-        } catch (Exception exception) {
-            getLogger().warning("Could not acknowledge a store delivery; the local Mangcoin ledger prevents duplicate grants.");
+    public String grantStoreRank(String deliveryId, UUID uuid, String rank) {
+        if (!validStoreDeliveryId(deliveryId) || uuid == null
+                || !Set.of("breeze", "gust", "storm").contains(rank == null ? "" : rank.toLowerCase(Locale.ROOT))) {
+            return "NEEDS_MANUAL_REVIEW";
         }
+        if (storeDeliveryAlreadyProcessed(deliveryId)) return "DELIVERED";
+        rank = rank.toLowerCase(Locale.ROOT);
+        String path = "store-ranks." + uuid;
+        String previous = mangcoinsConfig.getString(path);
+        int oldTier = switch (previous == null ? "" : previous.trim().toLowerCase(Locale.ROOT)) {
+            case "breeze" -> 1; case "gust" -> 2; case "storm" -> 3; default -> 0;
+        };
+        int newTier = switch (rank) { case "breeze" -> 1; case "gust" -> 2; default -> 3; };
+        if (newTier > oldTier) mangcoinsConfig.set(path, rank);
+        mangcoinsConfig.set("store-delivered." + deliveryId, true);
+        if (!saveMangcoins()) {
+            mangcoinsConfig.set(path, previous);
+            mangcoinsConfig.set("store-delivered." + deliveryId, null);
+            return "NEEDS_MANUAL_REVIEW";
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) {
+            applyStoreRank(online);
+            online.sendMessage("§aPermanent store rank delivered: §f" + mangcoinsConfig.getString(path));
+        }
+        getLogger().info("Delivered permanent store rank " + rank + " for " + uuid + " (" + deliveryId + ").");
+        return "DELIVERED";
+    }
+
+    public String grantSandboxTestKeys(String deliveryId, UUID uuid, String type, int quantity) {
+        if (!validStoreDeliveryId(deliveryId) || uuid == null || quantity < 1 || quantity > 10
+                || !Set.of("combat", "elite", "breeze").contains(type == null ? "" : type.toLowerCase(Locale.ROOT))) {
+            return "NEEDS_MANUAL_REVIEW";
+        }
+        if (storeDeliveryAlreadyProcessed(deliveryId)) return "DELIVERED";
+        type = type.toLowerCase(Locale.ROOT);
+        String path = "sandbox-test-keys." + uuid + "." + type;
+        int previous = mangcoinsConfig.getInt(path, 0);
+        if (previous < 0 || previous > Integer.MAX_VALUE - quantity) return "NEEDS_MANUAL_REVIEW";
+        mangcoinsConfig.set(path, previous + quantity);
+        mangcoinsConfig.set("store-delivered." + deliveryId, true);
+        if (!saveMangcoins()) {
+            mangcoinsConfig.set(path, previous);
+            mangcoinsConfig.set("store-delivered." + deliveryId, null);
+            return "NEEDS_MANUAL_REVIEW";
+        }
+        Player online = Bukkit.getPlayer(uuid);
+        if (online != null) online.sendMessage("§aSandbox test keys delivered: " + quantity + " " + type);
+        getLogger().info("Delivered sandbox test keys " + deliveryId + " to " + uuid);
+        return "DELIVERED";
     }
 
     private boolean mangcoinsCommand(CommandSender sender, String[] args) {

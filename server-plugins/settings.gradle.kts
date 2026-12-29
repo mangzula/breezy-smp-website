@@ -1,3 +1,3 @@
 rootProject.name = "breezy-smp-plugins"
 
-include("BreezyCore", "BreezyStaff")
+include("BreezyCore", "BreezyStaff", "BreezyDeliveries")
