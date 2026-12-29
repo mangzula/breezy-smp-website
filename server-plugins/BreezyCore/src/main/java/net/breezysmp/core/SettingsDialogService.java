@@ -9,6 +9,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.key.Key;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Method;
@@ -90,8 +91,8 @@ public final class SettingsDialogService {
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
         boolean active = enabled.test(key);
         String state = active ? " [ ON ]" : "[ OFF ]";
-        Component text = Component.text("•  " + String.format("%-30s", label) + state,
-                active ? NamedTextColor.GREEN : NamedTextColor.GRAY);
+        Component text = Component.text("•  " + String.format("%-38s", label) + state,
+                active ? NamedTextColor.GREEN : NamedTextColor.GRAY).font(Key.key("minecraft:uniform"));
         return ActionButton.builder(text)
                 .action(DialogAction.staticAction(ClickEvent.runCommand("/settings toggle " + key + " " + keyCategory(key))))
                 .build();
@@ -124,7 +125,7 @@ public final class SettingsDialogService {
     }
 
     private ActionButton button(String label, String command) {
-        return ActionButton.builder(Component.text(label, NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
+        return ActionButton.builder(Component.text(label, NamedTextColor.AQUA).font(Key.key("minecraft:uniform")).decoration(TextDecoration.BOLD, true))
                 .action(DialogAction.staticAction(ClickEvent.runCommand(command.startsWith("/") ? command : "/" + command)))
                 .build();
     }
