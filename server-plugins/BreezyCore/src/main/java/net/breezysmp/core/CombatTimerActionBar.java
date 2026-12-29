@@ -25,7 +25,7 @@ public final class CombatTimerActionBar implements Runnable {
             long until = expiry.applyAsLong(player);
             if (until > now) {
                 long seconds = Math.max(1L, (until - now + 999L) / 1000L);
-                player.sendActionBar(Component.text("⚔  §cCOMBAT TAG  §f•  §e" + seconds + "s"));
+                player.sendActionBar(Component.text("⚔  COMBAT TAG  •  " + seconds + "s"));
                 showing.add(player.getUniqueId());
             } else if (showing.remove(player.getUniqueId())) {
                 player.sendActionBar(Component.empty());
