@@ -69,6 +69,10 @@ public final class SettingsDialogService {
                 buttons.add(toggle("Receive Private Messages", "pm-enabled", enabled));
             }
             case "scoreboard" -> buttons.add(toggle("Scoreboard Sidebar", "scoreboard-enabled", enabled));
+                buttons.add(toggle("Show Money", "scoreboard-money", enabled));
+                buttons.add(toggle("Show Mangcoins", "scoreboard-mangcoins", enabled));
+                buttons.add(toggle("Show Player Count", "scoreboard-players", enabled));
+                buttons.add(toggle("Show Rank", "scoreboard-rank", enabled));
             case "general" -> {
                 buttons.add(toggle("Hostile Mob Spawning Preference", "hostile-spawning", enabled));
                 buttons.add(toggle("Phantom Spawning Preference", "phantom-spawning", enabled));
@@ -82,8 +86,8 @@ public final class SettingsDialogService {
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
         boolean active = enabled.test(key);
-        String state = active ? "  •  ON" : "  •  OFF";
-        Component text = Component.text((active ? "●  " : "○  ") + label + state,
+        String state = active ? " [ ON ]" : "[ OFF ]";
+        Component text = Component.text("•  " + label + "                         " + state,
                 active ? NamedTextColor.GREEN : NamedTextColor.GRAY);
         return ActionButton.builder(text)
                 .action(DialogAction.staticAction(ClickEvent.runCommand("/settings toggle " + key + " " + keyCategory(key))))
@@ -96,7 +100,7 @@ public final class SettingsDialogService {
             case "pm-enabled" -> "privacy";
             case "friend-alerts", "payment-alerts", "auction-alerts", "order-alerts" -> "notifications";
             case "tpa-enabled", "tpauto" -> "pvp";
-            case "scoreboard-enabled" -> "scoreboard";
+            case "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank" -> "scoreboard";
             case "players-hidden" -> "visuals";
             case "hostile-spawning", "phantom-spawning" -> "general";
             default -> "privacy";
