@@ -47,7 +47,7 @@ public final class HomesDialogService {
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
                                 Component.text(description))))
                         .build())
-                .type(DialogType.multiAction(buttons, null, 2)));
+                .type(DialogType.multiAction(buttons, null, 2))));
     }
 
     private ActionButton button(String label, String command) {
