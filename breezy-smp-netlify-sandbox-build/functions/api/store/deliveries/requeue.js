@@ -2,7 +2,7 @@ import { json } from "../../../_shared/paypal.js";
 
 async function authorized(request, env) {
   const expected = env.BREEZY_STORE_DELIVERY_TOKEN || "";
-  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!expected || !supplied) return false;
   const encoder = new TextEncoder();
   const [a, b] = await Promise.all([
