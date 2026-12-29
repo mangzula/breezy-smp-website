@@ -23,6 +23,7 @@ import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Team;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
@@ -377,6 +378,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         playerBoards.remove(event.getPlayer().getUniqueId());
         playerObjectives.remove(event.getPlayer().getUniqueId());
         scoreboardLines.remove(event.getPlayer().getUniqueId());
+        Bukkit.getScheduler().runTask(this, this::syncNametagVisibility);
     }
 
     private void processActiveMinutes() {
@@ -1966,6 +1968,27 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         scoreboardLines.put(player.getUniqueId(), new ArrayList<>());
         player.setScoreboard(board);
         updateScoreboard(player);
+        syncNametagVisibility();
+    }
+
+    private void syncNametagVisibility() {
+        var manager = Bukkit.getScoreboardManager();
+        if (manager == null) return;
+        List<Scoreboard> boards = new ArrayList<>();
+        boards.add(manager.getMainScoreboard());
+        boards.addAll(playerBoards.values());
+        for (Scoreboard board : boards) {
+            for (Player target : Bukkit.getOnlinePlayers()) {
+                String compactId = target.getUniqueId().toString().replace("-", "");
+                String teamName = "bzn_" + compactId.substring(0, 10);
+                Team team = board.getTeam(teamName);
+                if (team == null) team = board.registerNewTeam(teamName);
+                if (!team.hasEntry(target.getName())) team.addEntry(target.getName());
+                boolean visible = social.getBoolean("settings." + target.getUniqueId() + ".nametags-visible", true);
+                team.setOption(Team.Option.NAME_TAG_VISIBILITY,
+                        visible ? Team.OptionStatus.ALWAYS : Team.OptionStatus.NEVER);
+            }
+        }
     }
 
     private void refreshScoreboards() {
@@ -2688,7 +2711,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts",
                     "payment-alerts", "auction-alerts", "order-alerts", "tpa-enabled",
-                    "tpa-confirmation", "friend-requests", "rank-tags", "scoreboard-enabled", "scoreboard-money",
+                    "tpa-confirmation", "friend-requests", "rank-tags", "nametags-visible", "scoreboard-enabled", "scoreboard-money",
                     "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer");
             if (!allowed.contains(key)) {
                 player.sendMessage("Unknown setting.");
@@ -2698,6 +2721,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             boolean enabled = !social.getBoolean(path, true);
             social.set(path, enabled);
             saveSocial();
+            if (key.equals("nametags-visible")) syncNametagVisibility();
             if (key.equals("scoreboard-enabled")) {
                 if (enabled) createScoreboard(player);
                 else {
@@ -2719,7 +2743,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "chat" -> new String[]{"public-chat", "pm-enabled"};
                 case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
                 case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
-                case "visuals" -> new String[]{"rank-tags"};
+                case "visuals" -> new String[]{"rank-tags", "nametags-visible"};
                 case "privacy" -> new String[]{"friend-requests"};
                 case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money",
                         "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
