@@ -2691,7 +2691,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             // Keep the real chat sender as the staff member so chat-head clients show
             // the staff member's head. Only replace the visible text prefix with the
             // selected player's name; deliberately do not add angle brackets.
-            event.setFormat("§f" + targetName + " §f%2$s");
+            event.setFormat("§f<" + targetName + "> §f%2$s");
             Bukkit.getScheduler().runTask(this, () -> {
                 Player staff = Bukkit.getPlayer(sender.getUniqueId());
                 staffComposeTargets.remove(sender.getUniqueId());
