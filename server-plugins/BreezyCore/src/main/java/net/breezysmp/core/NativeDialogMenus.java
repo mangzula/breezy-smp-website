@@ -1,0 +1,74 @@
+package net.breezysmp.core;
+
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.Player;
+
+import java.util.List;
+
+/**
+ * Native Java-client menus. Bedrock routing is handled separately by the
+ * platform adapter so Java dialogs are never sent to Bedrock clients.
+ */
+public final class NativeDialogMenus {
+    private NativeDialogMenus() {}
+
+    private static ActionButton button(String label, String command) {
+        return ActionButton.create(
+                Component.text(label),
+                null,
+                220,
+                DialogAction.commandTemplate(command)
+        );
+    }
+
+    private static Dialog dialog(String title, List<ActionButton> buttons, int columns) {
+        return Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text(title))
+                        .canCloseWithEscape(true)
+                        .build())
+                .type(DialogType.multiAction(buttons, null, columns)));
+    }
+
+    public static void openMain(Player player) {
+        player.showDialog(dialog("Breezy SMP", List.of(
+                button("Settings", "settings"),
+                button("Friends", "friend list"),
+                button("Player Stats", "stats"),
+                button("Homes", "home"),
+                button("Close", "menu close")
+        ), 2));
+    }
+
+    public static void openSettings(Player player) {
+        player.showDialog(dialog("Breezy Settings", List.of(
+                button("Chat", "settings chat"),
+                button("Notifications", "settings notifications"),
+                button("PvP", "settings pvp"),
+                button("Visuals", "settings visuals"),
+                button("Privacy", "settings privacy"),
+                button("Scoreboard", "settings scoreboard"),
+                button("Back to Menu", "menu")
+        ), 2));
+    }
+
+    public static void openCategory(Player player, String category) {
+        String title = switch (category.toLowerCase()) {
+            case "chat" -> "Settings • Chat";
+            case "notifications" -> "Settings • Notifications";
+            case "pvp" -> "Settings • PvP";
+            case "visuals" -> "Settings • Visuals";
+            case "privacy" -> "Settings • Privacy";
+            case "scoreboard" -> "Settings • Scoreboard";
+            default -> "Breezy Settings";
+        };
+        player.showDialog(dialog(title, List.of(
+                button("Back to Settings", "settings"),
+                button("Back to Menu", "menu")
+        ), 1));
+    }
+}
