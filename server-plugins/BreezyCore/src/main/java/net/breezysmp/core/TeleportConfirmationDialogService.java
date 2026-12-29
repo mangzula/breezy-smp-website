@@ -6,6 +6,7 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
 import org.bukkit.entity.Player;
 
 import java.util.List;
@@ -32,7 +33,7 @@ public final class TeleportConfirmationDialogService {
 
     private ActionButton button(String label, String command) {
         return ActionButton.builder(Component.text(label))
-                .action(DialogAction.commandTemplate(command.startsWith("/") ? command.substring(1) : command))
+                .action(DialogAction.staticAction(ClickEvent.runCommand(command.startsWith("/") ? command : "/" + command)))
                 .build();
     }
 }
