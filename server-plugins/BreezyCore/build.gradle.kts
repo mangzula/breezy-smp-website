@@ -1,4 +1,4 @@
-version = "0.1.60"
+version = "0.1.61"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.60 refreshes the Java-native homes dialogs.
+// BreezyCore 0.1.61 shows home names only in the Java homes list.
