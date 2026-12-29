@@ -195,12 +195,12 @@ public final class NativeDialogMenus {
         player.showDialog(rename);
     }
 
-    public static void openJavaCreateHome(Player player) {
+    public static void openJavaCreateHome(Player player, String defaultName) {
         Dialog create = Dialog.create(factory -> factory.empty()
                 .base(DialogBase.builder(Component.text("Create Home"))
                         .body(List.of(DialogBody.plainMessage(Component.text("Enter a name for your new home."), 360)))
                         .inputs(List.of(DialogInput.text("new_name", Component.text("Home name"))
-                                .initial("home").maxLength(16).width(240).build()))
+                                .initial(defaultName).maxLength(16).width(240).build()))
                         .canCloseWithEscape(true).build())
                 .type(DialogType.multiAction(List.of(
                         ActionButton.create(Component.text("Create Home"), null, 220,
