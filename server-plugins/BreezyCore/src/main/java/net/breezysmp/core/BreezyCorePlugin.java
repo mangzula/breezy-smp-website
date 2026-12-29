@@ -1698,7 +1698,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpa" -> tpaCommand(sender, args);
             case "tpahere" -> tpaHereCommand(sender, args);
             case "tpauto" -> tpAutoCommand(sender);
-            case "tpaccept" -> tpAcceptCommand(sender);
+            case "tpaccept" -> tpAcceptCommand(sender, args);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
@@ -3154,13 +3154,30 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }, 60L);
     }
 
-    private boolean tpAcceptCommand(CommandSender sender) {
+    private boolean tpAcceptCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(target)) { target.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
-        TpaRequest request = tpaRequests.remove(target.getUniqueId());
+        TpaRequest request = tpaRequests.get(target.getUniqueId());
         if (request == null || request.expiresAt() < System.currentTimeMillis()) {
+            tpaRequests.remove(target.getUniqueId());
             target.sendMessage("You have no active teleport requests."); return true;
         }
+        if (args.length == 0 || !args[0].equalsIgnoreCase("confirm")) {
+            Player requester = Bukkit.getPlayer(request.requester());
+            if (requester == null) {
+                tpaRequests.remove(target.getUniqueId());
+                target.sendMessage("The requester is no longer online.");
+                return true;
+            }
+            if (settingsDialogs.isBedrock(target)) {
+                target.sendMessage("§eConfirm this request with /tpaccept confirm, or deny it with /tpdeny.");
+            } else {
+                new TeleportConfirmationDialogService().open(target, requester.getName(),
+                        request.requesterTeleports());
+            }
+            return true;
+        }
+        tpaRequests.remove(target.getUniqueId());
         acceptTeleportRequest(target, request);
         return true;
     }
@@ -3343,26 +3360,36 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (settingsDialogs.isBedrock(player)) {
                 openSettingsCategory(player, args[1].toLowerCase(Locale.ROOT));
             } else {
-                settingsDialogs.openCategory(player, args[1]);
+                settingsDialogs.openCategory(player, args[1], key -> social.getBoolean(
+                        "settings." + player.getUniqueId() + "." + key, !key.equals("tpauto")));
             }
             return true;
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("toggle")) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("toggle")) {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts", "payment-alerts",
-                    "auction-alerts", "order-alerts", "tpa-enabled", "hostile-spawning",
+                    "auction-alerts", "order-alerts", "tpa-enabled", "tpauto", "hostile-spawning",
                     "phantom-spawning", "scoreboard-enabled");
             if (!allowed.contains(key)) { player.sendMessage("§cUnknown setting."); return true; }
             String path = "settings." + player.getUniqueId() + "." + key;
-            boolean enabled = !social.getBoolean(path, true);
+            boolean enabled = !social.getBoolean(path, !key.equals("tpauto"));
             social.set(path, enabled);
             saveSocial();
             if (key.equals("scoreboard-enabled")) updateScoreboard(player);
-            player.sendMessage("§e" + key.replace('-', ' ') + ": " + (enabled ? "§aON" : "§cOFF"));
+            if (args.length >= 3) {
+                String category = args[2].toLowerCase(Locale.ROOT);
+                if (settingsDialogs.isBedrock(player)) openSettingsCategory(player, category);
+                else settingsDialogs.openCategory(player, category,
+                        setting -> social.getBoolean("settings." + player.getUniqueId() + "." + setting,
+                                !setting.equals("tpauto")));
+            } else {
+                player.sendMessage("§e" + key.replace('-', ' ') + ": " + (enabled ? "§aON" : "§cOFF"));
+            }
             return true;
         }
         if (!settingsDialogs.isBedrock(player)) {
-            settingsDialogs.openMain(player);
+            settingsDialogs.openMain(player, key -> social.getBoolean(
+                    "settings." + player.getUniqueId() + "." + key, !key.equals("tpauto")));
             return true;
         }
         Inventory inventory = settingsBase(SETTINGS_MAIN, "§7Choose a category to personalize");
