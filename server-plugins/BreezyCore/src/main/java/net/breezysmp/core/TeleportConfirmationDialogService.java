@@ -32,7 +32,7 @@ public final class TeleportConfirmationDialogService {
 
     private ActionButton button(String label, String command) {
         return ActionButton.builder(Component.text(label))
-                .action(DialogAction.commandTemplate(command))
+                .action(DialogAction.commandTemplate(command.startsWith("/") ? command.substring(1) : command))
                 .build();
     }
 }
