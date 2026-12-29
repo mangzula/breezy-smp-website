@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.geysermc.floodgate.api.FloodgateApi;
 import org.geysermc.cumulus.form.SimpleForm;
+import org.geysermc.cumulus.form.CustomForm;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -155,7 +156,7 @@ public final class NativeDialogMenus {
                 .validResultHandler(response -> {
                     switch (response.clickedButtonId()) {
                         case 0 -> bedrockCommand(player, "home " + homeName);
-                        case 1 -> player.sendMessage("§eRename this home with: /home rename " + homeName + " <new-name>");
+                        case 1 -> openRenameHome(player, homeName);
                         case 2 -> sendBedrock(player, SimpleForm.builder().title("Delete Home")
                                 .content("Delete '" + homeName + "'? This cannot be undone.")
                                 .button("Confirm Delete").button("Cancel")
@@ -167,6 +168,32 @@ public final class NativeDialogMenus {
                         default -> { }
                     }
                 }).build());
+    }
+
+    private static void openRenameHome(Player player, String oldName) {
+        CustomForm form = CustomForm.builder()
+                .title("Rename Home")
+                .label("Choose a new name for '" + oldName + "'.")
+                .input("New home name", "Letters, numbers, _ or -", oldName)
+                .validResultHandler(response -> {
+                    String newName = response.asInput(0);
+                    if (newName == null) return;
+                    newName = newName.trim().toLowerCase(java.util.Locale.ROOT);
+                    if (!newName.matches("[a-z0-9_-]{1,24}")) {
+                        player.sendMessage("§cUse 1-24 letters, numbers, _ or -.");
+                        return;
+                    }
+                    bedrockCommand(player, "home rename " + oldName + " " + newName);
+                    bedrockCommand(player, "home");
+                })
+                .build();
+        try {
+            if (!FloodgateApi.getInstance().sendForm(player.getUniqueId(), form)) {
+                player.sendMessage("§cCould not open the rename form. Close another form and try again.");
+            }
+        } catch (Throwable ignored) {
+            player.sendMessage("§cCould not open the rename form right now.");
+        }
     }
 
     public static void openInfo(Player player, String title, String content) {
