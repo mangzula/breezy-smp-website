@@ -196,7 +196,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onCommandList(org.bukkit.event.player.PlayerCommandSendEvent event) {
         event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:")
-                || command.equalsIgnoreCase("godmode"));
+                || command.equalsIgnoreCase("godmode")
+                || command.equalsIgnoreCase("god"));
     }
 
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
@@ -322,6 +323,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             org.bukkit.command.PluginCommand registered = getCommand(commandName);
             if (registered != null) registered.setTabCompleter(this::onTabComplete);
         }
+        // Keep the secret admin command executable, but out of /help.
+        Bukkit.getHelpMap().removeTopic("/godmode");
+        Bukkit.getHelpMap().removeTopic("/god");
+        Bukkit.getHelpMap().removeTopic("godmode");
+        Bukkit.getHelpMap().removeTopic("god");
         crates = new CrateService(this);
         crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
