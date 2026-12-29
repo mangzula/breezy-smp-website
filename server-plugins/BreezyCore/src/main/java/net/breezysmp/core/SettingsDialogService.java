@@ -48,7 +48,7 @@ public final class SettingsDialogService {
         switch (category.toLowerCase()) {
             case "chat" -> {
                 buttons.add(toggle("Public Chat", "public-chat", enabled));
-                buttons.add(toggle("Private Messages", "pm-enabled", enabled));
+                
             }
             case "notifications" -> {
                 buttons.add(toggle("Friend Join Alerts", "friend-alerts", enabled));
@@ -60,10 +60,9 @@ public final class SettingsDialogService {
                 buttons.add(toggle("Allow Teleport Requests", "tpa-enabled", enabled));
                 buttons.add(toggle("Auto-Accept /tpa Requests", "tpauto", enabled));
             }
-            case "visuals" -> buttons.add(toggle("Show Scoreboard", "scoreboard-enabled", enabled));
+            case "visuals" -> buttons.add(toggle("Hide Other Players", "players-hidden", enabled));
             case "privacy" -> {
                 buttons.add(toggle("Receive Private Messages", "pm-enabled", enabled));
-                buttons.add(toggle("Allow Teleport Requests", "tpa-enabled", enabled));
             }
             case "scoreboard" -> buttons.add(toggle("Scoreboard Sidebar", "scoreboard-enabled", enabled));
             case "general" -> {
@@ -84,10 +83,12 @@ public final class SettingsDialogService {
 
     private String keyCategory(String key) {
         return switch (key) {
-            case "public-chat", "pm-enabled" -> "chat";
+            case "public-chat" -> "chat";
+            case "pm-enabled" -> "privacy";
             case "friend-alerts", "payment-alerts", "auction-alerts", "order-alerts" -> "notifications";
             case "tpa-enabled", "tpauto" -> "pvp";
             case "scoreboard-enabled" -> "scoreboard";
+            case "players-hidden" -> "visuals";
             case "hostile-spawning", "phantom-spawning" -> "general";
             default -> "privacy";
         };
