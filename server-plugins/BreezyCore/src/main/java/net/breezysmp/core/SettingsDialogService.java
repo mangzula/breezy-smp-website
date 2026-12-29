@@ -7,6 +7,8 @@ import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Method;
@@ -33,15 +35,16 @@ public final class SettingsDialogService {
 
     public void openMain(Player player, Predicate<String> enabled) {
         List<ActionButton> buttons = List.of(
-                button("💬  Chat", "/settings category chat"),
-                button("🔔  Notifications", "/settings category notifications"),
-                button("⚔  PvP & Teleports", "/settings category pvp"),
-                button("✨  Visuals", "/settings category visuals"),
-                button("🔒  Privacy", "/settings category privacy"),
-                button("📊  Scoreboard", "/settings category scoreboard"),
-                button("⚙  Gameplay", "/settings category general")
+                button("💬  CHAT & MESSAGES", "/settings category chat"),
+                button("🔔  NOTIFICATIONS", "/settings category notifications"),
+                button("⚔  PVP & TELEPORTS", "/settings category pvp"),
+                button("✧  VISUALS", "/settings category visuals"),
+                button("🔒  PRIVACY", "/settings category privacy"),
+                button("▤  SCOREBOARD", "/settings category scoreboard"),
+                button("☀  GAMEPLAY", "/settings category general")
         );
-        player.showDialog(dialog("BREEZY  •  SETTINGS", "Personalize your game.", buttons));
+        player.showDialog(dialog("☁  BREEZY SMP  •  SETTINGS",
+                "YOUR GAME. YOUR RULES.\nChoose a category to personalize your experience.", buttons));
     }
 
     public void openCategory(Player player, String category, Predicate<String> enabled) {
@@ -78,8 +81,13 @@ public final class SettingsDialogService {
     }
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
-        String state = enabled.test(key) ? "ON" : "OFF";
-        return button((enabled.test(key) ? "🟢  " : "⚪  ") + label + "  •  " + state, "/settings toggle " + key + " " + keyCategory(key));
+        boolean active = enabled.test(key);
+        String state = active ? "  •  ON" : "  •  OFF";
+        Component text = Component.text((active ? "●  " : "○  ") + label + state,
+                active ? NamedTextColor.GREEN : NamedTextColor.GRAY);
+        return ActionButton.builder(text)
+                .action(DialogAction.staticAction(ClickEvent.runCommand("/settings toggle " + key + " " + keyCategory(key))))
+                .build();
     }
 
     private String keyCategory(String key) {
@@ -109,17 +117,17 @@ public final class SettingsDialogService {
     }
 
     private ActionButton button(String label, String command) {
-        return ActionButton.builder(Component.text(label))
+        return ActionButton.builder(Component.text(label, NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
                 .action(DialogAction.staticAction(ClickEvent.runCommand(command.startsWith("/") ? command : "/" + command)))
                 .build();
     }
 
     private Dialog dialog(String title, String description, List<ActionButton> buttons) {
+        Component body = Component.text(description, NamedTextColor.GRAY);
         return Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text(title))
+                .base(DialogBase.builder(Component.text(title, NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
                         .canCloseWithEscape(true)
-                        .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
-                                Component.text(description))))
+                        .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(body)))
                         .build())
                 .type(DialogType.multiAction(buttons, null, 2)));
     }
