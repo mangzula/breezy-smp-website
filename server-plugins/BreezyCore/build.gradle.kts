@@ -1,4 +1,4 @@
-version = "0.1.61"
+version = "0.1.62"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -12,3 +12,5 @@ tasks.processResources {
 // BreezyCore 0.1.61 shows home names only in the Java homes list.
 
 // Rebuild 0.1.61 after the homes-list label correction.
+
+// 0.1.62: compact, two-column homes dialogs and short static action labels.
