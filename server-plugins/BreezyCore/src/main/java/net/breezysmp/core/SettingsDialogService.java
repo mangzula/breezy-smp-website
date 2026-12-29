@@ -68,11 +68,14 @@ public final class SettingsDialogService {
             case "privacy" -> {
                 buttons.add(toggle("Receive Private Messages", "pm-enabled", enabled));
             }
-            case "scoreboard" -> buttons.add(toggle("Scoreboard Sidebar", "scoreboard-enabled", enabled));
+            case "scoreboard" -> {
+                buttons.add(toggle("Scoreboard Sidebar", "scoreboard-enabled", enabled));
                 buttons.add(toggle("Show Money", "scoreboard-money", enabled));
                 buttons.add(toggle("Show Mangcoins", "scoreboard-mangcoins", enabled));
                 buttons.add(toggle("Show Player Count", "scoreboard-players", enabled));
+                buttons.add(toggle("Show Team", "scoreboard-team", enabled));
                 buttons.add(toggle("Show Rank", "scoreboard-rank", enabled));
+            }
             case "general" -> {
                 buttons.add(toggle("Hostile Mob Spawning Preference", "hostile-spawning", enabled));
                 buttons.add(toggle("Phantom Spawning Preference", "phantom-spawning", enabled));
@@ -100,7 +103,7 @@ public final class SettingsDialogService {
             case "pm-enabled" -> "privacy";
             case "friend-alerts", "payment-alerts", "auction-alerts", "order-alerts" -> "notifications";
             case "tpa-enabled", "tpauto" -> "pvp";
-            case "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank" -> "scoreboard";
+            case "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-team", "scoreboard-rank" -> "scoreboard";
             case "players-hidden" -> "visuals";
             case "hostile-spawning", "phantom-spawning" -> "general";
             default -> "privacy";
