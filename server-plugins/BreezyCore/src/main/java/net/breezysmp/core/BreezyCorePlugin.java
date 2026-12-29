@@ -2273,7 +2273,34 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             List<String> names = section == null ? new ArrayList<>() : new ArrayList<>(section.getKeys(false));
             Collections.sort(names);
             NativeDialogMenus.openHomes(player, names, page, homeLimit(player.getUniqueId()));
-            if (!NativeDialogMenus.isBedrock(player)) openHomesGui(player, false, "", page);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("manage")) {
+            String selected = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + selected + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            NativeDialogMenus.openJavaHomeActions(player, selected);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("renameform")) {
+            String selected = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + selected + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            NativeDialogMenus.openJavaRenameHome(player, selected);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("deleteconfirm")) {
+            String selected = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + selected + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            NativeDialogMenus.openJavaDeleteHome(player, selected);
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("createform")) {
+            NativeDialogMenus.openJavaCreateHome(player);
             return true;
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
