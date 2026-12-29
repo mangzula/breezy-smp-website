@@ -39,6 +39,9 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.block.sign.Side;
+import io.papermc.paper.event.packet.UncheckedSignChangeEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.entity.EntityResurrectEvent;
@@ -265,6 +268,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         GuiCreationDraft(String type) { this.type = type; }
     }
     private final Map<UUID, GuiCreationDraft> pendingGuiCreations = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> pendingSignInputs = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Location> pendingSignLocations = new java.util.concurrent.ConcurrentHashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
     private File marketFile;
@@ -1021,17 +1026,62 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         p.openInventory(inv);
     }
 
-    private void openAuctionPriceGui(Player p, GuiCreationDraft draft) {
-        EconomyGuiHolder holder = new EconomyGuiHolder("ahprice", new ArrayList<>(), new ArrayList<>());
-        Inventory inv = Bukkit.createInventory(holder, 27, "§8Enter Listing Price");
-        inv.setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE", List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
-        int[] slots = {21,10,11,12,13,14,15,16,19,20};
-        for (int digit = 0; digit <= 9; digit++) inv.setItem(slots[digit], guiButton(Material.YELLOW_STAINED_GLASS_PANE, "§f§l" + digit, List.of("§7Add " + digit)));
-        inv.setItem(22, guiButton(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "§b§l.", List.of("§7Add decimal point")));
-        inv.setItem(23, guiButton(Material.RED_STAINED_GLASS_PANE, "§c§lDELETE", List.of("§7Remove last character")));
-        inv.setItem(25, guiButton(Material.LIME_CONCRETE, "§a§lCONFIRM PRICE", List.of("§7Save this listing price")));
-        inv.setItem(26, guiButton(Material.BARRIER, "§c§lCANCEL", List.of("§7Return to listing creation")));
-        p.openInventory(inv);
+    private void openAuctionPriceSign(Player player) {
+        Location signLocation = player.getLocation().getBlock().getLocation().add(0, 2, 0);
+        pendingSignInputs.put(player.getUniqueId(), "auction-price");
+        pendingSignLocations.put(player.getUniqueId(), signLocation);
+        player.sendBlockChange(signLocation, Material.OAK_SIGN.createBlockData());
+        player.sendMessage("§eEnter the full listing price on the first line of the sign. Example: 250.00");
+        try {
+            player.openVirtualSign(signLocation, Side.FRONT);
+        } catch (RuntimeException exception) {
+            pendingSignInputs.remove(player.getUniqueId());
+            pendingSignLocations.remove(player.getUniqueId());
+            player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+            player.sendMessage("§cCould not open sign input. Please try again.");
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!"auction-price".equals(pendingSignInputs.get(player.getUniqueId()))) return;
+            pendingSignInputs.remove(player.getUniqueId());
+            Location oldLocation = pendingSignLocations.remove(player.getUniqueId());
+            if (player.isOnline() && oldLocation != null)
+                player.sendBlockChange(oldLocation, oldLocation.getBlock().getBlockData());
+        }, 20L * 60L);
+    }
+
+    @EventHandler
+    public void onVirtualSignInput(UncheckedSignChangeEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        String inputType = pendingSignInputs.remove(playerId);
+        if (inputType == null) return;
+        event.setCancelled(true);
+        String input = event.lines().isEmpty() ? "" :
+                PlainTextComponentSerializer.plainText().serialize(event.lines().get(0)).trim();
+        Location signLocation = pendingSignLocations.remove(playerId);
+        Player player = event.getPlayer();
+        if (signLocation != null)
+            player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+        if (!"auction-price".equals(inputType)) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            GuiCreationDraft draft = pendingGuiCreations.get(playerId);
+            if (!player.isOnline() || draft == null || !draft.type.equals("auction")) return;
+            if (input.isEmpty()) {
+                player.sendMessage("§7Price entry cancelled.");
+                openAuctionCreationGui(player);
+                return;
+            }
+            try {
+                BigDecimal price = new BigDecimal(input.replace(",", "")).setScale(2, RoundingMode.UNNECESSARY);
+                if (price.signum() <= 0) throw new NumberFormatException();
+                draft.price = price;
+                draft.priceInput = price.toPlainString();
+                openAuctionCreationGui(player);
+            } catch (NumberFormatException | ArithmeticException exception) {
+                player.sendMessage("§cEnter a positive price with up to two decimals. Try again.");
+                openAuctionPriceSign(player);
+            }
+        });
     }
 
     private void openAuctionCreationGui(Player p) {
@@ -1346,34 +1396,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 ordersCommand(p,new String[]{"create",draft.material,String.valueOf(draft.quantity),draft.price.toPlainString()});
             } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Order creation cancelled."); }
         }
-        else if(h.type.equals("ahprice")) {
-            GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
-            if (draft == null || !draft.type.equals("auction")) return;
-            if (raw >= 10 && raw <= 16) draft.priceInput += String.valueOf(raw - 9);
-            else if (raw >= 19 && raw <= 21) draft.priceInput += raw == 19 ? "8" : raw == 20 ? "9" : "0";
-            else if (raw == 22 && !draft.priceInput.contains(".")) draft.priceInput += ".";
-            else if (raw == 23 && !draft.priceInput.isEmpty()) draft.priceInput = draft.priceInput.substring(0, draft.priceInput.length() - 1);
-            else if (raw == 25) {
-                try {
-                    BigDecimal price = new BigDecimal(draft.priceInput).setScale(2, RoundingMode.UNNECESSARY);
-                    if (price.signum() <= 0) throw new NumberFormatException();
-                    draft.price = price;
-                    openAuctionCreationGui(p);
-                } catch (NumberFormatException | ArithmeticException ex) {
-                    p.sendMessage("§cEnter a positive price with up to two decimals.");
-                }
-                return;
-            } else if (raw == 26) {
-                openAuctionCreationGui(p);
-                return;
-            } else return;
-            e.getView().getTopInventory().setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE",
-                    List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
-        }
         else if(h.type.equals("ahcreate")) {
             GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
             if(draft == null)return;
-            if(raw==13) { draft.priceInput = draft.price == null ? "" : draft.price.toPlainString(); openAuctionPriceGui(p, draft); }
+            if(raw==13) { openAuctionPriceSign(p); }
             else if(raw==22) {
                 ItemStack hand = p.getInventory().getItemInMainHand();
                 if(draft.item==null||hand==null||hand.getType().isAir()||!hand.isSimilar(draft.item)||hand.getAmount()!=draft.item.getAmount()) { p.sendMessage("§cHold the same item stack you selected, then reopen the listing menu."); return; }
