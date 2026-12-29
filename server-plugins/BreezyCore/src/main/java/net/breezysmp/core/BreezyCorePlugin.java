@@ -26,6 +26,7 @@ import org.bukkit.Material;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Team;
 import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -359,18 +360,40 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void syncInvisibleTabList() {
-        // Paper tracks tab-list visibility per viewer. Unlist only the tab entry;
-        // do not hide the player entity, so worn armor remains visible normally.
+        // Keep invisibility hidden from TAB for everyone, but show teammate name tags
+        // on each teammate's private scoreboard.
         List<Player> online = new ArrayList<>(Bukkit.getOnlinePlayers());
-        for (Player target : online) {
-            boolean invisible = target.hasPotionEffect(PotionEffectType.INVISIBILITY);
-            for (Player viewer : online) {
+        for (Player viewer : online) {
+            Scoreboard board = playerBoards.get(viewer.getUniqueId());
+            if (board == null) {
+                createScoreboard(viewer);
+                board = playerBoards.get(viewer.getUniqueId());
+            }
+            if (board == null) continue;
+
+            Set<String> visibleTeammateEntries = new HashSet<>();
+            for (Player target : online) {
                 if (viewer.equals(target)) continue;
-                if (invisible) {
-                    viewer.unlistPlayer(target);
-                } else if (viewer.canSee(target) && !viewer.isListed(target)) {
-                    viewer.listPlayer(target);
+                boolean invisible = target.hasPotionEffect(PotionEffectType.INVISIBILITY);
+                if (invisible) viewer.unlistPlayer(target);
+                else if (viewer.canSee(target) && !viewer.isListed(target)) viewer.listPlayer(target);
+
+                if (invisible && teams != null && teams.isSameTeam(viewer.getUniqueId(), target.getUniqueId())) {
+                    String teamName = "bzi" + target.getUniqueId().toString().replace("-", "").substring(0, 13);
+                    Team nameTagTeam = board.getTeam(teamName);
+                    if (nameTagTeam == null) nameTagTeam = board.registerNewTeam(teamName);
+                    nameTagTeam.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.ALWAYS);
+                    nameTagTeam.addEntry(target.getName());
+                    visibleTeammateEntries.add(target.getName());
                 }
+            }
+
+            for (Team nameTagTeam : new ArrayList<>(board.getTeams())) {
+                if (!nameTagTeam.getName().startsWith("bzi")) continue;
+                for (String entry : new ArrayList<>(nameTagTeam.getEntries())) {
+                    if (!visibleTeammateEntries.contains(entry)) nameTagTeam.removeEntry(entry);
+                }
+                if (nameTagTeam.getEntries().isEmpty()) nameTagTeam.unregister();
             }
         }
     }
@@ -2371,38 +2394,49 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private void createScoreboard(Player player) {
         var manager = Bukkit.getScoreboardManager();
         if (manager == null) return;
-        if (!social.getBoolean("settings." + player.getUniqueId() + ".scoreboard-enabled", true)) {
-            player.setScoreboard(manager.getMainScoreboard());
-            return;
-        }
         Scoreboard board = manager.getNewScoreboard();
-        Objective objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
-        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
-        objective.numberFormat(NumberFormat.blank());
         playerBoards.put(player.getUniqueId(), board);
-        playerObjectives.put(player.getUniqueId(), objective);
         scoreboardLines.put(player.getUniqueId(), new ArrayList<>());
+        if (social.getBoolean("settings." + player.getUniqueId() + ".scoreboard-enabled", true)) {
+            Objective objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
+            objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+            objective.numberFormat(NumberFormat.blank());
+            playerObjectives.put(player.getUniqueId(), objective);
+        } else {
+            playerObjectives.remove(player.getUniqueId());
+        }
         player.setScoreboard(board);
         updateScoreboard(player);
     }
 
     private void refreshScoreboards() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (!playerObjectives.containsKey(player.getUniqueId())) createScoreboard(player);
+            if (!playerBoards.containsKey(player.getUniqueId())) createScoreboard(player);
             else updateScoreboard(player);
         }
     }
 
     private void updateScoreboard(Player player) {
         UUID uuid = player.getUniqueId();
+        Scoreboard board = playerBoards.get(uuid);
+        if (board == null) {
+            createScoreboard(player);
+            board = playerBoards.get(uuid);
+        }
+        if (board == null) return;
         if (!social.getBoolean("settings." + uuid + ".scoreboard-enabled", true)) {
-            var manager = Bukkit.getScoreboardManager();
-            if (manager != null) player.setScoreboard(manager.getMainScoreboard());
+            Objective existing = playerObjectives.get(uuid);
+            if (existing != null) existing.setDisplaySlot(null);
+            if (player.getScoreboard() != board) player.setScoreboard(board);
             return;
         }
         Objective objective = playerObjectives.get(uuid);
-        Scoreboard board = playerBoards.get(uuid);
-        if (objective == null || board == null) return;
+        if (objective == null) {
+            objective = board.registerNewObjective("breezy", "dummy", "§b§l☁ BREEZY SMP ☁");
+            objective.numberFormat(NumberFormat.blank());
+            playerObjectives.put(uuid, objective);
+        }
+        objective.setDisplaySlot(DisplaySlot.SIDEBAR);
 
         // Tab-list names are owned by BreezyStaff so staff roles cannot be overwritten here.
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
