@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.52'
+version: '0.1.53'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
