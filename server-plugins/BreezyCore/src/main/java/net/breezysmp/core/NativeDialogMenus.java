@@ -172,7 +172,8 @@ public final class NativeDialogMenus {
             case "chat" -> new String[]{"public-chat", "pm-enabled"};
             case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
             case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
-            case "scoreboard" -> new String[]{"scoreboard-enabled"};
+            case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money",
+                    "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
             default -> new String[]{};
         };
         if (isBedrock(player)) {
