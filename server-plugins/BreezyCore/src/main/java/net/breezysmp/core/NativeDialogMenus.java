@@ -6,37 +6,27 @@ import io.papermc.paper.registry.data.dialog.DialogBase;
 import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
-import org.bukkit.entity.Player;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.geysermc.floodgate.api.FloodgateApi;
 import org.geysermc.cumulus.form.SimpleForm;
 
-import java.util.List;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
-/**
- * Platform-specific Breezy menus: native Paper Dialogs for Java and
- * Floodgate/Cumulus forms for Bedrock clients.
- */
+/** Platform-specific Breezy menus: native Paper Dialogs for Java and Floodgate/Cumulus forms for Bedrock. */
 public final class NativeDialogMenus {
     private NativeDialogMenus() {}
 
     private static ActionButton button(String label, String command) {
-        return ActionButton.create(
-                Component.text(label),
-                null,
-                220,
-                DialogAction.commandTemplate(command)
-        );
+        return ActionButton.create(Component.text(label), null, 220, DialogAction.commandTemplate(command));
     }
 
     private static Dialog dialog(String title, List<ActionButton> buttons, int columns) {
         return Dialog.create(factory -> factory.empty()
-                .base(DialogBase.builder(Component.text(title))
-                        .canCloseWithEscape(true)
-                        .build())
+                .base(DialogBase.builder(Component.text(title)).canCloseWithEscape(true).build())
                 .type(DialogType.multiAction(buttons, null, columns)));
     }
 
@@ -58,11 +48,13 @@ public final class NativeDialogMenus {
         });
     }
 
-    private static boolean sendBedrock(Player player, SimpleForm form) {
+    private static void sendBedrock(Player player, SimpleForm form) {
         try {
-            return FloodgateApi.getInstance().sendForm(player.getUniqueId(), form);
+            if (!FloodgateApi.getInstance().sendForm(player.getUniqueId(), form)) {
+                player.sendMessage("§cCould not open the menu. Close another form and try again.");
+            }
         } catch (Throwable ignored) {
-            return false;
+            player.sendMessage("§cCould not open the menu right now.");
         }
     }
 
@@ -70,11 +62,19 @@ public final class NativeDialogMenus {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Breezy SMP")
                     .content("Choose where you want to go.")
-                    .button("Settings", null, response -> bedrockCommand(player, "settings"))
-                    .button("Friends", null, response -> bedrockCommand(player, "friend list"))
-                    .button("Player Stats", null, response -> bedrockCommand(player, "stats"))
-                    .button("Homes", null, response -> bedrockCommand(player, "home"))
-                    .build());
+                    .button("Settings")
+                    .button("Friends")
+                    .button("Player Stats")
+                    .button("Homes")
+                    .validResultHandler(response -> {
+                        switch (response.clickedButtonId()) {
+                            case 0 -> bedrockCommand(player, "settings");
+                            case 1 -> bedrockCommand(player, "friend list");
+                            case 2 -> bedrockCommand(player, "stats");
+                            case 3 -> bedrockCommand(player, "home");
+                            default -> { }
+                        }
+                    }).build());
             return;
         }
         player.showDialog(dialog("Breezy SMP", List.of(
@@ -90,69 +90,88 @@ public final class NativeDialogMenus {
         int pageSize = 8;
         int pages = Math.max(1, (names.size() + pageSize - 1) / pageSize);
         int safePage = Math.max(0, Math.min(page, pages - 1));
-        SimpleForm.Builder form = SimpleForm.builder()
-                .title("Your Homes")
-                .content("Homes: " + names.size() + "/" + homeLimit + " • Page " + (safePage + 1) + "/" + pages);
         int start = safePage * pageSize;
-        for (int i = start; i < Math.min(names.size(), start + pageSize); i++) {
-            String homeName = names.get(i);
-            form.button("§e" + homeName, null, response -> openHomeActions(player, homeName));
+        List<String> visible = new ArrayList<>(names.subList(start, Math.min(names.size(), start + pageSize)));
+        boolean previous = safePage > 0;
+        boolean next = safePage + 1 < pages;
+        String newName = "home1";
+        while (names.contains(newName)) {
+            int suffix = Integer.parseInt(newName.substring(4)) + 1;
+            newName = "home" + suffix;
         }
-        if (safePage > 0) {
-            form.button("Previous Page", null, response -> bedrockCommand(player, "home page " + (safePage - 1)));
-        }
-        if (safePage + 1 < pages) {
-            form.button("Next Page", null, response -> bedrockCommand(player, "home page " + (safePage + 1)));
-        }
-        if (names.size() < homeLimit) {
-            String newName = "home1";
-            while (names.contains(newName)) {
-                int suffix = Integer.parseInt(newName.substring(4)) + 1;
-                newName = "home" + suffix;
+        String chosenName = newName;
+        boolean canCreate = names.size() < homeLimit;
+        SimpleForm.Builder form = SimpleForm.builder().title("Your Homes")
+                .content("Homes: " + names.size() + "/" + homeLimit + " • Page " + (safePage + 1) + "/" + pages);
+        visible.forEach(name -> form.button("§e" + name));
+        if (previous) form.button("Previous Page");
+        if (next) form.button("Next Page");
+        if (canCreate) form.button("Create Home (" + chosenName + ")");
+        form.button("Back to Menu");
+        form.validResultHandler(response -> {
+            int selected = response.clickedButtonId();
+            if (selected < visible.size()) {
+                openHomeActions(player, visible.get(selected));
+                return;
             }
-            String chosenName = newName;
-            form.button("Create Home (" + chosenName + ")", null, response -> bedrockCommand(player, "sethome " + chosenName));
-        }
-        form.button("Back to Menu", null, response -> bedrockCommand(player, "menu"));
+            int cursor = visible.size();
+            if (previous) {
+                if (selected == cursor++) { bedrockCommand(player, "home page " + (safePage - 1)); return; }
+            }
+            if (next) {
+                if (selected == cursor++) { bedrockCommand(player, "home page " + (safePage + 1)); return; }
+            }
+            if (canCreate && selected == cursor) {
+                bedrockCommand(player, "sethome " + chosenName);
+                return;
+            }
+            if (selected == cursor + (canCreate ? 1 : 0)) bedrockCommand(player, "menu");
+        });
         sendBedrock(player, form.build());
     }
 
     private static void openHomeActions(Player player, String homeName) {
         sendBedrock(player, SimpleForm.builder().title("Home • " + homeName)
                 .content("Choose an action for this home.")
-                .button("Teleport", null, response -> bedrockCommand(player, "home " + homeName))
-                .button("Rename", null, response -> player.sendMessage("§eRename this home with: /home rename " + homeName + " <new-name>"))
-                .button("Delete", null, response -> sendBedrock(player, SimpleForm.builder()
-                        .title("Delete Home")
-                        .content("Delete '" + homeName + "'? This cannot be undone.")
-                        .button("Confirm Delete", null, confirm -> bedrockCommand(player, "delhome " + homeName))
-                        .button("Cancel", null, cancel -> bedrockCommand(player, "home"))
-                        .build()))
-                .button("Back to Homes", null, response -> bedrockCommand(player, "home"))
-                .build());
+                .button("Teleport")
+                .button("Rename (use command)")
+                .button("Delete")
+                .button("Back to Homes")
+                .validResultHandler(response -> {
+                    switch (response.clickedButtonId()) {
+                        case 0 -> bedrockCommand(player, "home " + homeName);
+                        case 1 -> player.sendMessage("§eRename this home with: /home rename " + homeName + " <new-name>");
+                        case 2 -> sendBedrock(player, SimpleForm.builder().title("Delete Home")
+                                .content("Delete '" + homeName + "'? This cannot be undone.")
+                                .button("Confirm Delete").button("Cancel")
+                                .validResultHandler(confirm -> {
+                                    if (confirm.clickedButtonId() == 0) bedrockCommand(player, "delhome " + homeName);
+                                    else bedrockCommand(player, "home");
+                                }).build());
+                        case 3 -> bedrockCommand(player, "home");
+                        default -> { }
+                    }
+                }).build());
     }
 
     public static void openSettings(Player player) {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Breezy Settings")
                     .content("Select a settings category.")
-                    .button("Chat", null, response -> bedrockCommand(player, "settings chat"))
-                    .button("Notifications", null, response -> bedrockCommand(player, "settings notifications"))
-                    .button("PvP", null, response -> bedrockCommand(player, "settings pvp"))
-                    .button("Visuals", null, response -> bedrockCommand(player, "settings visuals"))
-                    .button("Privacy", null, response -> bedrockCommand(player, "settings privacy"))
-                    .button("Scoreboard", null, response -> bedrockCommand(player, "settings scoreboard"))
-                    .button("Back to Menu", null, response -> bedrockCommand(player, "menu"))
-                    .build());
+                    .button("Chat").button("Notifications").button("PvP")
+                    .button("Visuals").button("Privacy").button("Scoreboard").button("Back to Menu")
+                    .validResultHandler(response -> {
+                        String[] categories = {"chat", "notifications", "pvp", "visuals", "privacy", "scoreboard"};
+                        int selected = response.clickedButtonId();
+                        if (selected >= 0 && selected < categories.length) bedrockCommand(player, "settings " + categories[selected]);
+                        else if (selected == 6) bedrockCommand(player, "menu");
+                    }).build());
             return;
         }
         player.showDialog(dialog("Breezy Settings", List.of(
-                button("Chat", "settings chat"),
-                button("Notifications", "settings notifications"),
-                button("PvP", "settings pvp"),
-                button("Visuals", "settings visuals"),
-                button("Privacy", "settings privacy"),
-                button("Scoreboard", "settings scoreboard"),
+                button("Chat", "settings chat"), button("Notifications", "settings notifications"),
+                button("PvP", "settings pvp"), button("Visuals", "settings visuals"),
+                button("Privacy", "settings privacy"), button("Scoreboard", "settings scoreboard"),
                 button("Back to Menu", "menu")
         ), 2));
     }
@@ -172,8 +191,8 @@ public final class NativeDialogMenus {
             case "chat" -> new String[]{"public-chat", "pm-enabled"};
             case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
             case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
-            case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money",
-                    "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
+            case "scoreboard" -> new String[]{"scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins",
+                    "scoreboard-players", "scoreboard-rank", "scoreboard-footer"};
             default -> new String[]{};
         };
         if (isBedrock(player)) {
@@ -181,11 +200,16 @@ public final class NativeDialogMenus {
             for (String key : keys) {
                 String label = key.replace('-', ' ');
                 label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
-                form.button(label + ": " + (states.getOrDefault(key, true) ? "ON" : "OFF"), null,
-                        response -> bedrockCommand(player, "settings toggle " + key + " " + normalized));
+                form.button(label + ": " + (states.getOrDefault(key, true) ? "ON" : "OFF"));
             }
-            form.button("Back to Settings", null, response -> bedrockCommand(player, "settings"));
-            form.button("Back to Menu", null, response -> bedrockCommand(player, "menu"));
+            form.button("Back to Settings").button("Back to Menu");
+            form.validResultHandler(response -> {
+                int selected = response.clickedButtonId();
+                if (selected >= 0 && selected < keys.length) {
+                    bedrockCommand(player, "settings toggle " + keys[selected] + " " + normalized);
+                } else if (selected == keys.length) bedrockCommand(player, "settings");
+                else if (selected == keys.length + 1) bedrockCommand(player, "menu");
+            });
             sendBedrock(player, form.build());
             return;
         }
@@ -205,12 +229,17 @@ public final class NativeDialogMenus {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Settings • PvP")
                     .content("Teleport request preferences.")
-                    .button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"), null,
-                            response -> bedrockCommand(player, "settings toggle tpa-confirmation pvp"))
-                    .button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"), null,
-                            response -> bedrockCommand(player, "settings toggle tpa-enabled pvp"))
-                    .button("Back to Settings", null, response -> bedrockCommand(player, "settings"))
-                    .build());
+                    .button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"))
+                    .button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"))
+                    .button("Back to Settings")
+                    .validResultHandler(response -> {
+                        switch (response.clickedButtonId()) {
+                            case 0 -> bedrockCommand(player, "settings toggle tpa-confirmation pvp");
+                            case 1 -> bedrockCommand(player, "settings toggle tpa-enabled pvp");
+                            case 2 -> bedrockCommand(player, "settings");
+                            default -> { }
+                        }
+                    }).build());
             return;
         }
         player.showDialog(dialog("Settings • PvP", List.of(
@@ -224,14 +253,15 @@ public final class NativeDialogMenus {
         if (isBedrock(target)) {
             sendBedrock(target, SimpleForm.builder().title("Teleport Request")
                     .content(requesterName + " wants to teleport to you.")
-                    .button("Accept", null, response -> bedrockCommand(target, "tpaccept"))
-                    .button("Decline", null, response -> bedrockCommand(target, "tpdeny"))
-                    .build());
+                    .button("Accept").button("Decline")
+                    .validResultHandler(response -> {
+                        if (response.clickedButtonId() == 0) bedrockCommand(target, "tpaccept");
+                        else if (response.clickedButtonId() == 1) bedrockCommand(target, "tpdeny");
+                    }).build());
             return;
         }
         target.showDialog(dialog("Teleport Request • " + requesterName, List.of(
-                button("Accept", "tpaccept"),
-                button("Decline", "tpdeny")
+                button("Accept", "tpaccept"), button("Decline", "tpdeny")
         ), 2));
     }
 }
