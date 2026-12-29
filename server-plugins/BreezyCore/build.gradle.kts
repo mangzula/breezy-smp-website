@@ -10,3 +10,5 @@ tasks.processResources {
 }
 
 // BreezyCore 0.1.61 shows home names only in the Java homes list.
+
+// Rebuild 0.1.61 after the homes-list label correction.
