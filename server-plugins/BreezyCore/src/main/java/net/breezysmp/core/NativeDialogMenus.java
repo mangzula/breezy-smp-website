@@ -41,6 +41,17 @@ public final class NativeDialogMenus {
         }
     }
 
+    private static boolean canOpenStaffMenu(Player player) {
+        Plugin staff = Bukkit.getPluginManager().getPlugin("BreezyStaff");
+        if (staff == null || !staff.isEnabled()) return false;
+        try {
+            Object allowed = staff.getClass().getMethod("canOpenStaffMenu", Player.class).invoke(staff, player);
+            return Boolean.TRUE.equals(allowed);
+        } catch (ReflectiveOperationException ignored) {
+            return false;
+        }
+    }
+
     private static void bedrockCommand(Player player, String command) {
         Plugin plugin = Bukkit.getPluginManager().getPlugin("BreezyCore");
         if (plugin == null || !plugin.isEnabled()) return;
@@ -60,30 +71,33 @@ public final class NativeDialogMenus {
     }
 
     public static void openMain(Player player) {
+        boolean staffMenu = canOpenStaffMenu(player);
         if (isBedrock(player)) {
-            sendBedrock(player, SimpleForm.builder().title("Breezy SMP")
+            SimpleForm.Builder form = SimpleForm.builder().title("Breezy SMP")
                     .content("Choose where you want to go.")
-                    .button("Settings")
-                    .button("Friends")
-                    .button("Player Stats")
-                    .button("Homes")
-                    .validResultHandler(response -> {
-                        switch (response.clickedButtonId()) {
-                            case 0 -> bedrockCommand(player, "settings");
-                            case 1 -> bedrockCommand(player, "friend list");
-                            case 2 -> bedrockCommand(player, "stats");
-                            case 3 -> bedrockCommand(player, "home");
-                            default -> { }
-                        }
-                    }).build());
+                    .button("Settings").button("Friends").button("Player Stats").button("Homes");
+            if (staffMenu) form.button("Staff Menu");
+            form.validResultHandler(response -> {
+                switch (response.clickedButtonId()) {
+                    case 0 -> bedrockCommand(player, "settings");
+                    case 1 -> bedrockCommand(player, "friend list");
+                    case 2 -> bedrockCommand(player, "stats");
+                    case 3 -> bedrockCommand(player, "home");
+                    case 4 -> { if (staffMenu) bedrockCommand(player, "staffmenu"); }
+                    default -> { }
+                }
+            });
+            sendBedrock(player, form.build());
             return;
         }
-        player.showDialog(dialog("Breezy SMP", List.of(
+        List<ActionButton> actions = new ArrayList<>(List.of(
                 button("Settings", "settings"),
                 button("Friends", "friend list"),
                 button("Player Stats", "stats"),
                 button("Homes", "home")
-        ), 2));
+        ));
+        if (staffMenu) actions.add(button("Staff Menu", "staffmenu"));
+        player.showDialog(dialog("Breezy SMP", actions, 2));
     }
 
     public static void openHomes(Player player, List<String> names, int page, int homeLimit) {
