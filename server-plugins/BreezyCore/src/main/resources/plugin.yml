@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.58'
+version: '0.1.59'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -173,6 +173,7 @@ commands:
   godmode:
     description: Toggle one-heart damage protection.
     usage: /godmode
+    aliases: [god]
     permission: breezycore.admin
   announce:
     description: Broadcast a server-wide announcement.
