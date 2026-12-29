@@ -96,8 +96,7 @@ public final class BreezyDeliveriesPlugin extends JavaPlugin {
         }
         String uuid = stringField(delivery, "minecraft_uuid");
         String product = stringField(delivery, "product_id");
-        int quantity = delivery.has("quantity") && delivery.get("quantity").isJsonPrimitive()
-                ? delivery.get("quantity").getAsInt() : -1;
+        int quantity = intField(delivery, "quantity", -1);
 
         CompletableFuture<String> result = new CompletableFuture<>();
         Bukkit.getScheduler().runTask(this, () -> {
@@ -126,6 +125,12 @@ public final class BreezyDeliveriesPlugin extends JavaPlugin {
         if (!object.has(key) || object.get(key).isJsonNull() || !object.get(key).isJsonPrimitive()) return "";
         try { return object.get(key).getAsString(); }
         catch (RuntimeException ignored) { return ""; }
+    }
+
+    private int intField(JsonObject object, String key, int fallback) {
+        if (!object.has(key) || object.get(key).isJsonNull() || !object.get(key).isJsonPrimitive()) return fallback;
+        try { return object.get(key).getAsInt(); }
+        catch (RuntimeException ignored) { return fallback; }
     }
 
     private void acknowledge(String token, String base, String deliveryId, String status) {
