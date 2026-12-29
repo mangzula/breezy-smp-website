@@ -1,11 +1,15 @@
 name: BreezyCore
-version: '0.1.46'
+version: '0.1.47'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
+  menu:
+    description: Open the Breezy SMP menu.
+    usage: /menu
+    permission: breezycore.settings
   rtp:
     description: Teleport to a random location outside spawn.
     usage: /rtp
