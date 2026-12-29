@@ -50,6 +50,45 @@ public final class HomesDialogService {
                 .type(DialogType.multiAction(buttons, null, 2))));
     }
 
+
+    public void openDetails(Player player, HomeEntry home) {
+        String dimension = dimension(home.world());
+        String description = "📍 " + (int)Math.floor(home.x()) + ", " + (int)Math.floor(home.y())
+                + ", " + (int)Math.floor(home.z()) + "  •  " + dimension + "\n"
+                + (home.subscription() ? "✦ Breezy+ bonus slot" : "Permanent home slot")
+                + "\nChoose what you want to do with this destination.";
+        List<ActionButton> buttons = List.of(
+                button("✦  TELEPORT\nTravel to this home", "/home " + home.name()),
+                button("✎  RENAME\nChange its name", "/home renameprompt " + home.name()),
+                button("✕  DELETE\nRemove this home", "/home deleteconfirm " + home.name()),
+                button("←  BACK\nAll saved homes", "/home")
+        );
+        player.showDialog(Dialog.create(builder -> builder.empty()
+                .base(DialogBase.builder(Component.text("🏡  " + home.name().toUpperCase()
+                                + "  •  HOME OPTIONS", NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
+                        .canCloseWithEscape(true)
+                        .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
+                                Component.text(description, NamedTextColor.GRAY))))
+                        .build())
+                .type(DialogType.multiAction(buttons, null, 2))));
+    }
+
+    public void openDeleteConfirmation(Player player, String homeName) {
+        List<ActionButton> buttons = List.of(
+                button("✕  YES, DELETE IT", "/delhome " + homeName),
+                button("←  KEEP THIS HOME", "/home manage " + homeName)
+        );
+        player.showDialog(Dialog.create(builder -> builder.empty()
+                .base(DialogBase.builder(Component.text("DELETE HOME?", NamedTextColor.RED)
+                                .decoration(TextDecoration.BOLD, true))
+                        .canCloseWithEscape(true)
+                        .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
+                                Component.text("This permanently removes '" + homeName
+                                        + "'. This cannot be undone.", NamedTextColor.GRAY))))
+                        .build())
+                .type(DialogType.multiAction(buttons, null, 2))));
+    }
+
     private ActionButton button(String label, String command) {
         return ActionButton.builder(Component.text(label))
                 .action(DialogAction.staticAction(ClickEvent.runCommand(command)))
