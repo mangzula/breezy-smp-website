@@ -1,5 +1,13 @@
 package net.breezysmp.staff;
 
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.text.Component;
+import org.geysermc.floodgate.api.FloodgateApi;
+import org.geysermc.cumulus.form.SimpleForm;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -194,6 +202,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
             case "staffmode", "staffpanel", "punish", "stafflist", "staffstats", "stafflogs", "alts", "staffnotes", "ecsee" -> toolsCommand(sender, command.getName().toLowerCase(), args);
+            case "staffmenu" -> staffMenuCommand(sender);
             case "staffrole" -> roleCommand(sender, args);
             case "staffhistory" -> historyCommand(sender, args);
             case "warns" -> warnsCommand(sender, args);
@@ -219,6 +228,76 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         };
     }
 
+
+    public boolean canOpenStaffMenu(Player player) {
+        return player != null && hasStaffPermission(player.getUniqueId(), "staff.chat");
+    }
+
+    private boolean staffMenuCommand(CommandSender sender) {
+        if (!(sender instanceof Player player) || !canOpenStaffMenu(player)) {
+            sender.sendMessage("§cNo permission.");
+            return true;
+        }
+        openStaffMenu(player);
+        return true;
+    }
+
+    public void openStaffMenu(Player player) {
+        if (!canOpenStaffMenu(player)) {
+            player.sendMessage("§cNo permission.");
+            return;
+        }
+        boolean seniorTools = player.isOp() || rolePriority(role(player.getUniqueId())) >= 60;
+        boolean staffModeAllowed = player.isOp() || rolePriority(role(player.getUniqueId())) >= 50;
+        boolean reportReview = hasStaffPermission(player.getUniqueId(), "reports.review");
+        boolean vanishAllowed = hasStaffPermission(player.getUniqueId(), "staff.vanish");
+        if (Bukkit.getPluginManager().getPlugin("Floodgate") != null) {
+            try {
+                if (FloodgateApi.getInstance().isFloodgatePlayer(player.getUniqueId())) {
+                    SimpleForm.Builder form = SimpleForm.builder().title("Breezy Staff")
+                            .content("Staff tools • " + role(player.getUniqueId()));
+                    java.util.List<String> commands = new java.util.ArrayList<>();
+                    if (staffModeAllowed) { form.button("Toggle Staff Mode"); commands.add("staffmode"); }
+                    form.button("Online Staff"); commands.add("stafflist");
+                    if (seniorTools) { form.button("Staff Panel"); commands.add("staffpanel"); }
+                    if (reportReview) { form.button("Reports"); commands.add("reports"); form.button("Staff Logs"); commands.add("stafflogs"); }
+                    if (vanishAllowed) { form.button("Toggle Vanish"); commands.add("vanish"); }
+                    form.validResultHandler(response -> {
+                        int index = response.clickedButtonId();
+                        if (index >= 0 && index < commands.size()) {
+                            Bukkit.getScheduler().runTask(this, () -> {
+                                if (player.isOnline()) player.performCommand(commands.get(index));
+                            });
+                        }
+                    });
+                    FloodgateApi.getInstance().sendForm(player.getUniqueId(), form.build());
+                    return;
+                }
+            } catch (Throwable ignored) {
+                player.sendMessage("§cBedrock staff menu unavailable. Use /staffmenu again or staff commands.");
+                return;
+            }
+        }
+        java.util.List<ActionButton> buttons = new java.util.ArrayList<>();
+        if (staffModeAllowed) buttons.add(staffButton("Toggle Staff Mode", "staffmode"));
+        buttons.add(staffButton("Online Staff", "stafflist"));
+        if (seniorTools) buttons.add(staffButton("Staff Panel", "staffpanel"));
+        if (reportReview) {
+            buttons.add(staffButton("Reports", "reports"));
+            buttons.add(staffButton("Staff Logs", "stafflogs"));
+        }
+        if (vanishAllowed) buttons.add(staffButton("Toggle Vanish", "vanish"));
+        buttons.add(staffButton("Close", "menu"));
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Breezy Staff • " + role(player.getUniqueId())))
+                        .canCloseWithEscape(true).build())
+                .type(DialogType.multiAction(buttons, null, 2)));
+        player.showDialog(dialog);
+    }
+
+    private ActionButton staffButton(String label, String command) {
+        return ActionButton.create(Component.text(label), null, 220, DialogAction.commandTemplate(command));
+    }
 
     private boolean historyCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player p) || !hasStaffPermission(p.getUniqueId(), "reports.review")) {
