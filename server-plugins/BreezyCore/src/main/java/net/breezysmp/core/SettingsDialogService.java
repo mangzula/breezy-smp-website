@@ -33,8 +33,10 @@ public final class SettingsDialogService {
         List<ActionButton> buttons = List.of(
                 button("Chat Settings", "/settings category chat"),
                 button("Notifications", "/settings category notifications"),
-                button("Gameplay", "/settings category gameplay"),
-                button("Visuals", "/settings category visuals")
+                button("PvP", "/settings category pvp"),
+                button("Visuals", "/settings category visuals"),
+                button("Privacy", "/settings category privacy"),
+                button("Scoreboard", "/settings category scoreboard")
         );
         player.showDialog(dialog("Breezy SMP • Settings", "Choose a settings category.", buttons));
     }
@@ -52,12 +54,17 @@ public final class SettingsDialogService {
                 buttons.add(button("Auction Alerts", "/settings toggle auction-alerts"));
                 buttons.add(button("Order Alerts", "/settings toggle order-alerts"));
             }
+            case "pvp" -> buttons.add(button("Allow Teleport Requests", "/settings toggle tpa-enabled"));
             case "gameplay" -> {
-                buttons.add(button("Teleport Requests", "/settings toggle tpa-enabled"));
                 buttons.add(button("Hostile Mob Spawning", "/settings toggle hostile-spawning"));
                 buttons.add(button("Phantom Spawning", "/settings toggle phantom-spawning"));
             }
-            case "visuals" -> buttons.add(button("Scoreboard", "/settings toggle scoreboard-enabled"));
+            case "visuals" -> buttons.add(button("Visual preferences are being added", "/settings"));
+            case "privacy" -> {
+                buttons.add(button("Private Messages", "/settings toggle pm-enabled"));
+                buttons.add(button("Public Chat", "/settings toggle public-chat"));
+            }
+            case "scoreboard" -> buttons.add(button("Scoreboard", "/settings toggle scoreboard-enabled"));
             default -> { openMain(player); return; }
         }
         buttons.add(button("Back to Settings", "/settings"));
@@ -69,7 +76,10 @@ public final class SettingsDialogService {
             case "chat" -> "Chat";
             case "notifications" -> "Notifications";
             case "gameplay" -> "Gameplay";
+            case "pvp" -> "PvP";
             case "visuals" -> "Visuals";
+            case "privacy" -> "Privacy";
+            case "scoreboard" -> "Scoreboard";
             default -> "Settings";
         };
     }
