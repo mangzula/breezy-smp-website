@@ -33,8 +33,8 @@ jobs:
       - name: Package Java pause-menu datapack
         run: |
           mkdir -p server-plugins/build
-          cd server-plugins/datapacks
-          zip -qr ../build/BreezyPauseSettings-1.21.11.zip BreezyPauseSettings
+          cd server-plugins/datapacks/BreezyPauseSettings
+          zip -qr ../../build/BreezyPauseSettings-1.21.11.zip .
       - name: Upload plugin artifacts
         uses: actions/upload-artifact@v4
         with:
