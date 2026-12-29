@@ -85,6 +85,32 @@ public final class NativeDialogMenus {
         ), 2));
     }
 
+    public static void openHomes(Player player, List<String> names, int page, int homeLimit) {
+        if (!isBedrock(player)) return;
+        int pageSize = 8;
+        int pages = Math.max(1, (names.size() + pageSize - 1) / pageSize);
+        int safePage = Math.max(0, Math.min(page, pages - 1));
+        SimpleForm.Builder form = SimpleForm.builder()
+                .title("Your Homes")
+                .content("Homes: " + names.size() + "/" + homeLimit + " • Page " + (safePage + 1) + "/" + pages);
+        int start = safePage * pageSize;
+        for (int i = start; i < Math.min(names.size(), start + pageSize); i++) {
+            String homeName = names.get(i);
+            form.button("§e" + homeName, response -> bedrockCommand(player, "home " + homeName));
+        }
+        if (safePage > 0) {
+            form.button("Previous Page", response -> bedrockCommand(player, "home page " + (safePage - 1)));
+        }
+        if (safePage + 1 < pages) {
+            form.button("Next Page", response -> bedrockCommand(player, "home page " + (safePage + 1)));
+        }
+        if (names.size() < homeLimit) {
+            form.button("Create Home", response -> bedrockCommand(player, "sethome"));
+        }
+        form.button("Back to Menu", response -> bedrockCommand(player, "menu"));
+        sendBedrock(player, form.build());
+    }
+
     public static void openSettings(Player player) {
         if (isBedrock(player)) {
             sendBedrock(player, SimpleForm.builder().title("Breezy Settings")
