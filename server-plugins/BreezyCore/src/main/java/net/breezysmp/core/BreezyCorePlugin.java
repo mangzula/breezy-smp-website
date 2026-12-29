@@ -952,7 +952,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private String format(BigDecimal amount) { return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString(); }
+    private String format(BigDecimal amount) { return formatCompact(amount); }
+
+    private String formatFull(BigDecimal amount) {
+        return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString();
+    }
 
     private String formatCompact(BigDecimal amount) {
         BigDecimal abs=amount.abs(), divisor=BigDecimal.ONE; String suffix="";
@@ -960,7 +964,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         else if(abs.compareTo(new BigDecimal("1000000000"))>=0){divisor=new BigDecimal("1000000000");suffix="b";}
         else if(abs.compareTo(new BigDecimal("1000000"))>=0){divisor=new BigDecimal("1000000");suffix="m";}
         else if(abs.compareTo(new BigDecimal("1000"))>=0){divisor=new BigDecimal("1000");suffix="k";}
-        return suffix.isEmpty()?format(amount):"$"+amount.divide(divisor,2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+suffix;
+        return suffix.isEmpty()?formatFull(amount):"$"+amount.divide(divisor,2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+suffix;
     }
 
     private BigDecimal defaultMarketPrice(Material m) {
@@ -2693,7 +2697,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1);
         List<String> lines = new ArrayList<>();
         if (social.getBoolean("settings." + uuid + ".scoreboard-money", true))
-            lines.add("§7Money: §a" + format(balance(uuid)));
+            lines.add("§7Money: §a" + formatCompact(balance(uuid)));
         if (social.getBoolean("settings." + uuid + ".scoreboard-mangcoins", true))
             lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
         if (social.getBoolean("settings." + uuid + ".scoreboard-players", true))
@@ -3578,8 +3582,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int[] friendSlots = {28,29,30,31,32,33,34};
         int[] blockedSlots = {37,38,39,40,41,42,43};
         inventory.setItem(9, settingItem(Material.LIME_DYE, "§a§lONLINE PLAYERS", "§7Left: send request", "§7Right: block"));
-        inventory.setItem(18, settingItem(Material.WRITABLE_BOOK, "§e§lREQUESTS", "§7Left: accept", "§7Right: deny"));
-        inventory.setItem(27, settingItem(Material.PLAYER_HEAD, "§b§lYOUR FRIENDS", "§7Left: /tpa", "§7Right: remove"));
+        inventory.setItem(18, settingItem(Material.WRITABLE_BOOK, "§e§lFOLLOW REQUESTS", "§7Left: accept + add", "§7Right: deny"));
+        inventory.setItem(27, settingItem(Material.PLAYER_HEAD, "§b§lFOLLOWING / FRIENDS", "§7Left: /tpa", "§7Right: remove"));
         inventory.setItem(36, settingItem(Material.BARRIER, "§c§lBLOCKED", "§7Left: unblock"));
         Set<String> friendIds = new HashSet<>(social.getStringList("friends." + player.getUniqueId()));
         Set<String> blockedIds = new HashSet<>(social.getStringList("blocked." + player.getUniqueId()));
@@ -3598,7 +3602,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             UUID id = UUID.fromString(incoming.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
             int slot = requestSlots[i]; holder.requests.put(slot, id.toString());
             inventory.setItem(slot, friendHead(id, "§e" + (target.getName() == null ? "Unknown" : target.getName()),
-                    List.of("§7Friend request", "§aLeft: accept", "§cRight: deny")));
+                    List.of("§7Incoming follow request", "§aLeft: accept + add", "§cRight: deny")));
         } catch (IllegalArgumentException ignored) {}
         List<String> friendList = social.getStringList("friends." + player.getUniqueId());
         for (int i = 0; i < Math.min(friendSlots.length, friendList.size()); i++) try {
