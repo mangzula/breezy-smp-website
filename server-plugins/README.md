@@ -17,15 +17,20 @@ Implemented source foundations include:
 - `/ah` listings and `/orders` buy orders with persistence and confirmation flows.
 - Homes, spawn, teleport requests, friends, settings, private messages, and ignore controls.
 - Mangcoins and the Mango/Breeze custom tool foundations.
-- Website player-data sync and a leased store-delivery client.
+- Website player-data sync and Breezy+ subscription sync.
 
 Money spending is gated on the player having earned Money. The earned flag is persisted separately from the balance, so receiving a payment alone does not unlock spending.
+
+## BreezyDeliveries
+Independent website store-delivery queue client. Polls the authenticated `/api/store/deliveries` endpoint, leases pending deliveries, delegates item/currency/rank grants to BreezyCore's economy API on the server thread, and acknowledges only final statuses. The Core-side delivery ID ledger is durable and prevents duplicate grants if an acknowledgement fails.
+
+Configure `breezy_store_token` as a server environment variable (preferred), or set `delivery-token` in `plugins/BreezyDeliveries/config.yml`. The plugin depends on BreezyCore and has `/breezydeliveries status|poll` for diagnostics. Keep the token secret; never commit it.
 
 ## BreezyStaff
 Independent staff role, moderation, reports, and audit storage. It does not store role data in BreezyCore. Configured roles include Owner, Co-Owner, Admin, Moderator, Helper, and Member.
 
 ## Store delivery boundary
-- The plugin client uses the authenticated `/api/store/deliveries` queue and acknowledgement endpoint.
+- BreezyDeliveries uses the authenticated `/api/store/deliveries` queue and acknowledgement endpoint.
 - Mangcoin catalog products have explicit server-side grant mappings and a durable local delivery ledger.
 - Rank products are acknowledged as `NEEDS_MANUAL_REVIEW` until their exact permission groups and expiry behavior are approved and implemented. They are never silently granted as Mangcoins.
 - The matching website endpoints and D1 migration are currently on the separate `store-verified-account-delivery` branch/PR. They must be reviewed and merged, and the D1 migration plus `BREEZY_STORE_DELIVERY_TOKEN` must be configured before delivery can work.
