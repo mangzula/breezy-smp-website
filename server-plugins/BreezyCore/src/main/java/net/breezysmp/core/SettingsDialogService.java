@@ -9,7 +9,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
-import net.kyori.adventure.key.Key;
 import org.bukkit.entity.Player;
 
 import java.lang.reflect.Method;
@@ -36,13 +35,13 @@ public final class SettingsDialogService {
 
     public void openMain(Player player, Predicate<String> enabled) {
         List<ActionButton> buttons = List.of(
-                button("💬  CHAT & MESSAGES", "/settings category chat"),
-                button("🔔  NOTIFICATIONS", "/settings category notifications"),
-                button("⚔  PVP & TELEPORTS", "/settings category pvp"),
-                button("✧  VISUALS", "/settings category visuals"),
-                button("🔒  PRIVACY", "/settings category privacy"),
-                button("▤  SCOREBOARD", "/settings category scoreboard"),
-                button("☀  GAMEPLAY", "/settings category general")
+                button("✉ CHAT & MESSAGES", "/settings category chat", NamedTextColor.AQUA),
+                button("◆ NOTIFICATIONS", "/settings category notifications", NamedTextColor.GOLD),
+                button("⚔ PVP & TELEPORTS", "/settings category pvp", NamedTextColor.RED),
+                button("✦ VISUALS", "/settings category visuals", NamedTextColor.LIGHT_PURPLE),
+                button("◆ PRIVACY", "/settings category privacy", NamedTextColor.GREEN),
+                button("▤ SCOREBOARD", "/settings category scoreboard", NamedTextColor.YELLOW),
+                button("☀ GAMEPLAY", "/settings category general", NamedTextColor.GOLD)
         );
         player.showDialog(dialog("☁  BREEZY SMP  •  SETTINGS",
                 "YOUR GAME. YOUR RULES.\nChoose a category to personalize your experience.", buttons));
@@ -83,17 +82,16 @@ public final class SettingsDialogService {
             }
             default -> { openMain(player, enabled); return; }
         }
-        buttons.add(button("←  Back", "/settings"));
+        buttons.add(button("← BACK", "/settings", NamedTextColor.GRAY));
         player.showDialog(dialog("BREEZY  •  " + title(category).toUpperCase(),
                 "Select a setting to change it.", buttons));
     }
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
         boolean active = enabled.test(key);
-        String state = active ? " [ ON ]" : "[ OFF ]";
-        Component text = Component.text("•  " + String.format("%-38s", label.toUpperCase(java.util.Locale.ROOT)) + state,
-                active ? NamedTextColor.GREEN : NamedTextColor.GRAY)
-                .font(Key.key("minecraft:uniform"))
+        Component text = Component.text(label.toUpperCase(java.util.Locale.ROOT), NamedTextColor.WHITE)
+                .append(Component.text(active ? "   ● ON" : "   ○ OFF",
+                        active ? NamedTextColor.GREEN : NamedTextColor.GRAY))
                 .decoration(TextDecoration.BOLD, true);
         return ActionButton.builder(text)
                 .action(DialogAction.staticAction(ClickEvent.runCommand("/settings toggle " + key + " " + keyCategory(key))))
@@ -126,8 +124,13 @@ public final class SettingsDialogService {
         };
     }
 
-    private ActionButton button(String label, String command) {
-        return ActionButton.builder(Component.text(label, NamedTextColor.AQUA).font(Key.key("minecraft:uniform")).decoration(TextDecoration.BOLD, true))
+    private ActionButton button(String label, String command, NamedTextColor iconColor) {
+        String icon = label.substring(0, 1);
+        String text = label.length() > 1 ? label.substring(1).trim() : "";
+        Component component = Component.text(icon + " ", iconColor)
+                .append(Component.text(text, NamedTextColor.WHITE))
+                .decoration(TextDecoration.BOLD, true);
+        return ActionButton.builder(component)
                 .action(DialogAction.staticAction(ClickEvent.runCommand(command.startsWith("/") ? command : "/" + command)))
                 .build();
     }
