@@ -2657,6 +2657,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
         if (social.getBoolean("settings." + uuid + ".scoreboard-players", true))
             lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+        if (social.getBoolean("settings." + uuid + ".scoreboard-team", true))
+            lines.add("§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)));
         if (social.getBoolean("settings." + uuid + ".scoreboard-rank", true))
             lines.add("§7Rank: §b" + rank);
         lines.add("§0§r");
@@ -3766,7 +3768,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts", "payment-alerts",
                     "auction-alerts", "order-alerts", "tpa-enabled", "tpauto", "hostile-spawning",
-                    "phantom-spawning", "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-rank", "players-hidden");
+                    "phantom-spawning", "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-team", "scoreboard-rank", "players-hidden");
             if (!allowed.contains(key)) { player.sendMessage("§cUnknown setting."); return true; }
             String path = "settings." + player.getUniqueId() + "." + key;
             boolean enabled = !social.getBoolean(path, !key.equals("tpauto") && !key.equals("players-hidden"));
