@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.50'
+version: '0.1.63'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -63,8 +63,13 @@ commands:
     aliases: [history]
     permission: breezycore.transactions
   friend:
-    description: Manage your Breezy SMP friends.
+    description: Manage your Breezy SMP friends and follow requests.
     usage: /friend <add|accept|remove|list> [player]
+    aliases: [friends]
+    permission: breezycore.friends
+  follow:
+    description: Send a Breezy SMP friend request.
+    usage: /follow <player>
     permission: breezycore.friends
   settings:
     description: Open player settings.
@@ -165,6 +170,11 @@ commands:
   flyspeed:
     description: Set your flight speed in Creative or Spectator mode.
     usage: /flyspeed <1-10>
+    permission: breezycore.admin
+  godmode:
+    description: Toggle one-heart damage protection.
+    usage: /godmode
+    aliases: [god]
     permission: breezycore.admin
   announce:
     description: Broadcast a server-wide announcement.

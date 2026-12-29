@@ -1,16 +1,21 @@
 {
   "type": "minecraft:multi_action",
   "title": {
-    "text": "Breezy SMP Settings"
+    "text": "☁ BREEZY SMP  •  SETTINGS",
+    "color": "aqua",
+    "bold": true
   },
   "external_title": {
-    "text": "Breezy SMP"
+    "text": "Breezy SMP",
+    "color": "aqua",
+    "bold": true
   },
   "body": [
     {
       "type": "minecraft:plain_message",
       "contents": {
-        "text": "Choose a settings category."
+        "text": "YOUR GAME. YOUR RULES.\nChoose a category to personalize your Breezy experience.",
+        "color": "gray"
       }
     }
   ],
@@ -19,62 +24,156 @@
   "actions": [
     {
       "label": {
-        "text": "Chat"
+        "text": "💬",
+        "color": "aqua",
+        "bold": true,
+        "extra": [
+          {
+            "text": " CHAT & MESSAGES",
+            "color": "white",
+            "bold": true
+          }
+        ]
       },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category chat"
+      "tooltip": {
+        "text": "Public chat preferences"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category chat"
       }
     },
     {
       "label": {
-        "text": "Notifications"
+        "text": "🔔",
+        "color": "gold",
+        "bold": true,
+        "extra": [
+          {
+            "text": " NOTIFICATIONS",
+            "color": "white",
+            "bold": true
+          }
+        ]
       },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category notifications"
+      "tooltip": {
+        "text": "Friend, payment, auction and order alerts"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category notifications"
       }
     },
     {
       "label": {
-        "text": "PvP"
+        "text": "⚔",
+        "color": "red",
+        "bold": true,
+        "extra": [
+          {
+            "text": " PVP & TELEPORTS",
+            "color": "white",
+            "bold": true
+          }
+        ]
       },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category pvp"
+      "tooltip": {
+        "text": "Teleport request preferences"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category pvp"
       }
     },
     {
       "label": {
-        "text": "Visuals"
+        "text": "✦",
+        "color": "light_purple",
+        "bold": true,
+        "extra": [
+          {
+            "text": " VISUALS",
+            "color": "white",
+            "bold": true
+          }
+        ]
       },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category visuals"
+      "tooltip": {
+        "text": "Customize your display"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category visuals"
       }
     },
     {
       "label": {
-        "text": "Privacy"
+        "text": "🔒",
+        "color": "green",
+        "bold": true,
+        "extra": [
+          {
+            "text": " PRIVACY",
+            "color": "white",
+            "bold": true
+          }
+        ]
       },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category privacy"
+      "tooltip": {
+        "text": "Private message preferences"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category privacy"
       }
     },
     {
       "label": {
-        "text": "Scoreboard"
+        "text": "▤",
+        "color": "yellow",
+        "bold": true,
+        "extra": [
+          {
+            "text": " SCOREBOARD",
+            "color": "white",
+            "bold": true
+          }
+        ]
       },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category scoreboard"
+      "tooltip": {
+        "text": "Show or hide your sidebar"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category scoreboard"
+      }
+    },
+    {
+      "label": {
+        "text": "☀",
+        "color": "gold",
+        "bold": true,
+        "extra": [
+          {
+            "text": " GAMEPLAY",
+            "color": "white",
+            "bold": true
+          }
+        ]
+      },
+      "tooltip": {
+        "text": "Gameplay preferences"
+      },
+      "width": 200,
+      "action": {
+        "type": "run_command",
+        "command": "settings category general"
       }
     }
   ]

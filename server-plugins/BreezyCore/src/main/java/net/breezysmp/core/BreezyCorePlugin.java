@@ -14,6 +14,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.entity.Monster;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -37,8 +38,14 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import io.papermc.paper.event.player.AsyncChatEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
+import io.papermc.paper.chat.ChatRenderer;
+import net.kyori.adventure.text.Component;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.block.sign.Side;
+import io.papermc.paper.event.packet.UncheckedSignChangeEvent;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.entity.EntityResurrectEvent;
@@ -92,6 +99,7 @@ import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final SettingsDialogService settingsDialogs = new SettingsDialogService();
+    private final TeleportConfirmationGuiService teleportConfirmationGuis = new TeleportConfirmationGuiService();
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -105,7 +113,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "pay", "msg", "tpa", "tpahere", "ignore", "breezygive" -> players.run();
                 case "ah" -> choices.addAll(List.of("browse", "history", "list", "buy", "cancel"));
                 case "orders" -> choices.addAll(List.of("browse", "create", "fulfill", "cancel"));
-                case "friend" -> choices.addAll(List.of("add", "accept", "remove", "list"));
+                case "friend" -> choices.addAll(List.of("add", "accept", "deny", "remove", "block", "unblock", "list"));
+                case "follow" -> players.run();
                 case "mangcoins" -> {
                     if (sender.hasPermission("breezycore.admin"))
                         choices.addAll(List.of("give", "giveaway", "game", "panel"));
@@ -134,7 +143,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             switch (cmd) {
                 case "pay", "msg", "tpa", "ignore" -> { }
                 case "friend" -> {
-                    if (Set.of("add", "accept", "remove").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
+                    if (Set.of("add", "accept", "deny", "remove", "block", "unblock").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
                 }
                 case "bounties" -> {
                     if (!args[0].equalsIgnoreCase("list")) players.run();
@@ -186,7 +195,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onCommandList(org.bukkit.event.player.PlayerCommandSendEvent event) {
-        event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:"));
+        event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:")
+                || command.equalsIgnoreCase("godmode")
+                || command.equalsIgnoreCase("god"));
     }
 
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
@@ -265,6 +276,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         GuiCreationDraft(String type) { this.type = type; }
     }
     private final Map<UUID, GuiCreationDraft> pendingGuiCreations = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> pendingSignInputs = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Location> pendingSignLocations = new java.util.concurrent.ConcurrentHashMap<>();
     private File ordersFile;
     private YamlConfiguration orders;
     private File marketFile;
@@ -274,6 +287,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
     private final Map<UUID, UUID> staffComposeTargets = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> staffComposeNames = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, UUID> staffCommandTargets = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, java.util.ArrayDeque<String>> staffRecentPublicChatHistory = new java.util.concurrent.ConcurrentHashMap<>();
     private static final class StaffMessagesHolder implements InventoryHolder {
@@ -295,6 +309,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
+    private final Set<UUID> godmodePlayers = new HashSet<>();
 
     private CrateService crates;
     private EnderChestService inventoryService;
@@ -308,6 +323,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             org.bukkit.command.PluginCommand registered = getCommand(commandName);
             if (registered != null) registered.setTabCompleter(this::onTabComplete);
         }
+        // The secret command remains executable; PlayerCommandSendEvent hides it from suggestions.
         crates = new CrateService(this);
         crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
@@ -338,6 +354,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
         scheduleAutomaticMangcoinsGame();
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
+        Bukkit.getPluginManager().registerEvents(teleportConfirmationGuis, this);
+        Bukkit.getScheduler().runTaskTimer(this,
+                new CombatTimerActionBar(player -> combatUntil.getOrDefault(player.getUniqueId(), 0L)),
+                1L, 10L);
         Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollSubscriptions, 80L,
@@ -718,8 +738,35 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireAuctions();
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
+        // Never grant a kit to an existing account: older saves may not have this flag.
+        if (!event.getPlayer().hasPlayedBefore()
+                && !social.getBoolean("starter-kit-claimed." + uuid, false)) {
+            giveFirstJoinKit(event.getPlayer());
+            social.set("starter-kit-claimed." + uuid, true);
+            saveSocial();
+        } else if (event.getPlayer().hasPlayedBefore()
+                && !social.getBoolean("starter-kit-claimed." + uuid, false)) {
+            social.set("starter-kit-claimed." + uuid, true);
+            saveSocial();
+        }
         createScoreboard(event.getPlayer());
         notifyFriends(event.getPlayer(), true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void keepGodmodePlayerAtOneHeart(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)
+                || !godmodePlayers.contains(player.getUniqueId())) return;
+        double health = player.getHealth();
+        double damage = event.getFinalDamage();
+        double damageAllowed = Math.max(0.0, health - 2.0);
+        if (damage <= 0.0 || damageAllowed <= 0.0) {
+            event.setDamage(0.0);
+            return;
+        }
+        if (damage >= damageAllowed) {
+            event.setDamage(event.getDamage() * (damageAllowed / damage));
+        }
     }
 
     @EventHandler
@@ -741,7 +788,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         UUID quittingId = event.getPlayer().getUniqueId();
         storeRankAttachments.remove(quittingId);
         lastMovement.remove(quittingId);
+        godmodePlayers.remove(quittingId);
         combatUntil.remove(quittingId);
+        teleportConfirmationGuis.forget(quittingId);
         tpaRequests.remove(quittingId);
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingGuiCreations.remove(quittingId);
@@ -779,6 +828,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
     void progressCredit(UUID id, BigDecimal amount) {
         balances.put(id, balance(id).add(amount)); earnedMoney.add(id); saveBalances();
+    }
+    public BigDecimal progressBalance(UUID id) { return balance(id); }
+    public String progressRank(UUID id) {
+        String rank = storeRank(id);
+        return rank.isEmpty() ? "Member" : rank.substring(0, 1).toUpperCase(Locale.ROOT) + rank.substring(1);
     }
     void progressCoins(UUID id, int amount) {
         mangcoins.put(id, mangcoins.getOrDefault(id, 0) + amount); saveMangcoins();
@@ -898,7 +952,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private String format(BigDecimal amount) { return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString(); }
+    private String format(BigDecimal amount) { return formatCompact(amount); }
+
+    private String formatFull(BigDecimal amount) {
+        return "$" + amount.setScale(2, RoundingMode.DOWN).toPlainString();
+    }
 
     private String formatCompact(BigDecimal amount) {
         BigDecimal abs=amount.abs(), divisor=BigDecimal.ONE; String suffix="";
@@ -906,7 +964,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         else if(abs.compareTo(new BigDecimal("1000000000"))>=0){divisor=new BigDecimal("1000000000");suffix="b";}
         else if(abs.compareTo(new BigDecimal("1000000"))>=0){divisor=new BigDecimal("1000000");suffix="m";}
         else if(abs.compareTo(new BigDecimal("1000"))>=0){divisor=new BigDecimal("1000");suffix="k";}
-        return suffix.isEmpty()?format(amount):"$"+amount.divide(divisor,2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+suffix;
+        return suffix.isEmpty()?formatFull(amount):"$"+amount.divide(divisor,2,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+suffix;
     }
 
     private BigDecimal defaultMarketPrice(Material m) {
@@ -985,7 +1043,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private static final class EconomyGuiHolder implements org.bukkit.inventory.InventoryHolder {
-        final String type; final List<String> ids; final List<Integer> sourceSlots; String selectedId;
+        final String type; final List<String> ids; final List<Integer> sourceSlots; String selectedId; String searchTerm = "";
         EconomyGuiHolder(String type,List<String> ids,List<Integer> sourceSlots){this.type=type;this.ids=ids;this.sourceSlots=sourceSlots;}
         @Override public Inventory getInventory(){return null;}
     }
@@ -1021,17 +1079,69 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         p.openInventory(inv);
     }
 
-    private void openAuctionPriceGui(Player p, GuiCreationDraft draft) {
-        EconomyGuiHolder holder = new EconomyGuiHolder("ahprice", new ArrayList<>(), new ArrayList<>());
-        Inventory inv = Bukkit.createInventory(holder, 27, "§8Enter Listing Price");
-        inv.setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE", List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
-        int[] slots = {21,10,11,12,13,14,15,16,19,20};
-        for (int digit = 0; digit <= 9; digit++) inv.setItem(slots[digit], guiButton(Material.YELLOW_STAINED_GLASS_PANE, "§f§l" + digit, List.of("§7Add " + digit)));
-        inv.setItem(22, guiButton(Material.LIGHT_BLUE_STAINED_GLASS_PANE, "§b§l.", List.of("§7Add decimal point")));
-        inv.setItem(23, guiButton(Material.RED_STAINED_GLASS_PANE, "§c§lDELETE", List.of("§7Remove last character")));
-        inv.setItem(25, guiButton(Material.LIME_CONCRETE, "§a§lCONFIRM PRICE", List.of("§7Save this listing price")));
-        inv.setItem(26, guiButton(Material.BARRIER, "§c§lCANCEL", List.of("§7Return to listing creation")));
-        p.openInventory(inv);
+    private void openAuctionPriceSign(Player player) {
+        Location signLocation = player.getLocation().getBlock().getLocation().add(0, 2, 0);
+        pendingSignInputs.put(player.getUniqueId(), "auction-price");
+        pendingSignLocations.put(player.getUniqueId(), signLocation);
+        player.sendBlockChange(signLocation, Material.OAK_SIGN.createBlockData());
+        player.sendMessage("§eEnter the full listing price on the first line of the sign. Example: 250.00");
+        try {
+            player.openVirtualSign(signLocation, Side.FRONT);
+        } catch (RuntimeException exception) {
+            pendingSignInputs.remove(player.getUniqueId());
+            pendingSignLocations.remove(player.getUniqueId());
+            player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+            player.sendMessage("§cCould not open sign input. Please try again.");
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!"auction-price".equals(pendingSignInputs.get(player.getUniqueId()))) return;
+            pendingSignInputs.remove(player.getUniqueId());
+            Location oldLocation = pendingSignLocations.remove(player.getUniqueId());
+            if (player.isOnline() && oldLocation != null)
+                player.sendBlockChange(oldLocation, oldLocation.getBlock().getBlockData());
+        }, 20L * 60L);
+    }
+
+    @EventHandler
+    public void onVirtualSignInput(UncheckedSignChangeEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        String inputType = pendingSignInputs.remove(playerId);
+        if (inputType == null) return;
+        event.setCancelled(true);
+        String input = event.lines().isEmpty() ? "" :
+                PlainTextComponentSerializer.plainText().serialize(event.lines().get(0)).trim();
+        Location signLocation = pendingSignLocations.remove(playerId);
+        Player player = event.getPlayer();
+        if (signLocation != null)
+            player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+        if ("auction-search".equals(inputType)) {
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (!player.isOnline()) return;
+                openAuctionGui(player, input);
+            });
+            return;
+        }
+        if (!"auction-price".equals(inputType)) return;
+        Bukkit.getScheduler().runTask(this, () -> {
+            GuiCreationDraft draft = pendingGuiCreations.get(playerId);
+            if (!player.isOnline() || draft == null || !draft.type.equals("auction")) return;
+            if (input.isEmpty()) {
+                player.sendMessage("§7Price entry cancelled.");
+                openAuctionCreationGui(player);
+                return;
+            }
+            try {
+                BigDecimal price = new BigDecimal(input.replace(",", "")).setScale(2, RoundingMode.UNNECESSARY);
+                if (price.signum() <= 0) throw new NumberFormatException();
+                draft.price = price;
+                draft.priceInput = price.toPlainString();
+                openAuctionCreationGui(player);
+            } catch (NumberFormatException | ArithmeticException exception) {
+                player.sendMessage("§cEnter a positive price with up to two decimals. Try again.");
+                openAuctionPriceSign(player);
+            }
+        });
     }
 
     private void openAuctionCreationGui(Player p) {
@@ -1111,7 +1221,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     return;
                 }
                 homeCommand(player, new String[]{"rename", current.homeName, newName});
-                openHomesGui(player, false, "");
+                if (settingsDialogs.isBedrock(player)) openHomesGui(player, false, "");
+                else openHomesDialog(player);
             } else if (current.type.equals("auction") && stage == 3) {
                 try {
                     BigDecimal price = new BigDecimal(input).setScale(2, RoundingMode.UNNECESSARY);
@@ -1127,31 +1238,111 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void openAuctionGui(Player p) {
-        expireAuctions(); List<String> ids=new ArrayList<>();
-        EconomyGuiHolder h=new EconomyGuiHolder("ah",ids,new ArrayList<>());
-        Inventory inv=Bukkit.createInventory(h,54,"§8Breezy Auction House");
-        List<String> ordered=new ArrayList<>(auctionListings().getKeys(false));
-        ordered.sort((a,b)->money(auctions.getString("listings."+b+".price","0")).compareTo(money(auctions.getString("listings."+a+".price","0"))));
-        int slot=0;long now=Instant.now().toEpochMilli();
-        for(String id:ordered){
-            String root="listings."+id;
-            if(auctions.getLong(root+".expires",Long.MAX_VALUE)<=now)continue;
-            ItemStack item=auctions.getItemStack(root+".item");if(item==null||slot>=45)continue;
-            ItemStack shown=item.clone();ItemMeta meta=shown.getItemMeta();
-            BigDecimal total=money(auctions.getString(root+".price","0"));
-            BigDecimal unit=total.divide(BigDecimal.valueOf(Math.max(1,item.getAmount())),4,RoundingMode.HALF_UP);
-            meta.setLore(List.of("§7Listing: §f#"+id,"§7Total: §a"+formatCompact(total),"§7Unit: §a"+formatCompact(unit),
-                    "§7Seller: §f"+auctions.getString(root+".seller-name","Unknown"),"§eClick to purchase"));
-            shown.setItemMeta(meta);inv.setItem(slot++,shown);ids.add(id);
+        openAuctionGui(p, "");
+    }
+
+    private void openAuctionGui(Player p, String searchTerm) {
+        expireAuctions();
+        String filter = searchTerm == null ? "" : searchTerm.trim().toLowerCase(Locale.ROOT);
+        List<String> ids = new ArrayList<>();
+        EconomyGuiHolder holder = new EconomyGuiHolder("ah", ids, new ArrayList<>());
+        holder.searchTerm = filter;
+        Inventory inv = Bukkit.createInventory(holder, 54, "§8Breezy Auction House");
+        List<String> ordered = new ArrayList<>(auctionListings().getKeys(false));
+        ordered.sort((a,b) -> money(auctions.getString("listings."+b+".price","0"))
+                .compareTo(money(auctions.getString("listings."+a+".price","0"))));
+        int slot = 0;
+        long now = Instant.now().toEpochMilli();
+        for (String id : ordered) {
+            String root = "listings." + id;
+            if (auctions.getLong(root + ".expires", Long.MAX_VALUE) <= now) continue;
+            ItemStack item = auctions.getItemStack(root + ".item");
+            if (item == null) continue;
+            String materialName = item.getType().name().toLowerCase(Locale.ROOT);
+            ItemMeta itemMeta = item.getItemMeta();
+            String customName = itemMeta != null && itemMeta.hasDisplayName()
+                    ? org.bukkit.ChatColor.stripColor(itemMeta.getDisplayName()).toLowerCase(Locale.ROOT) : "";
+            if (!filter.isEmpty() && !materialName.contains(filter) && !customName.contains(filter)) continue;
+            if (slot >= 45) break;
+            ItemStack shown = item.clone();
+            ItemMeta meta = shown.getItemMeta();
+            BigDecimal total = money(auctions.getString(root + ".price", "0"));
+            BigDecimal unit = total.divide(BigDecimal.valueOf(Math.max(1, item.getAmount())), 4, RoundingMode.HALF_UP);
+            meta.setLore(List.of("§7Listing: §f#" + id, "§7Total: §a" + formatCompact(total),
+                    "§7Unit: §a" + formatCompact(unit),
+                    "§7Seller: §f" + auctions.getString(root + ".seller-name", "Unknown"),
+                    "§eClick to review purchase"));
+            shown.setItemMeta(meta);
+            inv.setItem(slot++, shown);
+            ids.add(id);
         }
-        ItemStack info=new ItemStack(Material.BOOK);ItemMeta im=info.getItemMeta();im.setDisplayName("§6Auction House");
-        im.setLore(List.of("§7Click any listing to buy it instantly.","§7Use CREATE LISTING below to sell an item."));
-        info.setItemMeta(im);inv.setItem(49,info);
-        inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING", List.of("§7Open the listing creation menu.", "§7Hold the item you want to sell.")));
-        ItemStack listingsButton=new ItemStack(Material.CHEST);ItemMeta lm=listingsButton.getItemMeta();
-        lm.setDisplayName("§e§lMY LISTINGS");lm.setLore(List.of("§7View your active and expired listings."));
-        listingsButton.setItemMeta(lm);inv.setItem(53,listingsButton);
+        if (ids.isEmpty()) {
+            inv.setItem(22, guiButton(Material.PAPER, "§7No matching listings",
+                    List.of(filter.isEmpty() ? "§7The auction house is empty." : "§7Try another item name.")));
+        }
+        inv.setItem(45, guiButton(Material.COMPASS, "§b§lSEARCH ITEMS",
+                List.of("§7Search by item name.", "§eClick to type in a sign.",
+                        "§7Current: " + (filter.isEmpty() ? "All items" : filter))));
+        inv.setItem(46, guiButton(Material.BARRIER, "§c§lCLEAR SEARCH", List.of("§7Show every active listing.")));
+        inv.setItem(49, guiButton(Material.BOOK, "§6§lAUCTION HOUSE",
+                List.of("§7Select a listing to review it.", "§7Purchase requires confirmation.",
+                        "§7Offline sellers are shown by their listing name.")));
+        inv.setItem(48, guiButton(Material.WRITABLE_BOOK, "§a§lCREATE LISTING",
+                List.of("§7Hold the item you want to sell.", "§7Set the total price using sign input.")));
+        inv.setItem(53, guiButton(Material.CHEST, "§e§lMY LISTINGS",
+                List.of("§7View your active and expired listings.")));
         p.openInventory(inv);
+    }
+
+    private void openAuctionPurchaseConfirm(Player player, String id, String searchTerm) {
+        String root = "listings." + id;
+        ItemStack item = auctions.getItemStack(root + ".item");
+        if (!auctionListings().contains(id) || item == null
+                || auctions.getLong(root + ".expires", Long.MAX_VALUE) <= Instant.now().toEpochMilli()) {
+            player.sendMessage("§cThat listing is no longer available.");
+            openAuctionGui(player, searchTerm);
+            return;
+        }
+        EconomyGuiHolder holder = new EconomyGuiHolder("ahconfirm", new ArrayList<>(), new ArrayList<>());
+        holder.selectedId = id;
+        holder.searchTerm = searchTerm == null ? "" : searchTerm;
+        Inventory inv = Bukkit.createInventory(holder, 27, "§8Confirm Auction Purchase");
+        ItemStack preview = item.clone();
+        ItemMeta meta = preview.getItemMeta();
+        BigDecimal price = money(auctions.getString(root + ".price", "0"));
+        meta.setLore(List.of("§7Seller: §f" + auctions.getString(root + ".seller-name", "Unknown"),
+                "§7Price: §a" + formatCompact(price), "§7This purchase is final."));
+        preview.setItemMeta(meta);
+        inv.setItem(4, preview);
+        inv.setItem(11, guiButton(Material.LIME_CONCRETE, "§a§lCONFIRM PURCHASE",
+                List.of("§7Buy this item for " + formatCompact(price) + ".")));
+        inv.setItem(15, guiButton(Material.BARRIER, "§c§lCANCEL",
+                List.of("§7Return to the auction house.")));
+        player.openInventory(inv);
+    }
+
+    private void openAuctionSearchSign(Player player) {
+        Location signLocation = player.getLocation().getBlock().getLocation().add(0, 2, 0);
+        pendingSignInputs.put(player.getUniqueId(), "auction-search");
+        pendingSignLocations.put(player.getUniqueId(), signLocation);
+        player.sendBlockChange(signLocation, Material.OAK_SIGN.createBlockData());
+        player.sendMessage("§eEnter an item name on the first line. Example: diamond");
+        try {
+            player.openVirtualSign(signLocation, Side.FRONT);
+        } catch (RuntimeException exception) {
+            pendingSignInputs.remove(player.getUniqueId());
+            pendingSignLocations.remove(player.getUniqueId());
+            player.sendBlockChange(signLocation, signLocation.getBlock().getBlockData());
+            player.sendMessage("§cCould not open sign input. Please try again.");
+            return;
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!"auction-search".equals(pendingSignInputs.get(player.getUniqueId()))) return;
+            pendingSignInputs.remove(player.getUniqueId());
+            Location oldLocation = pendingSignLocations.remove(player.getUniqueId());
+            if (player.isOnline() && oldLocation != null)
+                player.sendBlockChange(oldLocation, oldLocation.getBlock().getBlockData());
+        }, 20L * 60L);
     }
 
     private void openMyAuctionListings(Player p) {
@@ -1288,7 +1479,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         e.setCancelled(true);if(!(e.getWhoClicked() instanceof Player p))return;
         if(raw<0||raw>=e.getView().getTopInventory().getSize())return;
         if(h.type.equals("ah")){
-            if(raw==48) {
+            if(raw==45) openAuctionSearchSign(p);
+            else if(raw==46) openAuctionGui(p, "");
+            else if(raw==48) {
                 ItemStack hand = p.getInventory().getItemInMainHand();
                 if(hand==null||hand.getType().isAir()) { p.sendMessage("§cHold the item you want to list first."); return; }
                 GuiCreationDraft draft = new GuiCreationDraft("auction");
@@ -1297,8 +1490,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 openAuctionCreationGui(p);
             } else if(raw==53)openMyAuctionListings(p);
             else if(raw<h.ids.size()) {
-                if (purchaseAuction(p, h.ids.get(raw))) openAuctionGui(p);
+                openAuctionPurchaseConfirm(p, h.ids.get(raw), h.searchTerm);
             }
+        }
+        else if(h.type.equals("ahconfirm")) {
+            if(raw==11) {
+                if(h.selectedId==null) return;
+                if(purchaseAuction(p,h.selectedId)) openAuctionGui(p,h.searchTerm);
+                else openAuctionGui(p,h.searchTerm);
+            } else if(raw==15) openAuctionGui(p,h.searchTerm);
         }
         else if(h.type.equals("ahmine")){
             if(raw<h.ids.size()){
@@ -1346,34 +1546,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 ordersCommand(p,new String[]{"create",draft.material,String.valueOf(draft.quantity),draft.price.toPlainString()});
             } else if(raw==26) { pendingGuiCreations.remove(p.getUniqueId()); p.closeInventory(); p.sendMessage("§7Order creation cancelled."); }
         }
-        else if(h.type.equals("ahprice")) {
-            GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
-            if (draft == null || !draft.type.equals("auction")) return;
-            if (raw >= 10 && raw <= 16) draft.priceInput += String.valueOf(raw - 9);
-            else if (raw >= 19 && raw <= 21) draft.priceInput += raw == 19 ? "8" : raw == 20 ? "9" : "0";
-            else if (raw == 22 && !draft.priceInput.contains(".")) draft.priceInput += ".";
-            else if (raw == 23 && !draft.priceInput.isEmpty()) draft.priceInput = draft.priceInput.substring(0, draft.priceInput.length() - 1);
-            else if (raw == 25) {
-                try {
-                    BigDecimal price = new BigDecimal(draft.priceInput).setScale(2, RoundingMode.UNNECESSARY);
-                    if (price.signum() <= 0) throw new NumberFormatException();
-                    draft.price = price;
-                    openAuctionCreationGui(p);
-                } catch (NumberFormatException | ArithmeticException ex) {
-                    p.sendMessage("§cEnter a positive price with up to two decimals.");
-                }
-                return;
-            } else if (raw == 26) {
-                openAuctionCreationGui(p);
-                return;
-            } else return;
-            e.getView().getTopInventory().setItem(4, guiButton(Material.PAPER, "§e§lTOTAL PRICE",
-                    List.of("§7$" + (draft.priceInput.isEmpty() ? "0" : draft.priceInput))));
-        }
         else if(h.type.equals("ahcreate")) {
             GuiCreationDraft draft = pendingGuiCreations.get(p.getUniqueId());
             if(draft == null)return;
-            if(raw==13) { draft.priceInput = draft.price == null ? "" : draft.price.toPlainString(); openAuctionPriceGui(p, draft); }
+            if(raw==13) { openAuctionPriceSign(p); }
             else if(raw==22) {
                 ItemStack hand = p.getInventory().getItemInMainHand();
                 if(draft.item==null||hand==null||hand.getType().isAir()||!hand.isSimilar(draft.item)||hand.getAmount()!=draft.item.getAmount()) { p.sendMessage("§cHold the same item stack you selected, then reopen the listing menu."); return; }
@@ -1606,6 +1782,24 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    private boolean godmodeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cThis command can only be used in-game.");
+            return true;
+        }
+        if (!player.isOp()) {
+            player.sendMessage("§cNo permission.");
+            return true;
+        }
+        if (godmodePlayers.remove(player.getUniqueId())) {
+            player.sendMessage("§7Godmode disabled.");
+        } else {
+            godmodePlayers.add(player.getUniqueId());
+            player.sendMessage("§aGodmode enabled. Damage still applies, but your health cannot drop below one heart.");
+        }
+        return true;
+    }
+
     private boolean flySpeedCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cThis command can only be used in-game.");
@@ -1698,12 +1892,17 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "tpa" -> tpaCommand(sender, args);
             case "tpahere" -> tpaHereCommand(sender, args);
             case "tpauto" -> tpAutoCommand(sender);
-            case "tpaccept" -> tpAcceptCommand(sender);
+            case "tpaccept" -> tpAcceptCommand(sender, args);
             case "tpdeny" -> tpDenyCommand(sender);
             case "friend" -> friendCommand(sender, args);
+            case "follow" -> {
+                if (args.length != 1) { sender.sendMessage("§cUsage: /follow <player>"); yield true; }
+                yield friendCommand(sender, new String[]{"add", args[0]});
+            }
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender, args);
             case "menu" -> menuCommand(sender);
+            case "godmode" -> godmodeCommand(sender, args);
             case "staffchat" -> staffChatCommand(sender);
             case "staffmessages" -> staffMessagesCommand(sender);
             case "msg" -> messageCommand(sender, args);
@@ -2416,6 +2615,35 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private void giveFirstJoinKit(Player player) {
+        ItemStack helmet = new ItemStack(Material.IRON_HELMET);
+        ItemStack chestplate = new ItemStack(Material.IRON_CHESTPLATE);
+        ItemStack leggings = new ItemStack(Material.IRON_LEGGINGS);
+        ItemStack boots = new ItemStack(Material.IRON_BOOTS);
+        for (ItemStack armor : List.of(helmet, chestplate, leggings, boots)) {
+            armor.addEnchantment(Enchantment.PROTECTION, 2);
+        }
+        if (player.getInventory().getHelmet() == null || player.getInventory().getHelmet().getType().isAir())
+            player.getInventory().setHelmet(helmet);
+        else giveItemSafely(player, helmet);
+        if (player.getInventory().getChestplate() == null || player.getInventory().getChestplate().getType().isAir())
+            player.getInventory().setChestplate(chestplate);
+        else giveItemSafely(player, chestplate);
+        if (player.getInventory().getLeggings() == null || player.getInventory().getLeggings().getType().isAir())
+            player.getInventory().setLeggings(leggings);
+        else giveItemSafely(player, leggings);
+        if (player.getInventory().getBoots() == null || player.getInventory().getBoots().getType().isAir())
+            player.getInventory().setBoots(boots);
+        else giveItemSafely(player, boots);
+
+        ItemStack steak = new ItemStack(Material.COOKED_BEEF, 16);
+        giveItemSafely(player, steak);
+        ItemStack shield = new ItemStack(Material.SHIELD);
+        shield.addEnchantment(Enchantment.UNBREAKING, 3);
+        giveItemSafely(player, shield);
+        player.sendMessage("§b§lBREEZY §8» §fWelcome! Your starter kit is ready.");
+    }
+
     private void createScoreboard(Player player) {
         var manager = Bukkit.getScoreboardManager();
         if (manager == null) return;
@@ -2465,16 +2693,21 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
         // Tab-list names are owned by BreezyStaff so staff roles cannot be overwritten here.
         for (String old : scoreboardLines.getOrDefault(uuid, List.of())) board.resetScores(old);
-        List<String> lines = List.of(
-                "§7Money: §a" + formatCompact(balance(uuid)),
-                "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
-                "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
-                "§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)),
-                "§7Rank: §b" + (storeRank(uuid).isEmpty() ? "Member"
-                        : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1)),
-                "§0§r",
-                "§b§lbreezysmp.net"
-        );
+        String rank = storeRank(uuid).isEmpty() ? "Member"
+                : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1);
+        List<String> lines = new ArrayList<>();
+        if (social.getBoolean("settings." + uuid + ".scoreboard-money", true))
+            lines.add("§7Money: §a" + formatCompact(balance(uuid)));
+        if (social.getBoolean("settings." + uuid + ".scoreboard-mangcoins", true))
+            lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
+        if (social.getBoolean("settings." + uuid + ".scoreboard-players", true))
+            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+        if (social.getBoolean("settings." + uuid + ".scoreboard-team", true))
+            lines.add("§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)));
+        if (social.getBoolean("settings." + uuid + ".scoreboard-rank", true))
+            lines.add("§7Rank: §b" + rank);
+        lines.add("§0§r");
+        lines.add("§b§lbreezysmp.net");
         int score = lines.size();
         for (String line : lines) objective.getScore(line).setScore(score--);
         scoreboardLines.put(uuid, lines);
@@ -2542,72 +2775,79 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
-    public void onGlobalChat(AsyncPlayerChatEvent event) {
+    public void onGlobalChat(AsyncChatEvent event) {
         Player sender = event.getPlayer();
-        String mode = chatModes.get(sender.getUniqueId());
-        UUID composingTarget = staffComposeTargets.get(sender.getUniqueId());
+        UUID senderId = sender.getUniqueId();
+        String mode = chatModes.get(senderId);
+        UUID composingTarget = staffComposeTargets.get(senderId);
         if (composingTarget != null) {
-            event.setCancelled(true);
-            String text = event.getMessage().trim();
+            String targetName = staffComposeNames.get(senderId);
+            String text = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+            if (targetName == null || text.isBlank() || text.equalsIgnoreCase("cancel")) {
+                event.setCancelled(true);
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Player staff = Bukkit.getPlayer(senderId);
+                    staffComposeTargets.remove(senderId);
+                    staffComposeNames.remove(senderId);
+                    if (staff == null) return;
+                    if (text.equalsIgnoreCase("cancel")) {
+                        staff.sendMessage("§7Message cancelled.");
+                        openStaffMessagesTarget(staff, composingTarget);
+                    } else {
+                        staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
+                    }
+                });
+                return;
+            }
+            // Keep the real sender as staff for chat-head identity; customize only rendered text.
+            event.renderer(ChatRenderer.viewerUnaware((source, sourceDisplayName, message) ->
+                    Component.text("<" + targetName + "> ").append(message)));
             Bukkit.getScheduler().runTask(this, () -> {
-                Player staff = Bukkit.getPlayer(sender.getUniqueId());
-                Player target = Bukkit.getPlayer(composingTarget);
+                Player staff = Bukkit.getPlayer(senderId);
+                staffComposeTargets.remove(senderId);
+                staffComposeNames.remove(senderId);
                 if (staff == null) return;
                 if (!staff.hasPermission("breezycore.staffmessages")) {
-                    staffComposeTargets.remove(staff.getUniqueId());
                     staff.sendMessage("§cYou no longer have permission to use the staff message console.");
                     return;
                 }
-                if (target == null) {
-                    staffComposeTargets.remove(staff.getUniqueId());
-                    staff.sendMessage("§cThat player is no longer online.");
-                    return;
-                }
-                if (text.equalsIgnoreCase("cancel")) {
-                    staffComposeTargets.remove(staff.getUniqueId());
-                    openStaffMessagesTarget(staff, target.getUniqueId());
-                    staff.sendMessage("§7Message cancelled.");
-                    return;
-                }
-                if (text.isBlank()) {
-                    staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
-                    return;
-                }
-                Bukkit.broadcastMessage("§8<§f" + target.getName() + "§8> §f" + text);
-                appendStaffMessageAudit(staff, target, text);
-                staffComposeTargets.remove(staff.getUniqueId());
-                staff.sendMessage("§aGlobal message broadcast as " + target.getName() + ".");
-                openStaffMessagesTarget(staff, target.getUniqueId());
+                appendStaffMessageAudit(staff, composingTarget, targetName, text);
+                staff.sendMessage("§aGlobal message broadcast as " + targetName + ".");
+                Player target = Bukkit.getPlayer(composingTarget);
+                if (target != null) openStaffMessagesTarget(staff, composingTarget);
+                else openStaffMessagesGui(staff);
             });
             return;
         }
         if ("STAFF".equals(mode)) {
             if (!sender.hasPermission("breezycore.staffchat")) {
-                chatModes.remove(sender.getUniqueId());
+                chatModes.remove(senderId);
                 event.setCancelled(true);
                 return;
             }
-            event.getRecipients().removeIf(recipient -> !recipient.hasPermission("breezycore.staffchat"));
-            event.setFormat("§8[§cSTAFF§8] §c%1$s §8» §f%2$s");
+            event.viewers().removeIf(viewer ->
+                    !(viewer instanceof Player recipient && recipient.hasPermission("breezycore.staffchat")));
+            event.renderer(ChatRenderer.viewerUnaware((source, sourceDisplayName, message) ->
+                    Component.text("[STAFF] ").append(sourceDisplayName).append(Component.text(" » ")).append(message)));
         } else {
-            event.getRecipients().removeIf(recipient ->
-                    !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
+            event.viewers().removeIf(viewer -> viewer instanceof Player recipient
+                    && !social.getBoolean("settings." + recipient.getUniqueId() + ".public-chat", true));
         }
         long now = System.currentTimeMillis();
-        UUID uuid = event.getPlayer().getUniqueId();
-        Long previous = lastChatMessage.putIfAbsent(uuid, now);
+        Long previous = lastChatMessage.putIfAbsent(senderId, now);
         if (previous != null && now - previous < 5_000L) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage("§cPlease wait before sending another chat message.");
+            Bukkit.getScheduler().runTask(this, () ->
+                    sender.sendMessage("§cPlease wait before sending another chat message."));
             return;
         }
-        lastChatMessage.put(uuid, now);
+        lastChatMessage.put(senderId, now);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void recordPublicChatForStaffConsole(AsyncPlayerChatEvent event) {
+    public void recordPublicChatForStaffConsole(AsyncChatEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
-        String message = event.getMessage();
+        String message = PlainTextComponentSerializer.plainText().serialize(event.message());
         Bukkit.getScheduler().runTask(this, () -> {
             java.util.ArrayDeque<String> history = staffRecentPublicChatHistory.computeIfAbsent(
                     playerId, id -> new java.util.ArrayDeque<>());
@@ -2849,10 +3089,63 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+
+    /** Opens the Java-native homes screen. Bedrock clients keep the inventory fallback. */
+    private void openHomesDialog(Player player) {
+        ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+        List<HomesDialogService.HomeEntry> entries = new ArrayList<>();
+        if (section != null) {
+            List<String> names = new ArrayList<>(section.getKeys(false));
+            Collections.sort(names);
+            for (String name : names) {
+                String root = player.getUniqueId() + ".homes." + name;
+                entries.add(new HomesDialogService.HomeEntry(name,
+                        homes.getString(root + ".world", "unknown"),
+                        homes.getDouble(root + ".x"), homes.getDouble(root + ".y"), homes.getDouble(root + ".z"),
+                        homes.getBoolean(root + ".subscription-slot", false)));
+            }
+        }
+        new HomesDialogService().open(player, entries, homeLimit(player.getUniqueId()),
+                permanentHomeLimit(player.getUniqueId()), subscriptionHomeBonus(player.getUniqueId()));
+    }
+
     private boolean homeCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
-        if (args.length == 0) { openHomesGui(player, false, ""); return true; }
+        if (args.length == 0) { if (settingsDialogs.isBedrock(player)) openHomesGui(player, false, ""); else openHomesDialog(player); return true; }
+        if (args.length == 2 && args[0].equalsIgnoreCase("manage")) {
+            String name = args[1].toLowerCase(Locale.ROOT);
+            String root = player.getUniqueId() + ".homes." + name;
+            if (!homes.contains(root + ".world")) { player.sendMessage("§cThat home does not exist."); return true; }
+            World world = Bukkit.getWorld(homes.getString(root + ".world", ""));
+            if (world == null) { player.sendMessage("§cThat home's world is unavailable."); return true; }
+            HomesDialogService.HomeEntry entry = new HomesDialogService.HomeEntry(name, world.getName(),
+                    homes.getDouble(root + ".x"), homes.getDouble(root + ".y"), homes.getDouble(root + ".z"),
+                    homes.getBoolean(root + ".subscription-slot", false));
+            new HomesDialogService().openDetails(player, entry);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("deleteconfirm")) {
+            String name = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + name + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            new HomesDialogService().openDeleteConfirmation(player, name);
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("renameprompt")) {
+            String name = args[1].toLowerCase(Locale.ROOT);
+            if (!homes.contains(player.getUniqueId() + ".homes." + name + ".world")) {
+                player.sendMessage("§cThat home does not exist."); return true;
+            }
+            GuiCreationDraft draft = new GuiCreationDraft("homerename");
+            draft.stage = 4;
+            draft.homeName = name;
+            pendingGuiCreations.put(player.getUniqueId(), draft);
+            player.sendMessage("§eType the new name for §f" + name
+                    + "§e in chat (1-24 letters, numbers, _ or -). Type cancel to go back.");
+            return true;
+        }
         if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
             String oldName = args[1].toLowerCase(Locale.ROOT), newName = args[2].toLowerCase(Locale.ROOT);
             if (!newName.matches("[a-z0-9_-]{1,24}")) { player.sendMessage("§cUse 1-24 letters, numbers, _ or -."); return true; }
@@ -2891,10 +3184,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private static final class HomesGui implements org.bukkit.inventory.InventoryHolder {
         final boolean confirm;
+        final boolean details;
         final String name;
         final int page;
         final java.util.Map<Integer,String> slots = new java.util.HashMap<>();
-        HomesGui(boolean confirm, String name, int page) { this.confirm=confirm; this.name=name; this.page=page; }
+        HomesGui(boolean confirm, String name, int page) { this(confirm, false, name, page); }
+        HomesGui(boolean confirm, boolean details, String name, int page) {
+            this.confirm=confirm; this.details=details; this.name=name; this.page=page;
+        }
         @Override public Inventory getInventory() { return null; }
     }
 
@@ -2951,16 +3248,64 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         p.openInventory(inv);
     }
 
+    private void openHomeDetailsGui(Player p, String name, int page) {
+        String root = p.getUniqueId() + ".homes." + name;
+        if (!homes.contains(root + ".world")) {
+            p.sendMessage("§cThat home does not exist.");
+            openHomesGui(p, false, "", page);
+            return;
+        }
+        String world = homes.getString(root + ".world", "unknown");
+        boolean subscription = homes.getBoolean(root + ".subscription-slot", false);
+        HomesGui holder = new HomesGui(false, true, name, page);
+        Inventory inv = Bukkit.createInventory(holder, 54, "§8Home: " + name);
+        ItemStack border = homeGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
+        for (int i = 0; i < 54; i++) inv.setItem(i, border);
+        inv.setItem(20, homeGuiItem(Material.ENDER_PEARL, "§a✦ Teleport",
+                "§7Travel to " + name, "§73-second delay; cancels in combat."));
+        inv.setItem(22, homeGuiItem(Material.RED_BED, "§e§l" + name,
+                "§7World: " + world,
+                "§7X: " + homes.getDouble(root + ".x") + "  Y: " + homes.getDouble(root + ".y")
+                        + "  Z: " + homes.getDouble(root + ".z"),
+                subscription ? "§dBreezy+ slot" : "§aPermanent slot"));
+        inv.setItem(24, homeGuiItem(Material.NAME_TAG, "§b✎ Rename",
+                "§7Choose a new name for this home."));
+        inv.setItem(31, homeGuiItem(Material.TNT, "§c✕ Delete",
+                "§7You will be asked to confirm."));
+        inv.setItem(49, homeGuiItem(Material.ARROW, "§7← Back to homes"));
+        p.openInventory(inv);
+    }
+
     @EventHandler public void homesGuiClick(InventoryClickEvent e) {
         if (!(e.getInventory().getHolder() instanceof HomesGui h)) return;
         e.setCancelled(true);
         if (!(e.getWhoClicked() instanceof Player p)) return;
         int slot = e.getRawSlot();
         if (slot < 0 || slot >= e.getInventory().getSize()) return;
+        if (h.details) {
+            if (!e.isLeftClick()) return;
+            if (slot == 20) {
+                p.closeInventory();
+                homeCommand(p, new String[]{h.name});
+            } else if (slot == 24) {
+                GuiCreationDraft draft = new GuiCreationDraft("homerename");
+                draft.stage = 4;
+                draft.homeName = h.name;
+                pendingGuiCreations.put(p.getUniqueId(), draft);
+                p.closeInventory();
+                p.sendMessage("§eEnter a new name for §f" + h.name
+                        + "§e (1-24 letters, numbers, _ or -). Type cancel to go back.");
+            } else if (slot == 31) {
+                openHomesGui(p, true, h.name, h.page);
+            } else if (slot == 49) {
+                openHomesGui(p, false, "", h.page);
+            }
+            return;
+        }
         if (h.confirm) {
             if (!e.isLeftClick()) return;
             if (slot == 20) { deleteHomeCommand(p, new String[]{h.name}); openHomesGui(p, false, "", h.page); }
-            else if (slot == 24) openHomesGui(p, false, "", h.page);
+            else if (slot == 24) openHomeDetailsGui(p, h.name, h.page);
             return;
         }
         if (slot == 49 && e.isLeftClick()) {
@@ -2976,16 +3321,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (slot == 45 && e.isLeftClick() && h.page > 0) { openHomesGui(p, false, "", h.page - 1); return; }
         if (slot == 53 && e.isLeftClick()) { openHomesGui(p, false, "", h.page + 1); return; }
         String name = h.slots.get(slot);
-        if (name == null) return;
-        if (e.isRightClick()) openHomesGui(p, true, name, h.page);
-        else if (e.isShiftClick() && e.isLeftClick()) {
-            GuiCreationDraft draft = new GuiCreationDraft("homerename");
-            draft.stage = 4;
-            draft.homeName = name;
-            pendingGuiCreations.put(p.getUniqueId(), draft);
-            p.closeInventory();
-            p.sendMessage("§eEnter a new name for §f" + name + "§e (1-24 letters, numbers, _ or -). Type cancel to go back.");
-        } else if (e.isLeftClick()) { p.closeInventory(); homeCommand(p, new String[]{name}); }
+        if (name == null || !e.isLeftClick()) return;
+        openHomeDetailsGui(p, name, h.page);
     }
 
     @EventHandler public void homesGuiDrag(org.bukkit.event.inventory.InventoryDragEvent e) {
@@ -3154,13 +3491,30 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }, 60L);
     }
 
-    private boolean tpAcceptCommand(CommandSender sender) {
+    private boolean tpAcceptCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player target)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(target)) { target.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
-        TpaRequest request = tpaRequests.remove(target.getUniqueId());
+        TpaRequest request = tpaRequests.get(target.getUniqueId());
         if (request == null || request.expiresAt() < System.currentTimeMillis()) {
+            tpaRequests.remove(target.getUniqueId());
             target.sendMessage("You have no active teleport requests."); return true;
         }
+        if (args.length == 0 || !args[0].equalsIgnoreCase("confirm")) {
+            Player requester = Bukkit.getPlayer(request.requester());
+            if (requester == null) {
+                tpaRequests.remove(target.getUniqueId());
+                target.sendMessage("The requester is no longer online.");
+                return true;
+            }
+            teleportConfirmationGuis.open(target, requester,
+                    () -> {
+                        tpaRequests.remove(target.getUniqueId());
+                        acceptTeleportRequest(target, request);
+                    },
+                    () -> tpDenyCommand(target));
+            return true;
+        }
+        tpaRequests.remove(target.getUniqueId());
         acceptTeleportRequest(target, request);
         return true;
     }
@@ -3198,66 +3552,199 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    private static final class FriendsGuiHolder implements InventoryHolder {
+        final Map<Integer, String> online = new HashMap<>(), requests = new HashMap<>(),
+                friends = new HashMap<>(), blocked = new HashMap<>();
+        @Override public Inventory getInventory() { return null; }
+    }
+
+    private ItemStack friendHead(UUID id, String title, List<String> lore) {
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        org.bukkit.inventory.meta.SkullMeta meta = (org.bukkit.inventory.meta.SkullMeta) head.getItemMeta();
+        if (meta != null) {
+            meta.setOwningPlayer(Bukkit.getOfflinePlayer(id));
+            meta.setDisplayName(title);
+            meta.setLore(lore);
+            head.setItemMeta(meta);
+        }
+        return head;
+    }
+
+    private void openFriendsGui(Player player) {
+        FriendsGuiHolder holder = new FriendsGuiHolder();
+        Inventory inventory = Bukkit.createInventory(holder, 54, "§8✦ Friends & Social");
+        ItemStack filler = settingItem(Material.BLACK_STAINED_GLASS_PANE, "§0 ", " ");
+        for (int i = 0; i < 54; i++) inventory.setItem(i, filler);
+        inventory.setItem(4, settingItem(Material.NETHER_STAR, "§b§lFRIENDS",
+                "§7Requests, friends and blocked players"));
+        int[] onlineSlots = {10,11,12,13,14,15,16};
+        int[] requestSlots = {19,20,21,22,23,24,25};
+        int[] friendSlots = {28,29,30,31,32,33,34};
+        int[] blockedSlots = {37,38,39,40,41,42,43};
+        inventory.setItem(9, settingItem(Material.LIME_DYE, "§a§lONLINE PLAYERS", "§7Left: send request", "§7Right: block"));
+        inventory.setItem(18, settingItem(Material.WRITABLE_BOOK, "§e§lFOLLOW REQUESTS", "§7Left: accept + add", "§7Right: deny"));
+        inventory.setItem(27, settingItem(Material.PLAYER_HEAD, "§b§lFOLLOWING / FRIENDS", "§7Left: /tpa", "§7Right: remove"));
+        inventory.setItem(36, settingItem(Material.BARRIER, "§c§lBLOCKED", "§7Left: unblock"));
+        Set<String> friendIds = new HashSet<>(social.getStringList("friends." + player.getUniqueId()));
+        Set<String> blockedIds = new HashSet<>(social.getStringList("blocked." + player.getUniqueId()));
+        List<? extends Player> onlinePlayers = Bukkit.getOnlinePlayers().stream().filter(other -> !other.equals(player))
+                .filter(other -> !friendIds.contains(other.getUniqueId().toString()))
+                .filter(other -> !blockedIds.contains(other.getUniqueId().toString()))
+                .sorted(Comparator.comparing(Player::getName, String.CASE_INSENSITIVE_ORDER)).toList();
+        for (int i = 0; i < Math.min(onlineSlots.length, onlinePlayers.size()); i++) {
+            Player target = onlinePlayers.get(i); int slot = onlineSlots[i];
+            holder.online.put(slot, target.getUniqueId().toString());
+            inventory.setItem(slot, friendHead(target.getUniqueId(), "§a" + target.getName(),
+                    List.of("§7Online", "§eLeft: friend request", "§cRight: block")));
+        }
+        List<String> incoming = social.getStringList("requests." + player.getUniqueId());
+        for (int i = 0; i < Math.min(requestSlots.length, incoming.size()); i++) try {
+            UUID id = UUID.fromString(incoming.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
+            int slot = requestSlots[i]; holder.requests.put(slot, id.toString());
+            inventory.setItem(slot, friendHead(id, "§e" + (target.getName() == null ? "Unknown" : target.getName()),
+                    List.of("§7Incoming follow request", "§aLeft: accept + add", "§cRight: deny")));
+        } catch (IllegalArgumentException ignored) {}
+        List<String> friendList = social.getStringList("friends." + player.getUniqueId());
+        for (int i = 0; i < Math.min(friendSlots.length, friendList.size()); i++) try {
+            UUID id = UUID.fromString(friendList.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
+            Player online = Bukkit.getPlayer(id); int slot = friendSlots[i];
+            holder.friends.put(slot, id.toString());
+            inventory.setItem(slot, friendHead(id, (online == null ? "§7" : "§a") + (target.getName() == null ? "Unknown" : target.getName()),
+                    List.of(online == null ? "§7Offline" : "§aOnline", "§eLeft: teleport request", "§cRight: remove")));
+        } catch (IllegalArgumentException ignored) {}
+        List<String> blockedList = social.getStringList("blocked." + player.getUniqueId());
+        for (int i = 0; i < Math.min(blockedSlots.length, blockedList.size()); i++) try {
+            UUID id = UUID.fromString(blockedList.get(i)); OfflinePlayer target = Bukkit.getOfflinePlayer(id);
+            int slot = blockedSlots[i]; holder.blocked.put(slot, id.toString());
+            inventory.setItem(slot, friendHead(id, "§c" + (target.getName() == null ? "Unknown" : target.getName()),
+                    List.of("§7Blocked", "§eLeft: unblock")));
+        } catch (IllegalArgumentException ignored) {}
+        inventory.setItem(49, settingItem(Material.BOOK, "§b§lSOCIAL GUIDE",
+                "§7/follow <player> sends a friend request", "§7/friend block <player> blocks a player"));
+        inventory.setItem(53, settingItem(Material.BARRIER, "§c§lCLOSE", "§7Close menu"));
+        player.openInventory(inventory);
+    }
+
+    @EventHandler
+    public void onFriendsGuiClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)
+                || !(event.getView().getTopInventory().getHolder() instanceof FriendsGuiHolder holder)) return;
+        event.setCancelled(true);
+        if (event.getClickedInventory() != event.getView().getTopInventory()) return;
+        int slot = event.getRawSlot();
+        if (slot == 53) { player.closeInventory(); return; }
+        String id = holder.online.get(slot);
+        if (id != null) {
+            friendCommand(player, new String[]{event.isRightClick() ? "block" : "add", id});
+            openFriendsGui(player); return;
+        }
+        id = holder.requests.get(slot);
+        if (id != null) {
+            friendCommand(player, new String[]{event.isRightClick() ? "deny" : "accept", id});
+            openFriendsGui(player); return;
+        }
+        id = holder.friends.get(slot);
+        if (id != null) {
+            if (event.isRightClick()) friendCommand(player, new String[]{"remove", id});
+            else {
+                Player target = Bukkit.getPlayer(UUID.fromString(id));
+                if (target == null) player.sendMessage("§7That friend is offline.");
+                else player.performCommand("tpa " + target.getName());
+            }
+            openFriendsGui(player); return;
+        }
+        id = holder.blocked.get(slot);
+        if (id != null) { friendCommand(player, new String[]{"unblock", id}); openFriendsGui(player); }
+    }
+
+    @EventHandler
+    public void onFriendsGuiDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (event.getInventory().getHolder() instanceof FriendsGuiHolder) event.setCancelled(true);
+    }
+
+    private UUID resolveFriendId(String input) {
+        try { return UUID.fromString(input); }
+        catch (IllegalArgumentException ignored) { return Bukkit.getOfflinePlayer(input).getUniqueId(); }
+    }
+
     private boolean friendCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
-        if (args.length == 0 || args[0].equalsIgnoreCase("list")) {
-            List<String> ids = social.getStringList("friends." + player.getUniqueId());
-            player.sendMessage("§6§lYour Friends");
-            if (ids.isEmpty()) player.sendMessage("§7You have no friends added.");
-            for (String id : ids) {
-                try {
-                    OfflinePlayer friend = Bukkit.getOfflinePlayer(UUID.fromString(id));
-                    String name = friend.getName() == null ? id : friend.getName();
-                    player.sendMessage((friend.isOnline() ? "§a● " : "§7○ ") + name);
-                } catch (IllegalArgumentException ignored) {}
-            }
+        if (args.length == 0 || args[0].equalsIgnoreCase("list")) { openFriendsGui(player); return true; }
+        if (args.length != 2) {
+            player.sendMessage("§cUsage: /friend <add|accept|deny|remove|block|unblock|list> <player>");
             return true;
         }
-        if (args.length != 2) { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
-        Player target = Bukkit.getPlayerExact(args[1]);
-        switch (args[0].toLowerCase()) {
+        String action = args[0].toLowerCase(Locale.ROOT);
+        UUID targetId = resolveFriendId(args[1]);
+        String self = player.getUniqueId().toString(), target = targetId.toString();
+        Player onlineTarget = Bukkit.getPlayer(targetId);
+        OfflinePlayer offlineTarget = Bukkit.getOfflinePlayer(targetId);
+        String targetName = offlineTarget.getName() == null ? args[1] : offlineTarget.getName();
+        switch (action) {
             case "add" -> {
-                if (target == null || target.equals(player)) { player.sendMessage("That player must be online and cannot be yourself."); return true; }
-                if (social.getStringList("friends." + player.getUniqueId()).contains(target.getUniqueId().toString())) {
-                    player.sendMessage("You are already friends."); return true;
+                if (onlineTarget == null || onlineTarget.equals(player)) { player.sendMessage("§cPlayer must be online and cannot be yourself."); return true; }
+                if (social.getStringList("blocked." + self).contains(target)
+                        || social.getStringList("blocked." + target).contains(self)) {
+                    player.sendMessage("§cA block prevents this request."); return true;
                 }
-                List<String> pending = stringList("requests." + target.getUniqueId());
-                if (!pending.contains(player.getUniqueId().toString())) pending.add(player.getUniqueId().toString());
-                social.set("requests." + target.getUniqueId(), pending);
-                saveSocial();
-                player.sendMessage("Friend request sent to " + target.getName() + ".");
-                target.sendMessage("§a" + player.getName() + " sent you a friend request. Use /friend accept " + player.getName() + ".");
+                if (social.getStringList("friends." + self).contains(target)) { player.sendMessage("§7Already friends."); return true; }
+                List<String> pending = stringList("requests." + target);
+                if (!pending.contains(self)) pending.add(self);
+                social.set("requests." + target, pending); saveSocial();
+                player.sendMessage("§aFriend request sent to " + targetName + ".");
+                onlineTarget.sendMessage("§a" + player.getName() + " sent you a friend request. Open /menu → Friends.");
                 return true;
             }
             case "accept" -> {
-                if (target == null) { player.sendMessage("That player must be online to accept by name."); return true; }
-                List<String> pending = stringList("requests." + player.getUniqueId());
-                if (!pending.remove(target.getUniqueId().toString())) { player.sendMessage("You have no request from that player."); return true; }
-                List<String> mine = stringList("friends." + player.getUniqueId());
-                List<String> theirs = stringList("friends." + target.getUniqueId());
-                if (!mine.contains(target.getUniqueId().toString())) mine.add(target.getUniqueId().toString());
-                if (!theirs.contains(player.getUniqueId().toString())) theirs.add(player.getUniqueId().toString());
-                social.set("requests." + player.getUniqueId(), pending);
-                social.set("friends." + player.getUniqueId(), mine);
-                social.set("friends." + target.getUniqueId(), theirs);
-                saveSocial();
-                player.sendMessage("You are now friends with " + target.getName() + ".");
-                target.sendMessage("You are now friends with " + player.getName() + ".");
+                if (social.getStringList("blocked." + self).contains(target)
+                        || social.getStringList("blocked." + target).contains(self)) { player.sendMessage("§cA block prevents this request."); return true; }
+                List<String> pending = stringList("requests." + self);
+                if (!pending.remove(target)) { player.sendMessage("§cNo request from that player."); return true; }
+                List<String> mine = stringList("friends." + self), theirs = stringList("friends." + target);
+                if (!mine.contains(target)) mine.add(target);
+                if (!theirs.contains(self)) theirs.add(self);
+                social.set("requests." + self, pending); social.set("friends." + self, mine);
+                social.set("friends." + target, theirs); saveSocial();
+                player.sendMessage("§aYou are now friends with " + targetName + ".");
+                if (onlineTarget != null) onlineTarget.sendMessage("§aYou are now friends with " + player.getName() + ".");
+                return true;
+            }
+            case "deny" -> {
+                List<String> pending = stringList("requests." + self);
+                if (!pending.remove(target)) { player.sendMessage("§7No request from that player."); return true; }
+                social.set("requests." + self, pending); saveSocial();
+                player.sendMessage("§7Friend request declined.");
+                if (onlineTarget != null) onlineTarget.sendMessage("§7" + player.getName() + " declined your request.");
                 return true;
             }
             case "remove" -> {
-                if (target == null) { player.sendMessage("That player must be online to remove by name."); return true; }
-                List<String> mine = stringList("friends." + player.getUniqueId());
-                List<String> theirs = stringList("friends." + target.getUniqueId());
-                mine.remove(target.getUniqueId().toString());
-                theirs.remove(player.getUniqueId().toString());
-                social.set("friends." + player.getUniqueId(), mine);
-                social.set("friends." + target.getUniqueId(), theirs);
-                saveSocial();
-                player.sendMessage("Removed " + target.getName() + " from your friends.");
+                List<String> mine = stringList("friends." + self), theirs = stringList("friends." + target);
+                mine.remove(target); theirs.remove(self);
+                social.set("friends." + self, mine); social.set("friends." + target, theirs); saveSocial();
+                player.sendMessage("§7Removed " + targetName + " from friends."); return true;
+            }
+            case "block" -> {
+                if (targetId.equals(player.getUniqueId())) { player.sendMessage("§cCannot block yourself."); return true; }
+                List<String> blocked = stringList("blocked." + self);
+                if (!blocked.contains(target)) blocked.add(target);
+                social.set("blocked." + self, blocked);
+                List<String> mine = stringList("friends." + self), theirs = stringList("friends." + target);
+                mine.remove(target); theirs.remove(self);
+                social.set("friends." + self, mine); social.set("friends." + target, theirs);
+                List<String> incoming = stringList("requests." + self), outgoing = stringList("requests." + target);
+                incoming.remove(target); outgoing.remove(self);
+                social.set("requests." + self, incoming); social.set("requests." + target, outgoing);
+                saveSocial(); player.sendMessage("§cBlocked " + targetName + ".");
+                if (onlineTarget != null) onlineTarget.sendMessage("§7You can no longer interact with " + player.getName() + " through friends.");
                 return true;
             }
-            default -> { player.sendMessage("Usage: /friend <add|accept|remove|list> <player>"); return true; }
+            case "unblock" -> {
+                List<String> blocked = stringList("blocked." + self);
+                if (!blocked.remove(target)) { player.sendMessage("§7That player is not blocked."); return true; }
+                social.set("blocked." + self, blocked); saveSocial();
+                player.sendMessage("§aUnblocked " + targetName + "."); return true;
+            }
+            default -> { player.sendMessage("§cUsage: /friend <add|accept|deny|remove|block|unblock|list> <player>"); return true; }
         }
     }
 
@@ -3309,9 +3796,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean menuCommand(CommandSender sender) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        if (!settingsDialogs.isBedrock(player)) {
+            new MainMenuDialogService().open(player);
+            return true;
+        }
         Inventory menu = Bukkit.createInventory(null, 27, "§8✦ Breezy SMP");
         menu.setItem(10, settingItem(Material.COMPARATOR, "§b§lSETTINGS", "§7Personalize your Breezy experience"));
-        menu.setItem(12, settingItem(Material.PLAYER_HEAD, "§a§lFRIENDS", "§7View your friends and requests"));
+        menu.setItem(12, settingItem(Material.PLAYER_HEAD, "§a§lFRIENDS", "§7View friends and requests"));
         menu.setItem(14, settingItem(Material.BOOK, "§e§lPLAYER STATS", "§7View your stats and progress"));
         menu.setItem(16, settingItem(Material.OAK_DOOR, "§6§lHOMES", "§7Manage and visit your homes"));
         player.openInventory(menu);
@@ -3326,11 +3817,25 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (event.getRawSlot() < 0 || event.getRawSlot() >= event.getView().getTopInventory().getSize()) return;
         switch (event.getRawSlot()) {
             case 10 -> settingsCommand(player);
-            case 12 -> friendCommand(player, new String[]{"list"});
+            case 12 -> openFriendsGui(player);
             case 14 -> player.performCommand("stats");
             case 16 -> homeCommand(player, new String[0]);
             default -> { }
         }
+    }
+
+    private void applyPlayerVisibility(Player viewer) {
+        boolean hidden = social.getBoolean("settings." + viewer.getUniqueId() + ".players-hidden", false);
+        for (Player other : Bukkit.getOnlinePlayers()) {
+            if (other.equals(viewer)) continue;
+            if (hidden) viewer.hidePlayer(this, other);
+            else viewer.showPlayer(this, other);
+        }
+    }
+
+    @EventHandler
+    public void onSettingsVisibilityJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::applyPlayerVisibility));
     }
 
     private boolean settingsCommand(CommandSender sender) {
@@ -3343,26 +3848,37 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (settingsDialogs.isBedrock(player)) {
                 openSettingsCategory(player, args[1].toLowerCase(Locale.ROOT));
             } else {
-                settingsDialogs.openCategory(player, args[1]);
+                settingsDialogs.openCategory(player, args[1], key -> social.getBoolean(
+                        "settings." + player.getUniqueId() + "." + key, !key.equals("tpauto") && !key.equals("players-hidden")));
             }
             return true;
         }
-        if (args.length == 2 && args[0].equalsIgnoreCase("toggle")) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("toggle")) {
             String key = args[1].toLowerCase(Locale.ROOT);
             Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts", "payment-alerts",
-                    "auction-alerts", "order-alerts", "tpa-enabled", "hostile-spawning",
-                    "phantom-spawning", "scoreboard-enabled");
+                    "auction-alerts", "order-alerts", "tpa-enabled", "tpauto", "hostile-spawning",
+                    "phantom-spawning", "scoreboard-enabled", "scoreboard-money", "scoreboard-mangcoins", "scoreboard-players", "scoreboard-team", "scoreboard-rank", "players-hidden");
             if (!allowed.contains(key)) { player.sendMessage("§cUnknown setting."); return true; }
             String path = "settings." + player.getUniqueId() + "." + key;
-            boolean enabled = !social.getBoolean(path, true);
+            boolean enabled = !social.getBoolean(path, !key.equals("tpauto") && !key.equals("players-hidden"));
             social.set(path, enabled);
             saveSocial();
-            if (key.equals("scoreboard-enabled")) updateScoreboard(player);
-            player.sendMessage("§e" + key.replace('-', ' ') + ": " + (enabled ? "§aON" : "§cOFF"));
+            if (key.startsWith("scoreboard-")) updateScoreboard(player);
+            if (key.equals("players-hidden")) Bukkit.getOnlinePlayers().forEach(this::applyPlayerVisibility);
+            if (args.length >= 3) {
+                String category = args[2].toLowerCase(Locale.ROOT);
+                if (settingsDialogs.isBedrock(player)) openSettingsCategory(player, category);
+                else settingsDialogs.openCategory(player, category,
+                        setting -> social.getBoolean("settings." + player.getUniqueId() + "." + setting,
+                                !setting.equals("tpauto") && !setting.equals("players-hidden")));
+            } else {
+                player.sendMessage("§e" + key.replace('-', ' ') + ": " + (enabled ? "§aON" : "§cOFF"));
+            }
             return true;
         }
         if (!settingsDialogs.isBedrock(player)) {
-            settingsDialogs.openMain(player);
+            settingsDialogs.openMain(player, key -> social.getBoolean(
+                    "settings." + player.getUniqueId() + "." + key, !key.equals("tpauto")));
             return true;
         }
         Inventory inventory = settingsBase(SETTINGS_MAIN, "§7Choose a category to personalize");
@@ -3397,7 +3913,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             case "gameplay" -> {
                 inventory = settingsBase(SETTINGS_GAMEPLAY, "§7Control gameplay preferences");
-                inventory.setItem(20, settingToggle(id, "hostile-spawning", "Hostile Mob Spawning", Material.ZOMBIE_SPAWN_EGG));
+                inventory.setItem(20, settingToggle(id, "hostile-spawning", "Mob Spawns", Material.ZOMBIE_SPAWN_EGG));
                 inventory.setItem(22, settingToggle(id, "phantom-spawning", "Phantom Spawning", Material.PHANTOM_SPAWN_EGG));
                 inventory.setItem(31, settingItem(Material.COMPASS, "§b§lLOCAL SPAWN CONTROL", "§7Applies around you within server simulation distance"));
             }
@@ -3411,7 +3927,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             case "scoreboard" -> {
                 inventory = settingsBase(SETTINGS_SCOREBOARD, "§7Customize your sidebar");
-                inventory.setItem(22, settingToggle(id, "scoreboard-enabled", "Scoreboard", Material.OAK_SIGN));
+                inventory.setItem(19, settingToggle(id, "scoreboard-enabled", "Scoreboard Sidebar", Material.OAK_SIGN));
+                inventory.setItem(21, settingToggle(id, "scoreboard-money", "Show Money", Material.GOLD_INGOT));
+                inventory.setItem(23, settingToggle(id, "scoreboard-mangcoins", "Show Mangcoins", Material.SUNFLOWER));
+                inventory.setItem(25, settingToggle(id, "scoreboard-players", "Show Player Count", Material.PLAYER_HEAD));
+                inventory.setItem(31, settingToggle(id, "scoreboard-rank", "Show Rank", Material.NAME_TAG));
             }
             default -> { settingsCommand(player); return; }
         }
@@ -3457,7 +3977,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case SETTINGS_GAMEPLAY -> switch (slot) { case 20 -> "hostile-spawning"; case 22 -> "phantom-spawning"; default -> null; };
             case SETTINGS_PVP -> slot == 22 ? "tpa-enabled" : null;
             case SETTINGS_PRIVACY -> slot == 22 ? "pm-enabled" : null;
-            case SETTINGS_SCOREBOARD -> slot == 22 ? "scoreboard-enabled" : null;
+            case SETTINGS_SCOREBOARD -> switch (slot) {
+                case 19 -> "scoreboard-enabled"; case 21 -> "scoreboard-money";
+                case 23 -> "scoreboard-mangcoins"; case 25 -> "scoreboard-players";
+                case 31 -> "scoreboard-rank"; default -> null;
+            };
             default -> null;
         };
         if (key == null) return;
@@ -3465,7 +3989,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         boolean enabled = !social.getBoolean(path, true);
         social.set(path, enabled);
         saveSocial();
-        if (key.equals("scoreboard-enabled")) {
+        if (key.startsWith("scoreboard-")) {
             if (enabled) createScoreboard(player);
             else {
                 var manager = Bukkit.getScoreboardManager();
@@ -3482,9 +4006,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void appendStaffMessageAudit(Player staff, Player target, String message) {
+        appendStaffMessageAudit(staff, target.getUniqueId(), target.getName(), message);
+    }
+
+    private void appendStaffMessageAudit(Player staff, UUID targetId, String targetName, String message) {
         File audit = new File(getDataFolder(), "staff-message-audit.log");
         String record = java.time.Instant.now() + " staff=" + staff.getName() + "(" + staff.getUniqueId()
-                + ") target=" + target.getName() + "(" + target.getUniqueId() + ") message="
+                + ") target=" + targetName + "(" + targetId + ") message="
                 + message.replace("\\n", " ").replace("\\r", " ");
         try {
             java.nio.file.Files.createDirectories(getDataFolder().toPath());
@@ -3604,6 +4132,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             Player target = Bukkit.getPlayer(holder.target);
             if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
             staffComposeTargets.put(staff.getUniqueId(), holder.target);
+            staffComposeNames.put(staff.getUniqueId(), target.getName());
             staff.closeInventory();
             staff.sendMessage("§eType a message to broadcast as " + target.getName() + " to everyone. §7Staff sender is recorded in the audit log. Type §fcancel §7to stop.");
         }

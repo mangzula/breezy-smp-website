@@ -60,22 +60,7 @@ public final class ProgressService implements Listener {
     public boolean command(CommandSender sender,String cmd,String[] args,YamlConfiguration transactions) {
         if(!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
         switch(cmd.toLowerCase(Locale.ROOT)) {
-            case "stats" -> {
-                String root="players."+p.getUniqueId();
-                p.sendMessage("§6§lBreezy SMP Stats");
-                p.sendMessage("§eKills: §f"+data.getInt(root+".kills")+" §7| §eDeaths: §f"+data.getInt(root+".deaths"));
-                p.sendMessage("§ePlaytime: §f"+data.getInt(root+".minutes")+" minutes");
-                BigDecimal earned=BigDecimal.ZERO;
-                ConfigurationSection entries=transactions.getConfigurationSection("entries");
-                if(entries!=null) for(String key:entries.getKeys(false)) {
-                    String t="entries."+key, type=transactions.getString(t+".type","");
-                    if(type.equals("SELL") && p.getUniqueId().toString().equals(transactions.getString(t+".from")))
-                        earned=earned.add(amount(transactions.getString(t+".amount","0")));
-                    if(type.equals("AH_BUY") && p.getUniqueId().toString().equals(transactions.getString(t+".to")))
-                        earned=earned.add(amount(transactions.getString(t+".amount","0")));
-                }
-                p.sendMessage("§eMoney earned from sales: §a"+earned.toPlainString());
-            }
+            case "stats" -> openStats(p);
             case "playtime" -> open(p);
             case "bounties" -> {
                 if(args.length==0 || args[0].equalsIgnoreCase("list")) {
@@ -103,6 +88,39 @@ public final class ProgressService implements Listener {
         }
         return true;
     }
+    private static class StatsMenu implements InventoryHolder { public Inventory getInventory(){return null;} }
+    private ItemStack statsIcon(Material material, String title, String... lore) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) { meta.setDisplayName(title); meta.setLore(Arrays.asList(lore)); item.setItemMeta(meta); }
+        return item;
+    }
+    public void openStats(Player player) {
+        String root = "players." + player.getUniqueId();
+        int kills = data.getInt(root + ".kills");
+        int deaths = data.getInt(root + ".deaths");
+        int minutes = data.getInt(root + ".minutes");
+        String kd = deaths == 0 ? String.format(Locale.ROOT, "%.2f", (double) kills)
+                : String.format(Locale.ROOT, "%.2f", (double) kills / deaths);
+        Inventory inv = Bukkit.createInventory(new StatsMenu(), 45, "§8✦ Player Profile");
+        ItemStack filler = statsIcon(Material.BLACK_STAINED_GLASS_PANE, "§0 ");
+        for (int i = 0; i < 45; i++) if (i < 9 || i >= 36 || i % 9 == 0 || i % 9 == 8) inv.setItem(i, filler);
+        inv.setItem(4, statsIcon(Material.PLAYER_HEAD, "§b§l" + player.getName(),
+                "§7Your Breezy SMP profile"));
+        inv.setItem(10, statsIcon(Material.IRON_SWORD, "§c§lKILLS", "§f" + kills));
+        inv.setItem(12, statsIcon(Material.SKELETON_SKULL, "§7§lDEATHS", "§f" + deaths));
+        inv.setItem(14, statsIcon(Material.GOLDEN_SWORD, "§e§lK/D RATIO", "§f" + kd));
+        inv.setItem(16, statsIcon(Material.CLOCK, "§a§lPLAYTIME",
+                "§f" + (minutes / 60) + "h " + (minutes % 60) + "m"));
+        inv.setItem(29, statsIcon(Material.GOLD_INGOT, "§6§lMONEY",
+                "§f$" + core.progressBalance(player.getUniqueId()).setScale(2, RoundingMode.DOWN).toPlainString()));
+        inv.setItem(31, statsIcon(Material.SUNFLOWER, "§e§lMANGCOINS",
+                "§f" + core.mangcoinBalance(player.getUniqueId())));
+        inv.setItem(33, statsIcon(Material.NAME_TAG, "§b§lRANK",
+                "§f" + core.progressRank(player.getUniqueId())));
+        inv.setItem(40, statsIcon(Material.BARRIER, "§c§lCLOSE", "§7Close your profile"));
+        player.openInventory(inv);
+    }
     private static class Menu implements InventoryHolder { public Inventory getInventory(){return null;} }
     private ItemStack icon(Material mat,String name,String... lore) {
         ItemStack item=new ItemStack(mat); ItemMeta m=item.getItemMeta(); m.setDisplayName(name); m.setLore(Arrays.asList(lore)); item.setItemMeta(m); return item;
@@ -119,6 +137,11 @@ public final class ProgressService implements Listener {
         p.openInventory(inv);
     }
     @EventHandler public void click(InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof StatsMenu) {
+            e.setCancelled(true);
+            if (e.getWhoClicked() instanceof Player p && e.getRawSlot() == 40) p.closeInventory();
+            return;
+        }
         if(!(e.getInventory().getHolder() instanceof Menu)) return;
         e.setCancelled(true);
         if(!(e.getWhoClicked() instanceof Player p)) return;
@@ -129,7 +152,9 @@ public final class ProgressService implements Listener {
         data.set(root+".claimed."+i,true); save(); core.progressCoins(p.getUniqueId(),COINS[i]);
         p.sendMessage("§aClaimed "+COINS[i]+" Mangcoins!"); open(p);
     }
-    @EventHandler public void drag(InventoryDragEvent e) { if(e.getInventory().getHolder() instanceof Menu) e.setCancelled(true); }
+    @EventHandler public void drag(InventoryDragEvent e) {
+        if (e.getInventory().getHolder() instanceof Menu || e.getInventory().getHolder() instanceof StatsMenu) e.setCancelled(true);
+    }
     public boolean auctionHistory(CommandSender sender,YamlConfiguration transactions) {
         if(!(sender instanceof Player p)) { sender.sendMessage("In-game only."); return true; }
         ConfigurationSection entries=transactions.getConfigurationSection("entries");
