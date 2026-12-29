@@ -33,15 +33,15 @@ public final class SettingsDialogService {
 
     public void openMain(Player player, Predicate<String> enabled) {
         List<ActionButton> buttons = List.of(
-                button("Chat Settings", "/settings category chat"),
-                button("Notifications", "/settings category notifications"),
-                button("PvP & Teleports", "/settings category pvp"),
-                button("Visuals", "/settings category visuals"),
-                button("Privacy", "/settings category privacy"),
-                button("Scoreboard", "/settings category scoreboard"),
-                button("General", "/settings category general")
+                button("💬  Chat Settings", "/settings category chat"),
+                button("🔔  Notifications", "/settings category notifications"),
+                button("⚔  PvP & Teleports", "/settings category pvp"),
+                button("✨  Visuals", "/settings category visuals"),
+                button("🔒  Privacy", "/settings category privacy"),
+                button("📊  Scoreboard", "/settings category scoreboard"),
+                button("⚙  General", "/settings category general")
         );
-        player.showDialog(dialog("Breezy SMP • Settings", "Choose a category. Your preferences are saved per player.", buttons));
+        player.showDialog(dialog("✦  BREEZY SMP  •  SETTINGS", "⚡ Make Breezy yours. Pick a category to customize your experience.", buttons));
     }
 
     public void openCategory(Player player, String category, Predicate<String> enabled) {
@@ -72,14 +72,14 @@ public final class SettingsDialogService {
             }
             default -> { openMain(player, enabled); return; }
         }
-        buttons.add(button("Back to Settings", "/settings"));
+        buttons.add(button("⬅  Back to Settings", "/settings"));
         player.showDialog(dialog("Breezy SMP • " + title(category),
-                "Click an option to toggle it. The screen refreshes after each change.", buttons));
+                "Tap a setting to switch it. Your choice saves automatically."), buttons));
     }
 
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
         String state = enabled.test(key) ? "ON" : "OFF";
-        return button(label + "  [" + state + "]", "/settings toggle " + key + " " + keyCategory(key));
+        return button((enabled.test(key) ? "🟢  " : "🔴  ") + label + "  •  " + state, "/settings toggle " + key + " " + keyCategory(key));
     }
 
     private String keyCategory(String key) {
