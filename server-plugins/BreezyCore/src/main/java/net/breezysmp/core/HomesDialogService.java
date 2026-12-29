@@ -21,12 +21,7 @@ public final class HomesDialogService {
     public void open(Player player, List<HomeEntry> homes, int limit, int permanentLimit, int subscriptionSlots) {
         List<ActionButton> buttons = new ArrayList<>();
         for (HomeEntry home : homes) {
-            String slot = home.subscription() ? "✦ BREEZY+ SLOT" : "PERMANENT SLOT";
-            String label = "🏡  " + home.name()
-                    + "\n" + dimension(home.world()) + "  •  "
-                    + (int)Math.floor(home.x()) + "  " + (int)Math.floor(home.y()) + "  "
-                    + (int)Math.floor(home.z()) + "  •  " + slot;
-            buttons.add(button(label, "/home manage " + home.name()));
+            buttons.add(button("🏡  " + home.name(), "/home manage " + home.name()));
         }
 
         buttons.add(button(homes.size() < limit
