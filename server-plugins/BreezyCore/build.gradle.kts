@@ -16,3 +16,5 @@ tasks.processResources {
 // 0.1.62: compact, two-column homes dialogs and short static action labels.
 
 // Rebuild compact homes dialog patch.
+
+// Final CI trigger for compact home dialogs 0.1.62.
