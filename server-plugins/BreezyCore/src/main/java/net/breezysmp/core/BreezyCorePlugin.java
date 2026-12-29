@@ -98,6 +98,7 @@ import com.google.gson.JsonParser;
 
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final SettingsDialogService settingsDialogs = new SettingsDialogService();
+    private final TeleportConfirmationGuiService teleportConfirmationGuis = new TeleportConfirmationGuiService();
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -347,6 +348,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
         scheduleAutomaticMangcoinsGame();
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
+        Bukkit.getPluginManager().registerEvents(teleportConfirmationGuis, this);
+        Bukkit.getScheduler().runTaskTimer(this,
+                new CombatTimerActionBar(player -> combatUntil.getOrDefault(player.getUniqueId(), 0L)),
+                1L, 10L);
         Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollSubscriptions, 80L,
@@ -751,6 +756,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         storeRankAttachments.remove(quittingId);
         lastMovement.remove(quittingId);
         combatUntil.remove(quittingId);
+        teleportConfirmationGuis.forget(quittingId);
         tpaRequests.remove(quittingId);
         tpaRequests.entrySet().removeIf(entry -> entry.getValue().requester().equals(quittingId));
         pendingGuiCreations.remove(quittingId);
@@ -3302,12 +3308,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 target.sendMessage("The requester is no longer online.");
                 return true;
             }
-            if (settingsDialogs.isBedrock(target)) {
-                target.sendMessage("§eConfirm this request with /tpaccept confirm, or deny it with /tpdeny.");
-            } else {
-                new TeleportConfirmationDialogService().open(target, requester.getName(),
-                        request.requesterTeleports());
-            }
+            teleportConfirmationGuis.open(target, requester,
+                    () -> {
+                        tpaRequests.remove(target.getUniqueId());
+                        acceptTeleportRequest(target, request);
+                    },
+                    () -> tpDenyCommand(target));
             return true;
         }
         tpaRequests.remove(target.getUniqueId());
