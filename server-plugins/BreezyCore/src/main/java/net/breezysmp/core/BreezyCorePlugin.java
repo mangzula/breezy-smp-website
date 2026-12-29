@@ -1708,6 +1708,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "friend" -> friendCommand(sender, args);
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender, args);
+            case "menu" -> menuCommand(sender);
             case "staffchat" -> staffChatCommand(sender);
             case "staffmessages" -> staffMessagesCommand(sender);
             case "msg" -> messageCommand(sender, args);
@@ -3309,6 +3310,32 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         inventory.setItem(40, settingItem(Material.ARROW, "§e§lBACK", "§7Return to settings"));
         inventory.setItem(44, settingItem(Material.BARRIER, "§c§lCLOSE", "§7Close settings"));
         return inventory;
+    }
+
+    private boolean menuCommand(CommandSender sender) {
+        if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
+        Inventory menu = Bukkit.createInventory(null, 27, "§8✦ Breezy SMP");
+        menu.setItem(10, settingItem(Material.COMPARATOR, "§b§lSETTINGS", "§7Personalize your Breezy experience"));
+        menu.setItem(12, settingItem(Material.PLAYER_HEAD, "§a§lFRIENDS", "§7View your friends and requests"));
+        menu.setItem(14, settingItem(Material.BOOK, "§e§lPLAYER STATS", "§7View your stats and progress"));
+        menu.setItem(16, settingItem(Material.OAK_DOOR, "§6§lHOMES", "§7Manage and visit your homes"));
+        player.openInventory(menu);
+        return true;
+    }
+
+    @EventHandler
+    public void onBreezyMenuClick(InventoryClickEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        if (!event.getView().getTitle().equals("§8✦ Breezy SMP")) return;
+        event.setCancelled(true);
+        if (event.getRawSlot() < 0 || event.getRawSlot() >= event.getView().getTopInventory().getSize()) return;
+        switch (event.getRawSlot()) {
+            case 10 -> settingsCommand(player);
+            case 12 -> friendCommand(player, new String[]{"list"});
+            case 14 -> player.performCommand("stats");
+            case 16 -> homeCommand(player, new String[0]);
+            default -> { }
+        }
     }
 
     private boolean settingsCommand(CommandSender sender) {
