@@ -14,6 +14,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.entity.Monster;
 import org.bukkit.event.entity.EntityExplodeEvent;
@@ -194,7 +195,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onCommandList(org.bukkit.event.player.PlayerCommandSendEvent event) {
-        event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:"));
+        event.getCommands().removeIf(command -> command.toLowerCase(Locale.ROOT).startsWith("breezycore:")
+                || command.equalsIgnoreCase("godmode"));
     }
 
     private final Map<UUID, BigDecimal> balances = new LinkedHashMap<>();
@@ -306,6 +308,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
+    private final Set<UUID> godmodePlayers = new HashSet<>();
 
     private CrateService crates;
     private EnderChestService inventoryService;
@@ -748,6 +751,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         notifyFriends(event.getPlayer(), true);
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void keepGodmodePlayerAtOneHeart(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player)
+                || !godmodePlayers.contains(player.getUniqueId())) return;
+        double health = player.getHealth();
+        double damage = event.getFinalDamage();
+        double damageAllowed = Math.max(0.0, health - 2.0);
+        if (damage <= 0.0 || damageAllowed <= 0.0) {
+            event.setDamage(0.0);
+            return;
+        }
+        if (damage >= damageAllowed) {
+            event.setDamage(event.getDamage() * (damageAllowed / damage));
+        }
+    }
+
     @EventHandler
     public void onPlayerMove(PlayerMoveEvent event) {
         if (event.getTo() == null) return;
@@ -767,6 +786,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         UUID quittingId = event.getPlayer().getUniqueId();
         storeRankAttachments.remove(quittingId);
         lastMovement.remove(quittingId);
+        godmodePlayers.remove(quittingId);
         combatUntil.remove(quittingId);
         teleportConfirmationGuis.forget(quittingId);
         tpaRequests.remove(quittingId);
@@ -1756,6 +1776,24 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    private boolean godmodeCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("§cThis command can only be used in-game.");
+            return true;
+        }
+        if (!player.isOp()) {
+            player.sendMessage("§cNo permission.");
+            return true;
+        }
+        if (godmodePlayers.remove(player.getUniqueId())) {
+            player.sendMessage("§7Godmode disabled.");
+        } else {
+            godmodePlayers.add(player.getUniqueId());
+            player.sendMessage("§aGodmode enabled. Damage still applies, but your health cannot drop below one heart.");
+        }
+        return true;
+    }
+
     private boolean flySpeedCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("§cThis command can only be used in-game.");
@@ -1858,6 +1896,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "team" -> { if (sender instanceof Player player) yield teams.command(player, args); sender.sendMessage("This command can only be used in-game."); yield true; }
             case "settings" -> settingsCommand(sender, args);
             case "menu" -> menuCommand(sender);
+            case "godmode" -> godmodeCommand(sender, args);
             case "staffchat" -> staffChatCommand(sender);
             case "staffmessages" -> staffMessagesCommand(sender);
             case "msg" -> messageCommand(sender, args);
