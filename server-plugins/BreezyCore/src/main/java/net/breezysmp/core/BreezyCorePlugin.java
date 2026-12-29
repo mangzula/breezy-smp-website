@@ -2626,7 +2626,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String rank = storeRank(uuid).isEmpty() ? "Member"
                 : storeRank(uuid).substring(0, 1).toUpperCase(Locale.ROOT) + storeRank(uuid).substring(1);
         List<String> lines = List.of(
-                "§7Money: §a$" + money(balance(uuid)),
+                "§7Money: §a$" + balance(uuid).setScale(2, RoundingMode.DOWN).toPlainString(),
                 "§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0),
                 "§7Players: §f" + Bukkit.getOnlinePlayers().size(),
                 "§7Rank: §b" + rank,
