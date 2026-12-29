@@ -2503,7 +2503,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (inCombat(target)) { requester.sendMessage("That player is combat-tagged."); return true; }
         tpaRequests.put(target.getUniqueId(), new TpaRequest(requester.getUniqueId(), System.currentTimeMillis() + 60_000L));
         requester.sendMessage("Teleport request sent to " + target.getName() + ".");
-        target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        if (social.getBoolean("settings." + target.getUniqueId() + ".tpa-confirmation", true)) {
+            NativeDialogMenus.openTpaRequest(target, requester.getName());
+        } else {
+            target.sendMessage(requester.getName() + " wants to teleport to you. Use /tpaccept or /tpdeny within 60 seconds.");
+        }
         return true;
     }
 
@@ -2630,7 +2634,31 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean settingsCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
-        if (args.length > 0) {
+        if (args.length >= 2 && args[0].equalsIgnoreCase("toggle")) {
+            String key = args[1].toLowerCase(Locale.ROOT);
+            if (!Set.of("tpa-confirmation", "tpa-enabled").contains(key)) {
+                player.sendMessage("Unknown setting.");
+                return true;
+            }
+            String path = "settings." + player.getUniqueId() + "." + key;
+            social.set(path, !social.getBoolean(path, true));
+            saveSocial();
+            if (key.equals("tpa-enabled")) {
+                NativeDialogMenus.openPvpSettings(player,
+                        social.getBoolean("settings." + player.getUniqueId() + ".tpa-confirmation", true),
+                        social.getBoolean(path, true));
+            } else {
+                NativeDialogMenus.openPvpSettings(player,
+                        social.getBoolean(path, true),
+                        social.getBoolean("settings." + player.getUniqueId() + ".tpa-enabled", true));
+            }
+            return true;
+        }
+        if (args.length > 0 && args[0].equalsIgnoreCase("pvp")) {
+            NativeDialogMenus.openPvpSettings(player,
+                    social.getBoolean("settings." + player.getUniqueId() + ".tpa-confirmation", true),
+                    social.getBoolean("settings." + player.getUniqueId() + ".tpa-enabled", true));
+        } else if (args.length > 0) {
             NativeDialogMenus.openCategory(player, args[0]);
         } else {
             NativeDialogMenus.openSettings(player);
@@ -2709,7 +2737,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (manager != null) player.setScoreboard(manager.getMainScoreboard());
             }
         }
-        settingsCommand(player);
+        settingsCommand(player, new String[0]);
     }
 
     private boolean messageCommand(CommandSender sender, String[] args) {
