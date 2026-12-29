@@ -279,6 +279,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private YamlConfiguration social;
     private final Map<UUID, UUID> lastMessaged = new HashMap<>();
     private final Map<UUID, UUID> staffComposeTargets = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, String> staffComposeNames = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, UUID> staffCommandTargets = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<UUID, java.util.ArrayDeque<String>> staffRecentPublicChatHistory = new java.util.concurrent.ConcurrentHashMap<>();
     private static final class StaffMessagesHolder implements InventoryHolder {
@@ -2669,37 +2670,44 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String mode = chatModes.get(sender.getUniqueId());
         UUID composingTarget = staffComposeTargets.get(sender.getUniqueId());
         if (composingTarget != null) {
-            event.setCancelled(true);
+            String targetName = staffComposeNames.get(sender.getUniqueId());
             String text = event.getMessage().trim();
+            if (targetName == null || text.isBlank() || text.equalsIgnoreCase("cancel")) {
+                event.setCancelled(true);
+                Bukkit.getScheduler().runTask(this, () -> {
+                    Player staff = Bukkit.getPlayer(sender.getUniqueId());
+                    staffComposeTargets.remove(sender.getUniqueId());
+                    staffComposeNames.remove(sender.getUniqueId());
+                    if (staff == null) return;
+                    if (text.equalsIgnoreCase("cancel")) {
+                        staff.sendMessage("§7Message cancelled.");
+                        openStaffMessagesTarget(staff, composingTarget);
+                    } else {
+                        staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
+                    }
+                });
+                return;
+            }
+            // Keep the real chat sender as the staff member so chat-head clients show
+            // the staff member's head. Only replace the visible text prefix with the
+            // selected player's name; deliberately do not add angle brackets.
+            event.setFormat("§f" + targetName + " §f%2$s");
             Bukkit.getScheduler().runTask(this, () -> {
                 Player staff = Bukkit.getPlayer(sender.getUniqueId());
-                Player target = Bukkit.getPlayer(composingTarget);
+                staffComposeTargets.remove(sender.getUniqueId());
+                staffComposeNames.remove(sender.getUniqueId());
                 if (staff == null) return;
                 if (!staff.hasPermission("breezycore.staffmessages")) {
-                    staffComposeTargets.remove(staff.getUniqueId());
                     staff.sendMessage("§cYou no longer have permission to use the staff message console.");
                     return;
                 }
-                if (target == null) {
-                    staffComposeTargets.remove(staff.getUniqueId());
-                    staff.sendMessage("§cThat player is no longer online.");
-                    return;
-                }
-                if (text.equalsIgnoreCase("cancel")) {
-                    staffComposeTargets.remove(staff.getUniqueId());
-                    openStaffMessagesTarget(staff, target.getUniqueId());
-                    staff.sendMessage("§7Message cancelled.");
-                    return;
-                }
-                if (text.isBlank()) {
-                    staff.sendMessage("§cMessage cannot be empty. Type cancel to stop.");
-                    return;
-                }
-                Bukkit.broadcastMessage("§8<§f" + target.getName() + "§8> §f" + text);
-                appendStaffMessageAudit(staff, target, text);
-                staffComposeTargets.remove(staff.getUniqueId());
-                staff.sendMessage("§aGlobal message broadcast as " + target.getName() + ".");
-                openStaffMessagesTarget(staff, target.getUniqueId());
+                appendStaffMessageAudit(staff, Bukkit.getOfflinePlayer(composingTarget).getName() == null
+                        ? Bukkit.getOfflinePlayer(composingTarget).getName() == null ? targetName : targetName
+                        : targetName, text);
+                staff.sendMessage("§aGlobal message broadcast as " + targetName + ".");
+                Player target = Bukkit.getPlayer(composingTarget);
+                if (target != null) openStaffMessagesTarget(staff, composingTarget);
+                else openStaffMessagesGui(staff);
             });
             return;
         }
@@ -3768,6 +3776,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             Player target = Bukkit.getPlayer(holder.target);
             if (target == null) { staff.sendMessage("§cThat player is offline."); openStaffMessagesGui(staff); return; }
             staffComposeTargets.put(staff.getUniqueId(), holder.target);
+            staffComposeNames.put(staff.getUniqueId(), target.getName());
             staff.closeInventory();
             staff.sendMessage("§eType a message to broadcast as " + target.getName() + " to everyone. §7Staff sender is recorded in the audit log. Type §fcancel §7to stop.");
         }
