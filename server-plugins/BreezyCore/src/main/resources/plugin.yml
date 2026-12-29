@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.53'
+version: '0.1.54'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -65,6 +65,10 @@ commands:
   friend:
     description: Manage your Breezy SMP friends.
     usage: /friend <add|accept|remove|list> [player]
+    permission: breezycore.friends
+  follow:
+    description: Send a Breezy SMP friend request.
+    usage: /follow <player>
     permission: breezycore.friends
   settings:
     description: Open player settings.
