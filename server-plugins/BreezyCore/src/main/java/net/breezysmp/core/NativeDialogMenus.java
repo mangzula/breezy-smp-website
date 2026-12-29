@@ -9,6 +9,8 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.entity.Player;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Map;
 
 /**
  * Native Java-client menus. Bedrock routing is handled separately by the
@@ -56,8 +58,9 @@ public final class NativeDialogMenus {
         ), 2));
     }
 
-    public static void openCategory(Player player, String category) {
-        String title = switch (category.toLowerCase()) {
+    public static void openCategory(Player player, String category, Map<String, Boolean> states) {
+        String normalized = category.toLowerCase();
+        String title = switch (normalized) {
             case "chat" -> "Settings • Chat";
             case "notifications" -> "Settings • Notifications";
             case "pvp" -> "Settings • PvP";
@@ -66,16 +69,29 @@ public final class NativeDialogMenus {
             case "scoreboard" -> "Settings • Scoreboard";
             default -> "Breezy Settings";
         };
-        player.showDialog(dialog(title, List.of(
-                button("Back to Settings", "settings"),
-                button("Back to Menu", "menu")
-        ), 1));
+        String[] keys = switch (normalized) {
+            case "chat" -> new String[]{"public-chat", "pm-enabled"};
+            case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
+            case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
+            case "scoreboard" -> new String[]{"scoreboard-enabled"};
+            default -> new String[]{};
+        };
+        List<ActionButton> actions = new ArrayList<>();
+        for (String key : keys) {
+            String label = key.replace('-', ' ');
+            label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
+            actions.add(button(label + ": " + (states.getOrDefault(key, true) ? "ON" : "OFF"),
+                    "settings toggle " + key + " " + normalized));
+        }
+        actions.add(button("Back to Settings", "settings"));
+        actions.add(button("Back to Menu", "menu"));
+        player.showDialog(dialog(title, actions, 1));
     }
 
     public static void openPvpSettings(Player player, boolean confirmationEnabled, boolean requestsEnabled) {
         player.showDialog(dialog("Settings • PvP", List.of(
-                button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"), "settings toggle tpa-confirmation"),
-                button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"), "settings toggle tpa-enabled"),
+                button("TPA Confirmation: " + (confirmationEnabled ? "ON" : "OFF"), "settings toggle tpa-confirmation pvp"),
+                button("Teleport Requests: " + (requestsEnabled ? "ON" : "OFF"), "settings toggle tpa-enabled pvp"),
                 button("Back to Settings", "settings")
         ), 1));
     }
