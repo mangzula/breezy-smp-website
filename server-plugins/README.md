@@ -9,6 +9,8 @@ Java source workspace for the Paper server plugins. The website remains in the C
 - Gradle: 9.2.1
 
 ## BreezyCore
+
+Current release candidate: **0.1.50**.
 Native Money economy and core gameplay systems. It does not depend on EssentialsX or Vault for economy.
 
 Implemented source foundations include:
@@ -26,6 +28,10 @@ Independent website store-delivery queue client. Polls the authenticated `/api/s
 
 Configure `breezy_store_token` as a server environment variable (preferred), or set `delivery-token` in `plugins/BreezyDeliveries/config.yml`. The plugin depends on BreezyCore and has `/breezydeliveries status|poll` for diagnostics. Keep the token secret; never commit it.
 
+## Java pause-menu Settings button
+
+The `datapacks/BreezyPauseSettings` data pack adds one Java Edition 1.21.11 pause-menu button named **Breezy SMP**. It opens the native Breezy Settings dialog directly, with Chat, Notifications, PvP, Visuals, Privacy, and Scoreboard categories. Category actions call BreezyCore's `/settings` command. Install `BreezyPauseSettings-1.21.11.zip` into the active world's `datapacks` folder and run `/reload` (or restart). This is Java-only; Bedrock players continue to use `/settings`.
+
 ## BreezyStaff
 Independent staff role, moderation, reports, and audit storage. It does not store role data in BreezyCore. Configured roles include Owner, Co-Owner, Admin, Moderator, Helper, and Member.
 
@@ -39,4 +45,4 @@ Independent staff role, moderation, reports, and audit storage. It does not stor
 ## Release status
 This is a development build, not a live-server release. The CI workflow compiles and packages all three plugin JARs, but a successful compile is not proof of runtime compatibility. Before installation, test on a staging Paper 1.21.11 / Java 25 server, verify persistence across restarts, audit all permission paths, and complete the Sandbox delivery tests. Do not install these builds on the live server yet.
 
-The `/shop` design and implementation remain deferred until the other systems are complete.
+Daily and Weekly Rewards commands are intentionally not registered. The `/shop` design and implementation remain deferred until the other systems are complete.

@@ -1,0 +1,81 @@
+{
+  "type": "minecraft:multi_action",
+  "title": {
+    "text": "Breezy SMP Settings"
+  },
+  "external_title": {
+    "text": "Breezy SMP"
+  },
+  "body": [
+    {
+      "type": "minecraft:plain_message",
+      "contents": {
+        "text": "Choose a settings category."
+      }
+    }
+  ],
+  "can_close_with_escape": true,
+  "columns": 2,
+  "actions": [
+    {
+      "label": {
+        "text": "Chat"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category chat"
+      }
+    },
+    {
+      "label": {
+        "text": "Notifications"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category notifications"
+      }
+    },
+    {
+      "label": {
+        "text": "PvP"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category pvp"
+      }
+    },
+    {
+      "label": {
+        "text": "Visuals"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category visuals"
+      }
+    },
+    {
+      "label": {
+        "text": "Privacy"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category privacy"
+      }
+    },
+    {
+      "label": {
+        "text": "Scoreboard"
+      },
+      "width": 180,
+      "on_click": {
+        "action": "run_command",
+        "command": "/settings category scoreboard"
+      }
+    }
+  ]
+}

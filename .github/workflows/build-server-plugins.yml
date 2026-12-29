@@ -30,6 +30,11 @@ jobs:
       - name: Build plugin JARs
         working-directory: server-plugins
         run: gradle clean build
+      - name: Package Java pause-menu datapack
+        run: |
+          mkdir -p server-plugins/build
+          cd server-plugins/datapacks
+          zip -qr ../build/BreezyPauseSettings-1.21.11.zip BreezyPauseSettings
       - name: Upload plugin artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -38,3 +43,4 @@ jobs:
             server-plugins/BreezyCore/build/libs/*.jar
             server-plugins/BreezyStaff/build/libs/*.jar
             server-plugins/BreezyDeliveries/build/libs/*.jar
+            server-plugins/build/BreezyPauseSettings-1.21.11.zip

@@ -1,5 +1,5 @@
 name: BreezyCore
-version: '0.1.47'
+version: '0.1.50'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
 softdepend: [Essentials]
@@ -23,18 +23,6 @@ commands:
   playtime:
     description: Claim playtime rewards.
     usage: /playtime
-  rewards:
-    description: Open rewards menu.
-    usage: /rewards
-    permission: breezycore.daily
-  weekly:
-    description: Open weekly rewards.
-    usage: /weekly
-    permission: breezycore.daily
-  daily:
-    description: Open daily reward pages.
-    usage: /daily
-    permission: breezycore.daily
   rank:
     description: View your permanent store rank.
     usage: /rank
@@ -184,8 +172,6 @@ commands:
     permission: breezycore.announce
 permissions:
   breezycore.rtp:
-    default: true
-  breezycore.daily:
     default: true
   breezycore.crateshop:
     default: true

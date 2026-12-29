@@ -1651,9 +1651,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sell" -> sellCommand(sender, args);
             case "transactions" -> transactionsCommand(sender);
             case "ah" -> auctionCommand(sender, args);
-            case "daily" -> dailyCommand(sender);
-            case "rewards" -> rewardsCommand(sender);
-            case "weekly" -> weeklyCommand(sender);
             case "rank" -> {
                 if (args.length > 0 && args[0].equalsIgnoreCase("reset")) {
                     if (!sender.hasPermission("breezycore.admin")) {
