@@ -2323,7 +2323,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("createform")) {
-            NativeDialogMenus.openJavaCreateHome(player);
+            ConfigurationSection section = homes.getConfigurationSection(player.getUniqueId() + ".homes");
+            int suffix = 1;
+            while (section != null && section.contains("home" + suffix)) suffix++;
+            NativeDialogMenus.openJavaCreateHome(player, "home" + suffix);
             return true;
         }
         if (args.length == 3 && args[0].equalsIgnoreCase("rename")) {
