@@ -32,8 +32,8 @@ Independent staff role, moderation, reports, and audit storage. It does not stor
 ## Store delivery boundary
 - BreezyDeliveries uses the authenticated `/api/store/deliveries` queue and acknowledgement endpoint.
 - Mangcoin catalog products have explicit server-side grant mappings and a durable local delivery ledger.
-- Rank products are acknowledged as `NEEDS_MANUAL_REVIEW` until their exact permission groups and expiry behavior are approved and implemented. They are never silently granted as Mangcoins.
-- The matching website endpoints and D1 migration are currently on the separate `store-verified-account-delivery` branch/PR. They must be reviewed and merged, and the D1 migration plus `BREEZY_STORE_DELIVERY_TOKEN` must be configured before delivery can work.
+- Permanent Breeze/Gust/Storm store ranks use BreezyCore's store-rank entitlement path; they are separate from BreezyStaff roles and never grant staff permissions.
+- The authenticated website queue/ack endpoints and D1 migration are present on `main`. Confirm migration `0002_store_deliveries.sql` has been applied to `BREEZY_LINK_DB`, and configure the Cloudflare secret `BREEZY_STORE_DELIVERY_TOKEN` before delivery can work.
 - PayPal remains Sandbox-only. Do not enable Live payments.
 
 ## Release status
