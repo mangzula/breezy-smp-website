@@ -1,90 +1,22 @@
 {
   "type": "minecraft:multi_action",
-  "title": {
-    "text": "Breezy SMP Settings"
-  },
-  "external_title": {
-    "text": "Breezy SMP"
-  },
+  "title": { "text": "✦ Breezy SMP" },
+  "external_title": { "text": "Breezy SMP Settings" },
   "body": [
     {
       "type": "minecraft:plain_message",
-      "contents": {
-        "text": "Choose a settings category."
-      }
+      "contents": { "text": "⚡ Your server, your experience. Open your personal settings below." }
     }
   ],
   "can_close_with_escape": true,
-  "columns": 2,
+  "columns": 1,
   "actions": [
     {
-      "label": {
-        "text": "Chat"
-      },
-      "width": 180,
+      "label": { "text": "⚙  OPEN BREEZY SETTINGS" },
+      "width": 300,
       "on_click": {
         "action": "run_command",
-        "command": "/settings category chat"
-      }
-    },
-    {
-      "label": {
-        "text": "Notifications"
-      },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category notifications"
-      }
-    },
-    {
-      "label": {
-        "text": "PvP"
-      },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category pvp"
-      }
-    },
-    {
-      "label": {
-        "text": "Visuals"
-      },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category visuals"
-      }
-    },
-    {
-      "label": {
-        "text": "Privacy"
-      },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category privacy"
-      }
-    },
-    {
-      "label": {
-        "text": "Scoreboard"
-      },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category scoreboard"
-      }
-    },
-    {
-      "label": {
-        "text": "General"
-      },
-      "width": 180,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings category general"
+        "command": "/settings"
       }
     }
   ]
