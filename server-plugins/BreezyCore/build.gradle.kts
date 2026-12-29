@@ -14,3 +14,5 @@ tasks.processResources {
 // Rebuild 0.1.61 after the homes-list label correction.
 
 // 0.1.62: compact, two-column homes dialogs and short static action labels.
+
+// Rebuild compact homes dialog patch.
