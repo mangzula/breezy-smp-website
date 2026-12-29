@@ -20,3 +20,5 @@ tasks.processResources {
 // Final CI trigger for compact home dialogs 0.1.62.
 
 // 0.1.63: static settings labels, compact Money formatting, and /friends alias.
+
+// Trigger final CI with the Breezy SMP pause-menu label and colored settings icons.
