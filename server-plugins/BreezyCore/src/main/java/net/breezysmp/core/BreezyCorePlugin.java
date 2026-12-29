@@ -2701,9 +2701,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     staff.sendMessage("§cYou no longer have permission to use the staff message console.");
                     return;
                 }
-                appendStaffMessageAudit(staff, Bukkit.getOfflinePlayer(composingTarget).getName() == null
-                        ? Bukkit.getOfflinePlayer(composingTarget).getName() == null ? targetName : targetName
-                        : targetName, text);
+                appendStaffMessageAudit(staff, composingTarget, targetName, text);
                 staff.sendMessage("§aGlobal message broadcast as " + targetName + ".");
                 Player target = Bukkit.getPlayer(composingTarget);
                 if (target != null) openStaffMessagesTarget(staff, composingTarget);
@@ -3654,9 +3652,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void appendStaffMessageAudit(Player staff, Player target, String message) {
+        appendStaffMessageAudit(staff, target.getUniqueId(), target.getName(), message);
+    }
+
+    private void appendStaffMessageAudit(Player staff, UUID targetId, String targetName, String message) {
         File audit = new File(getDataFolder(), "staff-message-audit.log");
         String record = java.time.Instant.now() + " staff=" + staff.getName() + "(" + staff.getUniqueId()
-                + ") target=" + target.getName() + "(" + target.getUniqueId() + ") message="
+                + ") target=" + targetName + "(" + targetId + ") message="
                 + message.replace("\\n", " ").replace("\\r", " ");
         try {
             java.nio.file.Files.createDirectories(getDataFolder().toPath());
