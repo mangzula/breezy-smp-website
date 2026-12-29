@@ -7,6 +7,8 @@ import io.papermc.paper.registry.data.dialog.action.DialogAction;
 import io.papermc.paper.registry.data.dialog.type.DialogType;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
@@ -21,7 +23,7 @@ public final class HomesDialogService {
         for (HomeEntry home : homes) {
             String dimension = dimension(home.world());
             String slot = home.subscription() ? " ✦ PLUS SLOT" : " • PERMANENT";
-            String label = "🏡  " + home.name() + "  •  " + dimension
+            String label = "🏡  " + home.name().toUpperCase() + "  •  " + dimension
                     + "\n📍  " + (int)Math.floor(home.x()) + ", " + (int)Math.floor(home.y()) + ", "
                     + (int)Math.floor(home.z()) + slot;
             buttons.add(button(label, "/home " + home.name()));
@@ -34,18 +36,16 @@ public final class HomesDialogService {
         buttons.add(button("🛒  HOME UPGRADES\nView permanent slot upgrades", "/homeshop"));
         if (buttons.isEmpty()) buttons.add(button("🏡  CREATE YOUR FIRST HOME", "/sethome"));
 
-        String description = "☁  YOUR PLACES, READY WHEN YOU ARE\n"
-                + "✦  " + homes.size() + " / " + limit + " total slots"
-                + "     •     " + permanentLimit + " permanent"
-                + "     •     " + subscriptionSlots + " Breezy+ bonus\n"
+        String description = "YOUR DESTINATIONS  •  " + homes.size() + " / " + limit + " SLOTS\n"
+                + "✦  " + permanentLimit + " permanent   •   " + subscriptionSlots + " Breezy+ bonus\n"
                 + (homes.isEmpty()
-                    ? "You have no saved homes yet. Set one to create your first destination."
-                    : "Select a destination to begin your 3-second teleport. Teleports cancel if combat starts.");
+                    ? "No homes saved yet. Create one at your current location."
+                    : "Choose a destination. Teleport starts after 3 seconds and cancels if combat begins.");
         player.showDialog(Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text("☁  BREEZY SMP  •  YOUR HOMES"))
+                .base(DialogBase.builder(Component.text("☁  BREEZY SMP  •  YOUR HOMES", NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
                         .canCloseWithEscape(true)
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
-                                Component.text(description))))
+                                Component.text(description, NamedTextColor.GRAY))))
                         .build())
                 .type(DialogType.multiAction(buttons, null, 2))));
     }
