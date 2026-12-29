@@ -323,11 +323,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             org.bukkit.command.PluginCommand registered = getCommand(commandName);
             if (registered != null) registered.setTabCompleter(this::onTabComplete);
         }
-        // Keep the secret admin command executable, but out of /help.
-        Bukkit.getHelpMap().removeTopic("/godmode");
-        Bukkit.getHelpMap().removeTopic("/god");
-        Bukkit.getHelpMap().removeTopic("godmode");
-        Bukkit.getHelpMap().removeTopic("god");
+        // The secret command remains executable; PlayerCommandSendEvent hides it from suggestions.
         crates = new CrateService(this);
         crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
