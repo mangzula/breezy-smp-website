@@ -23,9 +23,6 @@ public final class MainMenuDialogService {
                 button("▤  PLAYER STATS", "/stats", NamedTextColor.GOLD),
                 button("⌂  HOMES", "/home", NamedTextColor.YELLOW)
         ));
-        if (player.hasPermission("breezystaff.menu") || player.hasPermission("breezycore.staffmessages")) {
-            buttons.add(button("✦  STAFF MENU", "/staffmenu", NamedTextColor.RED));
-        }
         Dialog dialog = Dialog.create(builder -> builder.empty()
                 .base(DialogBase.builder(Component.text("☁  BREEZY SMP", NamedTextColor.AQUA)
                                 .decoration(TextDecoration.BOLD, true))
