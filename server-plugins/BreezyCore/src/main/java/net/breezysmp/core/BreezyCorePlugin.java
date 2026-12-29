@@ -3869,7 +3869,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }
             case "gameplay" -> {
                 inventory = settingsBase(SETTINGS_GAMEPLAY, "§7Control gameplay preferences");
-                inventory.setItem(20, settingToggle(id, "hostile-spawning", "Hostile Mob Spawning", Material.ZOMBIE_SPAWN_EGG));
+                inventory.setItem(20, settingToggle(id, "hostile-spawning", "Mob Spawns", Material.ZOMBIE_SPAWN_EGG));
                 inventory.setItem(22, settingToggle(id, "phantom-spawning", "Phantom Spawning", Material.PHANTOM_SPAWN_EGG));
                 inventory.setItem(31, settingItem(Material.COMPASS, "§b§lLOCAL SPAWN CONTROL", "§7Applies around you within server simulation distance"));
             }
