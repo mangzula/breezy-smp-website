@@ -91,7 +91,7 @@ public final class SettingsDialogService {
     private ActionButton toggle(String label, String key, Predicate<String> enabled) {
         boolean active = enabled.test(key);
         String state = active ? " [ ON ]" : "[ OFF ]";
-        Component text = Component.text("•  " + String.format("%-38s", label) + state,
+        Component text = Component.text("•  " + String.format("%-38s", label.toUpperCase(java.util.Locale.ROOT)) + state,
                 active ? NamedTextColor.GREEN : NamedTextColor.GRAY)
                 .font(Key.key("minecraft:uniform"))
                 .decoration(TextDecoration.BOLD, true);
