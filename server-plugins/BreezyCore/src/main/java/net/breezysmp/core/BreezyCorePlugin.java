@@ -2636,30 +2636,45 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (args.length >= 2 && args[0].equalsIgnoreCase("toggle")) {
             String key = args[1].toLowerCase(Locale.ROOT);
-            if (!Set.of("tpa-confirmation", "tpa-enabled").contains(key)) {
+            Set<String> allowed = Set.of("public-chat", "pm-enabled", "friend-alerts",
+                    "payment-alerts", "auction-alerts", "order-alerts", "tpa-enabled",
+                    "tpa-confirmation", "scoreboard-enabled");
+            if (!allowed.contains(key)) {
                 player.sendMessage("Unknown setting.");
                 return true;
             }
             String path = "settings." + player.getUniqueId() + "." + key;
-            social.set(path, !social.getBoolean(path, true));
+            boolean enabled = !social.getBoolean(path, true);
+            social.set(path, enabled);
             saveSocial();
-            if (key.equals("tpa-enabled")) {
-                NativeDialogMenus.openPvpSettings(player,
-                        social.getBoolean("settings." + player.getUniqueId() + ".tpa-confirmation", true),
-                        social.getBoolean(path, true));
-            } else {
-                NativeDialogMenus.openPvpSettings(player,
-                        social.getBoolean(path, true),
-                        social.getBoolean("settings." + player.getUniqueId() + ".tpa-enabled", true));
+            if (key.equals("scoreboard-enabled")) {
+                if (enabled) createScoreboard(player);
+                else {
+                    var manager = Bukkit.getScoreboardManager();
+                    if (manager != null) player.setScoreboard(manager.getMainScoreboard());
+                }
             }
-            return true;
+            String category = args.length >= 3 ? args[2] : (key.startsWith("tpa-") ? "pvp"
+                    : key.endsWith("alerts") ? "notifications" : "chat");
+            return settingsCommand(sender, new String[]{category});
         }
         if (args.length > 0 && args[0].equalsIgnoreCase("pvp")) {
             NativeDialogMenus.openPvpSettings(player,
                     social.getBoolean("settings." + player.getUniqueId() + ".tpa-confirmation", true),
                     social.getBoolean("settings." + player.getUniqueId() + ".tpa-enabled", true));
         } else if (args.length > 0) {
-            NativeDialogMenus.openCategory(player, args[0]);
+            String category = args[0].toLowerCase(Locale.ROOT);
+            String[] keys = switch (category) {
+                case "chat" -> new String[]{"public-chat", "pm-enabled"};
+                case "notifications" -> new String[]{"friend-alerts", "payment-alerts", "auction-alerts", "order-alerts"};
+                case "pvp" -> new String[]{"tpa-enabled", "tpa-confirmation"};
+                case "scoreboard" -> new String[]{"scoreboard-enabled"};
+                default -> new String[]{};
+            };
+            Map<String, Boolean> states = new HashMap<>();
+            for (String key : keys) states.put(key,
+                    social.getBoolean("settings." + player.getUniqueId() + "." + key, true));
+            NativeDialogMenus.openCategory(player, category, states);
         } else {
             NativeDialogMenus.openSettings(player);
         }
