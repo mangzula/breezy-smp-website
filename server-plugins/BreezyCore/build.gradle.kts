@@ -1,4 +1,4 @@
-version = "0.1.51"
+version = "0.1.52"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
