@@ -1,11 +1,11 @@
 {
   "type": "minecraft:multi_action",
-  "title": { "text": "✦ Breezy SMP" },
-  "external_title": { "text": "Breezy SMP Settings" },
+  "title": { "text": "☁ Breezy SMP" },
+  "external_title": { "text": "☁ Breezy SMP" },
   "body": [
     {
       "type": "minecraft:plain_message",
-      "contents": { "text": "⚡ Your server, your experience. Open your personal settings below." }
+      "contents": { "text": "✦ YOUR SERVER. YOUR EXPERIENCE.\nOpen your personal settings and make Breezy yours." }
     }
   ],
   "can_close_with_escape": true,
@@ -13,10 +13,11 @@
   "actions": [
     {
       "label": { "text": "⚙  OPEN BREEZY SETTINGS" },
+      "tooltip": { "text": "Chat, notifications, PvP, visuals, privacy and more" },
       "width": 300,
-      "on_click": {
-        "action": "run_command",
-        "command": "/settings"
+      "action": {
+        "type": "run_command",
+        "command": "settings"
       }
     }
   ]
