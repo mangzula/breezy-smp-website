@@ -3288,6 +3288,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private static final String SETTINGS_NOTIFICATIONS = "§8✦ Settings • Notifications";
     private static final String SETTINGS_GAMEPLAY = "§8✦ Settings • Gameplay";
     private static final String SETTINGS_VISUALS = "§8✦ Settings • Visuals";
+    private static final String SETTINGS_PVP = "§8✦ Settings • PvP";
+    private static final String SETTINGS_PRIVACY = "§8✦ Settings • Privacy";
+    private static final String SETTINGS_SCOREBOARD = "§8✦ Settings • Scoreboard";
 
     private ItemStack settingsBorder() {
         ItemStack border = new ItemStack(Material.BLACK_STAINED_GLASS_PANE);
@@ -3341,10 +3344,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         Inventory inventory = settingsBase(SETTINGS_MAIN, "§7Choose a category to personalize");
-        inventory.setItem(20, settingItem(Material.WRITABLE_BOOK, "§b§lCHAT", "§7Public chat and private messages", "§8Click to open"));
-        inventory.setItem(22, settingItem(Material.BELL, "§d§lNOTIFICATIONS", "§7Choose which alerts you receive", "§8Click to open"));
-        inventory.setItem(24, settingItem(Material.ENDER_PEARL, "§a§lGAMEPLAY", "§7Teleport and spawning preferences", "§8Click to open"));
-        inventory.setItem(31, settingItem(Material.PAINTING, "§e§lVISUALS", "§7Customize your display", "§8Click to open"));
+        inventory.setItem(19, settingItem(Material.WRITABLE_BOOK, "§b§lCHAT", "§7Public chat preferences", "§8Click to open"));
+        inventory.setItem(21, settingItem(Material.BELL, "§d§lNOTIFICATIONS", "§7Choose which alerts you receive", "§8Click to open"));
+        inventory.setItem(23, settingItem(Material.IRON_SWORD, "§c§lPVP", "§7Teleport request preferences", "§8Click to open"));
+        inventory.setItem(25, settingItem(Material.PAINTING, "§e§lVISUALS", "§7Customize your display", "§8Click to open"));
+        inventory.setItem(29, settingItem(Material.ENDER_EYE, "§a§lPRIVACY", "§7Control private communication", "§8Click to open"));
+        inventory.setItem(31, settingItem(Material.OAK_SIGN, "§6§lSCOREBOARD", "§7Customize your sidebar", "§8Click to open"));
         player.openInventory(inventory);
         return true;
     }
@@ -3355,8 +3360,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         switch (category) {
             case "chat" -> {
                 inventory = settingsBase(SETTINGS_CHAT, "§7Control how you communicate");
-                inventory.setItem(20, settingToggle(id, "public-chat", "Public Chat", Material.WRITABLE_BOOK));
-                inventory.setItem(22, settingToggle(id, "pm-enabled", "Private Messages", Material.PAPER));
+                inventory.setItem(22, settingToggle(id, "public-chat", "Public Chat", Material.WRITABLE_BOOK));
             }
             case "notifications" -> {
                 inventory = settingsBase(SETTINGS_NOTIFICATIONS, "§7Choose which alerts reach you");
@@ -3365,15 +3369,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 inventory.setItem(23, settingToggle(id, "auction-alerts", "Auction Alerts", Material.CHEST));
                 inventory.setItem(25, settingToggle(id, "order-alerts", "Order Alerts", Material.BARREL));
             }
+            case "pvp" -> {
+                inventory = settingsBase(SETTINGS_PVP, "§7Control player-versus-player preferences");
+                inventory.setItem(22, settingToggle(id, "tpa-enabled", "Allow Teleport Requests", Material.ENDER_PEARL));
+            }
             case "gameplay" -> {
                 inventory = settingsBase(SETTINGS_GAMEPLAY, "§7Control gameplay preferences");
-                inventory.setItem(20, settingToggle(id, "tpa-enabled", "Teleport Requests", Material.ENDER_PEARL));
-                inventory.setItem(22, settingToggle(id, "hostile-spawning", "Hostile Mob Spawning", Material.ZOMBIE_SPAWN_EGG));
-                inventory.setItem(24, settingToggle(id, "phantom-spawning", "Phantom Spawning", Material.PHANTOM_SPAWN_EGG));
+                inventory.setItem(20, settingToggle(id, "hostile-spawning", "Hostile Mob Spawning", Material.ZOMBIE_SPAWN_EGG));
+                inventory.setItem(22, settingToggle(id, "phantom-spawning", "Phantom Spawning", Material.PHANTOM_SPAWN_EGG));
                 inventory.setItem(31, settingItem(Material.COMPASS, "§b§lLOCAL SPAWN CONTROL", "§7Applies around you within server simulation distance"));
             }
             case "visuals" -> {
                 inventory = settingsBase(SETTINGS_VISUALS, "§7Customize your on-screen display");
+                inventory.setItem(22, settingItem(Material.NAME_TAG, "§eNametag Options", "§7More visual controls are being added."));
+            }
+            case "privacy" -> {
+                inventory = settingsBase(SETTINGS_PRIVACY, "§7Control private communication");
+                inventory.setItem(22, settingToggle(id, "pm-enabled", "Receive Private Messages", Material.PAPER));
+            }
+            case "scoreboard" -> {
+                inventory = settingsBase(SETTINGS_SCOREBOARD, "§7Customize your sidebar");
                 inventory.setItem(22, settingToggle(id, "scoreboard-enabled", "Scoreboard", Material.OAK_SIGN));
             }
             default -> { settingsCommand(player); return; }
@@ -3397,7 +3412,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     public void onSettingsClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) return;
         String title = event.getView().getTitle();
-        if (!List.of(SETTINGS_MAIN, SETTINGS_CHAT, SETTINGS_NOTIFICATIONS, SETTINGS_GAMEPLAY, SETTINGS_VISUALS).contains(title)) return;
+        if (!List.of(SETTINGS_MAIN, SETTINGS_CHAT, SETTINGS_NOTIFICATIONS, SETTINGS_GAMEPLAY, SETTINGS_VISUALS, SETTINGS_PVP, SETTINGS_PRIVACY, SETTINGS_SCOREBOARD).contains(title)) return;
         event.setCancelled(true);
         int slot = event.getRawSlot();
         if (slot < 0 || slot >= event.getView().getTopInventory().getSize()) return;
@@ -3405,18 +3420,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (slot == 40) { settingsCommand(player); return; }
         if (SETTINGS_MAIN.equals(title)) {
             switch (slot) {
-                case 20 -> openSettingsCategory(player, "chat");
-                case 22 -> openSettingsCategory(player, "notifications");
-                case 24 -> openSettingsCategory(player, "gameplay");
-                case 31 -> openSettingsCategory(player, "visuals");
+                case 19 -> openSettingsCategory(player, "chat");
+                case 21 -> openSettingsCategory(player, "notifications");
+                case 23 -> openSettingsCategory(player, "pvp");
+                case 25 -> openSettingsCategory(player, "visuals");
+                case 29 -> openSettingsCategory(player, "privacy");
+                case 31 -> openSettingsCategory(player, "scoreboard");
             }
             return;
         }
         String key = switch (title) {
-            case SETTINGS_CHAT -> switch (slot) { case 20 -> "public-chat"; case 22 -> "pm-enabled"; default -> null; };
+            case SETTINGS_CHAT -> slot == 22 ? "public-chat" : null;
             case SETTINGS_NOTIFICATIONS -> switch (slot) { case 19 -> "friend-alerts"; case 21 -> "payment-alerts"; case 23 -> "auction-alerts"; case 25 -> "order-alerts"; default -> null; };
-            case SETTINGS_GAMEPLAY -> switch (slot) { case 20 -> "tpa-enabled"; case 22 -> "hostile-spawning"; case 24 -> "phantom-spawning"; default -> null; };
-            case SETTINGS_VISUALS -> slot == 22 ? "scoreboard-enabled" : null;
+            case SETTINGS_GAMEPLAY -> switch (slot) { case 20 -> "hostile-spawning"; case 22 -> "phantom-spawning"; default -> null; };
+            case SETTINGS_PVP -> slot == 22 ? "tpa-enabled" : null;
+            case SETTINGS_PRIVACY -> slot == 22 ? "pm-enabled" : null;
+            case SETTINGS_SCOREBOARD -> slot == 22 ? "scoreboard-enabled" : null;
             default -> null;
         };
         if (key == null) return;
@@ -3433,7 +3452,10 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         String category = title.equals(SETTINGS_CHAT) ? "chat"
                 : title.equals(SETTINGS_NOTIFICATIONS) ? "notifications"
-                : title.equals(SETTINGS_GAMEPLAY) ? "gameplay" : "visuals";
+                : title.equals(SETTINGS_GAMEPLAY) ? "gameplay"
+                : title.equals(SETTINGS_PVP) ? "pvp"
+                : title.equals(SETTINGS_PRIVACY) ? "privacy"
+                : title.equals(SETTINGS_SCOREBOARD) ? "scoreboard" : "visuals";
         openSettingsCategory(player, category);
     }
 
