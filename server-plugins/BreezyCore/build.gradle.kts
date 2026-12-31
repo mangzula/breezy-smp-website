@@ -1,4 +1,4 @@
-version = "0.1.50"
+version = "0.1.51"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
@@ -9,4 +9,4 @@ tasks.processResources {
     filteringCharset = "UTF-8"
 }
 
-// BreezyCore 0.1.26 adds the initial persistent team system and scoreboard integration.
+// BreezyCore 0.1.51 adds one-block 3D crate displays and removes recurring home subscriptions.
