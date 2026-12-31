@@ -1,1 +1,2 @@
-execute as @e[type=minecraft:block_display,tag=breezy_crate_model] at @s run tp @s ~ ~ ~ ~1 ~
+scoreboard players add #clock breezy_crate_clock 1
+execute if score #clock breezy_crate_clock matches 20.. run function breezy_crates:pulse
