@@ -105,12 +105,13 @@ public final class CrateService implements Listener, CommandExecutor {
     private void keys(UUID u, String id, int n) { data.set("keys."+u+"."+id, Math.max(0,n)); }
     private String loc(Block b) { return b.getWorld().getUID()+":"+b.getX()+":"+b.getY()+":"+b.getZ(); }
 
-    // Crates use real vanilla chest blocks, not shulker-box placeholders.
+    // Multi-part voxel models. The crate block remains the interaction anchor;
+    // decorative BlockDisplays form a distinct tier-themed sculpture around it.
     private Material visualMaterial(String id) {
         return switch (id) {
-            case "combat" -> Material.CHEST;
-            case "elite" -> Material.TRAPPED_CHEST;
-            default -> Material.ENDER_CHEST;
+            case "combat" -> Material.RED_CONCRETE;
+            case "elite" -> Material.PURPLE_CONCRETE;
+            default -> Material.CYAN_CONCRETE;
         };
     }
 
@@ -128,15 +129,55 @@ public final class CrateService implements Listener, CommandExecutor {
     }
 
     private void removeVisualModel(Location location) {
-        // No display overlay is needed: the actual block is the 3D chest.
+        if (location == null || location.getWorld() == null) return;
+        Location center = location.clone().add(0.5, 0.5, 0.5);
+        for (org.bukkit.entity.Entity entity : center.getWorld().getNearbyEntities(center, 2.5, 2.5, 2.5)) {
+            if (entity.getScoreboardTags().contains("breezy_crate_visual")) entity.remove();
+        }
+    }
+
+    private void modelPart(Location anchor, String id, Material material, double x, double y, double z, float scale) {
+        Location at = anchor.clone().add(0.5 + x, 0.5 + y, 0.5 + z);
+        anchor.getWorld().spawn(at, org.bukkit.entity.BlockDisplay.class, display -> {
+            display.setBlock(Bukkit.createBlockData(material));
+            display.setPersistent(true);
+            display.setInvulnerable(true);
+            display.setGravity(false);
+            display.setViewRange(1.5f);
+            display.addScoreboardTag("breezy_crate_visual");
+            display.addScoreboardTag("breezy_crate_visual_" + id);
+            display.setTransformation(new org.bukkit.util.Transformation(
+                new org.joml.Vector3f(-0.5f * scale, -0.5f * scale, -0.5f * scale),
+                new org.joml.AxisAngle4f(0f, 0f, 1f, 0f),
+                new org.joml.Vector3f(scale, scale, scale),
+                new org.joml.AxisAngle4f(0f, 0f, 1f, 0f)
+            ));
+        });
     }
 
     private void spawnVisualModel(Location location, String id) {
         if (location == null || location.getWorld() == null || !valid(id)) return;
-        Block block = location.getBlock();
-        if (block.getType() != visualMaterial(id)) {
-            block.setType(visualMaterial(id), false);
+        removeVisualModel(location);
+        Material tier = visualMaterial(id);
+        Material trim = Material.POLISHED_BLACKSTONE;
+        Material glow = switch (id) {
+            case "combat" -> Material.RED_STAINED_GLASS;
+            case "elite" -> Material.MAGENTA_STAINED_GLASS;
+            default -> Material.LIGHT_BLUE_STAINED_GLASS;
+        };
+        // Four dark feet and four tier-colored corner pylons.
+        for (double x : new double[]{-0.34, 0.34}) for (double z : new double[]{-0.34, 0.34}) {
+            modelPart(location, id, trim, x, -0.34, z, 0.30f);
+            modelPart(location, id, tier, x, 0.12, z, 0.22f);
         }
+        // Floating center core and a bright crown make each tier silhouette distinct.
+        modelPart(location, id, tier, 0, -0.02, 0, 0.58f);
+        modelPart(location, id, glow, 0, 0.43, 0, 0.34f);
+        // Side fins give the sculpture a wider, engineered profile.
+        modelPart(location, id, trim, -0.48, 0.12, 0, 0.16f);
+        modelPart(location, id, trim, 0.48, 0.12, 0, 0.16f);
+        modelPart(location, id, glow, 0, 0.12, -0.48, 0.16f);
+        modelPart(location, id, glow, 0, 0.12, 0.48, 0.16f);
     }
 
     private void rebuildVisualModels() {
