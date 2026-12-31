@@ -30,6 +30,7 @@ public final class CrateService implements Listener, CommandExecutor {
     public void enable() {
         load();
         plugin.getServer().getPluginManager().registerEvents(this, plugin);
+        Bukkit.getScheduler().runTask(plugin, this::rebuildModels);
         Objects.requireNonNull(plugin.getCommand("crate")).setExecutor(this);
         Objects.requireNonNull(plugin.getCommand("crates")).setExecutor(this);
         Objects.requireNonNull(plugin.getCommand("crateshop")).setExecutor(this);
@@ -103,6 +104,78 @@ public final class CrateService implements Listener, CommandExecutor {
     private int keys(UUID u, String id) { return Math.max(0, data.getInt("keys."+u+"."+id)); }
     private void keys(UUID u, String id, int n) { data.set("keys."+u+"."+id, Math.max(0,n)); }
     private String loc(Block b) { return b.getWorld().getUID()+":"+b.getX()+":"+b.getY()+":"+b.getZ(); }
+
+    private Location parseLocation(String value) {
+        if (value == null) return null;
+        String[] parts = value.split(":");
+        if (parts.length != 4) return null;
+        try {
+            World world = Bukkit.getWorld(UUID.fromString(parts[0]));
+            if (world == null) return null;
+            return new Location(world, Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    private void removeModel(Location blockLocation) {
+        if (blockLocation == null || blockLocation.getWorld() == null) return;
+        Location center = blockLocation.clone().add(0.5, 0.5, 0.5);
+        for (org.bukkit.entity.Entity entity : center.getWorld().getNearbyEntities(center, 0.8, 0.8, 0.8)) {
+            if (entity.getScoreboardTags().contains("breezy_crate_model")
+                    || entity.getScoreboardTags().contains("breezy_crate_hitbox")) entity.remove();
+        }
+    }
+
+    private void spawnModel(Location blockLocation, String id) {
+        if (blockLocation == null || blockLocation.getWorld() == null || !valid(id)) return;
+        removeModel(blockLocation);
+        World world = blockLocation.getWorld();
+        org.bukkit.entity.BlockDisplay display = world.spawn(blockLocation.clone(), org.bukkit.entity.BlockDisplay.class, entity -> {
+            entity.setBlock(Bukkit.createBlockData(icon(id)));
+            entity.setPersistent(true);
+            entity.setInvulnerable(true);
+            entity.setGravity(false);
+            entity.addScoreboardTag("breezy_crate_model");
+            entity.addScoreboardTag("breezy_crate_" + id);
+            entity.setViewRange(1.5f);
+        });
+        org.bukkit.entity.Interaction hitbox = world.spawn(blockLocation.clone().add(0.5, 0, 0.5),
+                org.bukkit.entity.Interaction.class, entity -> {
+                    entity.setInteractionWidth(1.0f);
+                    entity.setInteractionHeight(1.0f);
+                    entity.setResponsive(true);
+                    entity.setPersistent(true);
+                    entity.setInvulnerable(true);
+                    entity.setGravity(false);
+                    entity.addScoreboardTag("breezy_crate_hitbox");
+                    entity.addScoreboardTag("breezy_crate_" + id);
+                });
+    }
+
+    private void rebuildModels() {
+        for (String id : IDS) {
+            Location location = parseLocation(data.getString("locations." + id));
+            if (location == null) continue;
+            Block oldBlock = location.getBlock();
+            if (!oldBlock.getType().isAir()) oldBlock.setType(Material.AIR, false);
+            spawnModel(location, id);
+        }
+    }
+
+    private String modelId(org.bukkit.entity.Entity entity) {
+        for (String id : IDS) if (entity.getScoreboardTags().contains("breezy_crate_" + id)) return id;
+        return null;
+    }
+
+    @EventHandler
+    public void interactModel(org.bukkit.event.player.PlayerInteractAtEntityEvent event) {
+        String id = modelId(event.getRightClicked());
+        if (id == null || !event.getRightClicked().getScoreboardTags().contains("breezy_crate_hitbox")) return;
+        event.setCancelled(true);
+        if (event.getPlayer().isSneaking()) odds(event.getPlayer(), id);
+        else menu(event.getPlayer(), id);
+    }
     private String at(Block b) {
         String key = loc(b);
         for (String id : IDS) if (key.equals(data.getString("locations."+id))) return id;
@@ -252,8 +325,17 @@ public final class CrateService implements Listener, CommandExecutor {
         if (!e.getPlayer().hasPermission("breezycore.admin") || data.contains("locations."+id)) {
             e.setCancelled(true); e.getPlayer().sendMessage("§cNo permission or crate already placed."); return;
         }
-        data.set("locations."+id,loc(e.getBlockPlaced())); save();
-        e.getPlayer().sendMessage("§aCrate placed.");
+        Location crateLocation = e.getBlockPlaced().getLocation();
+        data.set("locations."+id,loc(e.getBlockPlaced()));
+        if (!save()) {
+            data.set("locations."+id, null);
+            e.setCancelled(true);
+            e.getPlayer().sendMessage("§cCould not save this crate location.");
+            return;
+        }
+        e.getBlockPlaced().setType(Material.AIR, false);
+        spawnModel(crateLocation, id);
+        e.getPlayer().sendMessage("§a3D crate placed in a one-block footprint.");
     }
     @EventHandler(priority=EventPriority.HIGHEST)
     public void protect(BlockBreakEvent e) {
@@ -261,7 +343,9 @@ public final class CrateService implements Listener, CommandExecutor {
         if (id == null) return;
         Player player = e.getPlayer();
         if (player.isOp() || player.hasPermission("breezycore.admin")) {
+            Location crateLocation = e.getBlock().getLocation();
             data.set("locations." + id, null);
+            removeModel(crateLocation);
             if (!save()) {
                 e.setCancelled(true);
                 player.sendMessage("§cCould not unregister this crate; it was left protected.");
@@ -325,12 +409,25 @@ public final class CrateService implements Listener, CommandExecutor {
             UUID u=target.getUniqueId(); keys(u,a[2],keys(u,a[2])+amount); save(); sender.sendMessage("§aKeys granted."); return true;
         }
         if ((sub.equals("place") || sub.equals("remove")) && a.length==2 && valid(a[1]) && sender instanceof Player p) {
-            if (sub.equals("remove")) { data.set("locations."+a[1],null); save(); sender.sendMessage("§aCrate unregistered."); return true; }
+            if (sub.equals("remove")) {
+                Location crateLocation = parseLocation(data.getString("locations." + a[1]));
+                removeModel(crateLocation);
+                data.set("locations."+a[1],null);
+                save();
+                sender.sendMessage("§aCrate model removed and unregistered.");
+                return true;
+            }
             Block b=p.getTargetBlockExact(6);
             if (b==null || b.getType().isAir()) { sender.sendMessage("§cLook at a block within 6 blocks."); return true; }
             String existing=at(b);
             if (existing!=null && !existing.equals(a[1])) { sender.sendMessage("§cBlock already registered."); return true; }
-            data.set("locations."+a[1],loc(b)); save(); sender.sendMessage("§aCrate registered."); return true;
+            Location crateLocation = b.getLocation();
+            data.set("locations."+a[1],loc(b));
+            if (!save()) { data.set("locations."+a[1], null); sender.sendMessage("§cCould not save crate location."); return true; }
+            b.setType(Material.AIR, false);
+            spawnModel(crateLocation, a[1]);
+            sender.sendMessage("§a3D crate registered in a one-block footprint.");
+            return true;
         }
         sender.sendMessage("§e/crate list | item <id> | odds <id> | place <id> | remove <id> | give <player> <id> <amount> | reload");
         return true;
