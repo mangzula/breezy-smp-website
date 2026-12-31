@@ -105,16 +105,10 @@ public final class CrateService implements Listener, CommandExecutor {
     private void keys(UUID u, String id, int n) { data.set("keys."+u+"."+id, Math.max(0,n)); }
     private String loc(Block b) { return b.getWorld().getUID()+":"+b.getX()+":"+b.getY()+":"+b.getZ(); }
 
-    // Multi-part voxel models. The crate block remains the interaction anchor;
-    // decorative BlockDisplays form a distinct tier-themed sculpture around it.
-    private Material visualMaterial(String id) {
-        return switch (id) {
-            case "combat" -> Material.RED_CONCRETE;
-            case "elite" -> Material.PURPLE_CONCRETE;
-            default -> Material.CYAN_CONCRETE;
-        };
+    // Custom item-model displays. The resource pack supplies the actual 3D geometry.
+    private int modelData(String id) {
+        return switch (id) { case "combat" -> 910001; case "elite" -> 910002; default -> 910003; };
     }
-
     private Location storedLocation(String value) {
         if (value == null) return null;
         String[] parts = value.split(":");
@@ -123,23 +117,27 @@ public final class CrateService implements Listener, CommandExecutor {
             World world = Bukkit.getWorld(UUID.fromString(parts[0]));
             if (world == null) return null;
             return new Location(world, Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
+        } catch (IllegalArgumentException exception) { return null; }
     }
-
     private void removeVisualModel(Location location) {
         if (location == null || location.getWorld() == null) return;
-        Location center = location.clone().add(0.5, 0.5, 0.5);
+        Location center = location.clone().add(0.5, 0.7, 0.5);
         for (org.bukkit.entity.Entity entity : center.getWorld().getNearbyEntities(center, 2.5, 2.5, 2.5)) {
             if (entity.getScoreboardTags().contains("breezy_crate_visual")) entity.remove();
         }
     }
-
-    private void modelPart(Location anchor, String id, Material material, double x, double y, double z, float scale) {
-        Location at = anchor.clone().add(0.5 + x, 0.5 + y, 0.5 + z);
-        anchor.getWorld().spawn(at, org.bukkit.entity.BlockDisplay.class, display -> {
-            display.setBlock(Bukkit.createBlockData(material));
+    private void spawnVisualModel(Location location, String id) {
+        if (location == null || location.getWorld() == null || !valid(id)) return;
+        removeVisualModel(location);
+        location.getBlock().setType(Material.POLISHED_BLACKSTONE, false);
+        ItemStack model = new ItemStack(Material.PAPER);
+        var meta = model.getItemMeta();
+        meta.setCustomModelData(modelData(id));
+        meta.setDisplayName("§r" + name(id));
+        model.setItemMeta(meta);
+        location.getWorld().spawn(location.clone().add(0.5, 0.35, 0.5), org.bukkit.entity.ItemDisplay.class, display -> {
+            display.setItemStack(model);
+            display.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.FIXED);
             display.setPersistent(true);
             display.setInvulnerable(true);
             display.setGravity(false);
@@ -147,40 +145,13 @@ public final class CrateService implements Listener, CommandExecutor {
             display.addScoreboardTag("breezy_crate_visual");
             display.addScoreboardTag("breezy_crate_visual_" + id);
             display.setTransformation(new org.bukkit.util.Transformation(
-                new org.joml.Vector3f(-0.5f * scale, -0.5f * scale, -0.5f * scale),
+                new org.joml.Vector3f(-0.5f, -0.5f, -0.5f),
                 new org.joml.AxisAngle4f(0f, 0f, 1f, 0f),
-                new org.joml.Vector3f(scale, scale, scale),
+                new org.joml.Vector3f(1.5f, 1.5f, 1.5f),
                 new org.joml.AxisAngle4f(0f, 0f, 1f, 0f)
             ));
         });
     }
-
-    private void spawnVisualModel(Location location, String id) {
-        if (location == null || location.getWorld() == null || !valid(id)) return;
-        removeVisualModel(location);
-        location.getBlock().setType(Material.POLISHED_BLACKSTONE, false);
-        Material tier = visualMaterial(id);
-        Material trim = Material.POLISHED_BLACKSTONE;
-        Material glow = switch (id) {
-            case "combat" -> Material.RED_STAINED_GLASS;
-            case "elite" -> Material.MAGENTA_STAINED_GLASS;
-            default -> Material.LIGHT_BLUE_STAINED_GLASS;
-        };
-        // Four dark feet and four tier-colored corner pylons.
-        for (double x : new double[]{-0.34, 0.34}) for (double z : new double[]{-0.34, 0.34}) {
-            modelPart(location, id, trim, x, -0.34, z, 0.30f);
-            modelPart(location, id, tier, x, 0.12, z, 0.22f);
-        }
-        // Floating center core and a bright crown make each tier silhouette distinct.
-        modelPart(location, id, tier, 0, -0.02, 0, 0.58f);
-        modelPart(location, id, glow, 0, 0.43, 0, 0.34f);
-        // Side fins give the sculpture a wider, engineered profile.
-        modelPart(location, id, trim, -0.48, 0.12, 0, 0.16f);
-        modelPart(location, id, trim, 0.48, 0.12, 0, 0.16f);
-        modelPart(location, id, glow, 0, 0.12, -0.48, 0.16f);
-        modelPart(location, id, glow, 0, 0.12, 0.48, 0.16f);
-    }
-
     private void rebuildVisualModels() {
         for (String id : IDS) {
             Location location = storedLocation(data.getString("locations." + id));
