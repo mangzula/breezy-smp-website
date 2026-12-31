@@ -158,7 +158,7 @@ public final class CrateService implements Listener, CommandExecutor {
             Location location = parseLocation(data.getString("locations." + id));
             if (location == null) continue;
             Block oldBlock = location.getBlock();
-            if (!oldBlock.getType().isAir()) oldBlock.setType(Material.AIR, false);
+            if (oldBlock.getType() == icon(id)) oldBlock.setType(Material.AIR, false);
             spawnModel(location, id);
         }
     }
@@ -418,7 +418,8 @@ public final class CrateService implements Listener, CommandExecutor {
                 return true;
             }
             Block b=p.getTargetBlockExact(6);
-            if (b==null || b.getType().isAir()) { sender.sendMessage("§cLook at a block within 6 blocks."); return true; }
+            if (b==null || b.getType().isAir()) { sender.sendMessage("§cLook at the matching crate block within 6 blocks."); return true; }
+            if (b.getType() != icon(a[1])) { sender.sendMessage("§cLook at a " + name(a[1]) + " shulker block so no unrelated block is replaced."); return true; }
             String existing=at(b);
             if (existing!=null && !existing.equals(a[1])) { sender.sendMessage("§cBlock already registered."); return true; }
             Location crateLocation = b.getLocation();
