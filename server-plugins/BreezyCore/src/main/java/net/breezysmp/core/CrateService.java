@@ -70,7 +70,7 @@ public final class CrateService implements Listener, CommandExecutor {
     }
     private NamespacedKey crateKey() { return new NamespacedKey(plugin, "crate_type"); }
     private Material icon(String id) {
-        return switch(id) { case "combat" -> Material.CHEST; case "elite" -> Material.TRAPPED_CHEST; default -> Material.ENDER_CHEST; };
+        return switch(id) { case "combat" -> Material.RED_CONCRETE; case "elite" -> Material.PURPLE_CONCRETE; default -> Material.CYAN_CONCRETE; };
     }
     private ItemStack crateItem(String id, int amount) {
         ItemStack stack = new ItemStack(icon(id), amount);
