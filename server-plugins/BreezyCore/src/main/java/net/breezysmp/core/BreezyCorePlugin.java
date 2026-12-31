@@ -2800,7 +2800,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (changed) {
             saveHomes();
             Player online = Bukkit.getPlayer(uuid);
-            if (online != null) online.sendMessage("§eYour Breezy+ subscription expired. Subscription-only homes were removed; any slots covered by permanent upgrades were kept.");
+            if (online != null) online.sendMessage("§eYour previous subscription home slots are no longer active. Homes within your permanent limit were kept.");
         }
     }
 
@@ -2861,7 +2861,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (!homes.contains(root + ".world")) { player.sendMessage("That home does not exist."); return true; }
         if (homes.getBoolean(root + ".subscription-slot", false) && subscriptionHomeBonus(player.getUniqueId()) == 0) {
             expireSubscriptionHomes(player.getUniqueId());
-            player.sendMessage("§cThat home used an expired Breezy+ slot and is no longer available.");
+            player.sendMessage("§cThat home used a discontinued subscription slot and is no longer available.");
             return true;
         }
         World world = Bukkit.getWorld(homes.getString(root + ".world", ""));
