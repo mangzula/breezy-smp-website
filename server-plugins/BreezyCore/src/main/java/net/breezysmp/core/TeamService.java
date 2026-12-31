@@ -487,7 +487,7 @@ public final class TeamService implements Listener, TabCompleter {
             if(slot==22)openIdentityMenu(p);
             else if(slot>=0&&slot<16&&leader(p,teamId(p.getUniqueId()))){data.set(root(teamId(p.getUniqueId()))+".banner",event.getCurrentItem().getType().name());save();openIdentityMenu(p);}
         } else if(title.equals(LEADERBOARD_TITLE)){
-            if(slot==49||slot==22)openMainMenu(p);
+            if(slot==49)openMainMenu(p);
             else if(slot==20)openLeaderboardCategory(p,0);
             else if(slot==22)openLeaderboardCategory(p,1);
             else if(slot==24)openLeaderboardCategory(p,2);
