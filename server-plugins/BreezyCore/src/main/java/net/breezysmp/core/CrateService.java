@@ -70,7 +70,7 @@ public final class CrateService implements Listener, CommandExecutor {
     }
     private NamespacedKey crateKey() { return new NamespacedKey(plugin, "crate_type"); }
     private Material icon(String id) {
-        return switch(id) { case "combat" -> Material.RED_SHULKER_BOX; case "elite" -> Material.PURPLE_SHULKER_BOX; default -> Material.CYAN_SHULKER_BOX; };
+        return switch(id) { case "combat" -> Material.CHEST; case "elite" -> Material.TRAPPED_CHEST; default -> Material.ENDER_CHEST; };
     }
     private ItemStack crateItem(String id, int amount) {
         ItemStack stack = new ItemStack(icon(id), amount);
@@ -105,8 +105,7 @@ public final class CrateService implements Listener, CommandExecutor {
     private void keys(UUID u, String id, int n) { data.set("keys."+u+"."+id, Math.max(0,n)); }
     private String loc(Block b) { return b.getWorld().getUID()+":"+b.getX()+":"+b.getY()+":"+b.getZ(); }
 
-    // Decorative 3D chest models. The original crate block remains in place,
-    // so the existing click, key, reward, and odds behavior is untouched.
+    // Crates use real vanilla chest blocks, not shulker-box placeholders.
     private Material visualMaterial(String id) {
         return switch (id) {
             case "combat" -> Material.CHEST;
@@ -129,31 +128,21 @@ public final class CrateService implements Listener, CommandExecutor {
     }
 
     private void removeVisualModel(Location location) {
-        if (location == null || location.getWorld() == null) return;
-        Location center = location.clone().add(0.5, 0.5, 0.5);
-        for (org.bukkit.entity.Entity entity : center.getWorld().getNearbyEntities(center, 0.8, 0.8, 0.8)) {
-            if (entity.getScoreboardTags().contains("breezy_crate_visual")) entity.remove();
-        }
+        // No display overlay is needed: the actual block is the 3D chest.
     }
 
     private void spawnVisualModel(Location location, String id) {
         if (location == null || location.getWorld() == null || !valid(id)) return;
-        removeVisualModel(location);
-        location.getWorld().spawn(location, org.bukkit.entity.BlockDisplay.class, display -> {
-            display.setBlock(Bukkit.createBlockData(visualMaterial(id)));
-            display.setPersistent(true);
-            display.setInvulnerable(true);
-            display.setGravity(false);
-            display.setViewRange(1.5f);
-            display.addScoreboardTag("breezy_crate_visual");
-            display.addScoreboardTag("breezy_crate_visual_" + id);
-        });
+        Block block = location.getBlock();
+        if (block.getType() != visualMaterial(id)) {
+            block.setType(visualMaterial(id), false);
+        }
     }
 
     private void rebuildVisualModels() {
         for (String id : IDS) {
             Location location = storedLocation(data.getString("locations." + id));
-            if (location == null || location.getBlock().getType().isAir()) continue;
+            if (location == null || location.getWorld() == null || location.getBlock().getType().isAir()) continue;
             spawnVisualModel(location, id);
         }
     }
