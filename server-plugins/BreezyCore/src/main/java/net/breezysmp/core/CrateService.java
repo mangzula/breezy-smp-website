@@ -344,13 +344,16 @@ public final class CrateService implements Listener, CommandExecutor {
         Player player = e.getPlayer();
         if (player.isOp() || player.hasPermission("breezycore.admin")) {
             Location crateLocation = e.getBlock().getLocation();
+            String oldLocation = data.getString("locations." + id);
             data.set("locations." + id, null);
-            removeModel(crateLocation);
             if (!save()) {
+                data.set("locations." + id, oldLocation);
+                spawnModel(crateLocation, id);
                 e.setCancelled(true);
                 player.sendMessage("§cCould not unregister this crate; it was left protected.");
                 return;
             }
+            removeModel(crateLocation);
             player.sendMessage("§aCrate removed.");
             return;
         }
@@ -410,10 +413,15 @@ public final class CrateService implements Listener, CommandExecutor {
         }
         if ((sub.equals("place") || sub.equals("remove")) && a.length==2 && valid(a[1]) && sender instanceof Player p) {
             if (sub.equals("remove")) {
-                Location crateLocation = parseLocation(data.getString("locations." + a[1]));
-                removeModel(crateLocation);
+                String oldLocation = data.getString("locations." + a[1]);
+                Location crateLocation = parseLocation(oldLocation);
                 data.set("locations."+a[1],null);
-                save();
+                if (!save()) {
+                    data.set("locations." + a[1], oldLocation);
+                    sender.sendMessage("§cCould not save crate removal.");
+                    return true;
+                }
+                removeModel(crateLocation);
                 sender.sendMessage("§aCrate model removed and unregistered.");
                 return true;
             }
