@@ -340,8 +340,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getScheduler().runTaskTimer(this, this::expireTools, 20L, 20L * 30L);
         Bukkit.getScheduler().runTaskTimer(this, this::queuePlayerDataSync, 20L, 1200L);
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollSubscriptions, 80L,
-                Math.max(1200L, getConfig().getLong("website.subscription-poll-seconds", 60L) * 20L));
         progress = new ProgressService(this);
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
@@ -2703,16 +2701,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return Math.min(7, Math.max(0, mangcoinsConfig.getInt("home-upgrades." + uuid, 0)));
     }
 
+    // Recurring Breezy+ subscriptions have been discontinued. Only permanent home slots count.
     private int subscriptionHomeBonus(UUID uuid) {
-        String path = "subscriptions." + uuid;
-        long expires = mangcoinsConfig.getLong(path + ".expires-at", 0L);
-        if (expires <= System.currentTimeMillis() / 1000L) return 0;
-        return switch (mangcoinsConfig.getString(path + ".plan", "").toLowerCase(Locale.ROOT)) {
-            case "breezy-plus" -> 9;
-            case "breezy-plus-plus" -> 27;
-            case "breezy-plus-plus-plus" -> 90;
-            default -> 0;
-        };
+        return 0;
     }
 
     private int permanentHomeLimit(UUID uuid) {
@@ -2720,7 +2711,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private int homeLimit(UUID uuid) {
-        return permanentHomeLimit(uuid) + subscriptionHomeBonus(uuid);
+        return permanentHomeLimit(uuid);
     }
 
     private boolean homeShopCommand(CommandSender sender) {
@@ -2742,11 +2733,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 bought < 7 ? "§aBuy +1 home — 150 Mangcoins" : "§cAll upgrades purchased",
                 "§7Adds one permanent home slot.",
                 bought < 7 ? "§eClick to purchase" : "§7Maximum seven purchases per player."));
-        inv.setItem(22, homeGuiItem(Material.BOOK, "§bBreezy+ subscriptions",
-                "§7Breezy+ +9 homes — $2.49/month",
-                "§7Breezy++ +27 homes — $4.99/month",
-                "§7Breezy+++ +90 homes — $8.49/month",
-                "§7Manage subscriptions on the website."));
+        inv.setItem(22, homeGuiItem(Material.BOOK, "§bPermanent home slots",
+                "§7Earn Mangcoins and purchase",
+                "§7permanent home upgrades here."));
         player.openInventory(inv);
         return true;
     }
@@ -2829,7 +2818,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int count = section == null ? 0 : section.getKeys(false).size();
         int limit = homeLimit(uuid);
         if (!replacing && count >= limit) {
-            player.sendMessage("§cYou have reached your home limit (" + count + "/" + limit + "). Upgrade with /homeshop or Breezy+.");
+            player.sendMessage("§cYou have reached your permanent home limit (" + count + "/" + limit + "). Use /homeshop for permanent upgrades.");
             return true;
         }
         Location loc = player.getLocation();
@@ -2912,6 +2901,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private void openHomesGui(Player p, boolean confirm, String name, int page) {
+        expireSubscriptionHomes(p.getUniqueId());
         HomesGui holder = new HomesGui(confirm, name, page);
         Inventory inv = Bukkit.createInventory(holder, 54, confirm ? "§8Delete home?" : "§8Your Homes");
         ItemStack border = homeGuiItem(Material.GRAY_STAINED_GLASS_PANE, " ");
@@ -2937,12 +2927,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 boolean subscription = homes.getBoolean(p.getUniqueId() + ".homes." + n + ".subscription-slot", false);
                 inv.setItem(slot, homeGuiItem(Material.RED_BED, "§e" + n,
                         "§7World: " + homes.getString(p.getUniqueId() + ".homes." + n + ".world", "unknown"),
-                        subscription ? "§dBreezy+ slot" : "§aPermanent slot",
+                        "§aPermanent home",
                         "§aLeft click: teleport", "§cRight click: delete", "§eShift + left click: rename"));
             }
             inv.setItem(4, homeGuiItem(Material.MAP, "§6Homes: " + names.size() + "/" + homeLimit(p.getUniqueId()),
-                    "§7Permanent limit: " + permanentHomeLimit(p.getUniqueId()),
-                    "§7Subscription slots: " + subscriptionHomeBonus(p.getUniqueId())));
+                    "§7Permanent home limit: " + permanentHomeLimit(p.getUniqueId())));
             inv.setItem(49, homeGuiItem(names.size() < homeLimit(p.getUniqueId()) ? Material.LIME_DYE : Material.GRAY_DYE,
                     "§aCreate home", "§7" + names.size() + "/" + homeLimit(p.getUniqueId()), "§7Saves your current location."));
             if (safePage > 0) inv.setItem(45, homeGuiItem(Material.ARROW, "§ePrevious page"));
