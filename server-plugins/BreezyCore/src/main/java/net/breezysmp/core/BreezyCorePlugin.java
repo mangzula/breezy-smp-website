@@ -2709,7 +2709,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         lines.add("§0§r");
         lines.add("§b§lbreezysmp.net");
         int score = lines.size();
-        for (String line : lines) objective.getScore(line).setScore(score--);
+        for (String line : lines) { var entry = objective.getScore(line); entry.setScore(score--); entry.numberFormat(NumberFormat.blank()); }
         scoreboardLines.put(uuid, lines);
     }
 
