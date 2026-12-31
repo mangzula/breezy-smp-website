@@ -35,6 +35,11 @@ jobs:
           mkdir -p server-plugins/build
           cd server-plugins/datapacks/BreezyPauseSettings
           zip -qr ../../build/BreezyPauseSettings-1.21.11.zip .
+      - name: Package 3D crates datapack
+        run: |
+          mkdir -p server-plugins/build
+          cd server-plugins/datapacks/BreezyCrates
+          zip -qr ../../build/BreezyCrates-1.21.11.zip .
       - name: Upload plugin artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -44,3 +49,4 @@ jobs:
             server-plugins/BreezyStaff/build/libs/*.jar
             server-plugins/BreezyDeliveries/build/libs/*.jar
             server-plugins/build/BreezyPauseSettings-1.21.11.zip
+            server-plugins/build/BreezyCrates-1.21.11.zip
