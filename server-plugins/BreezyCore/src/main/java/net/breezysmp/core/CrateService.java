@@ -158,6 +158,7 @@ public final class CrateService implements Listener, CommandExecutor {
     private void spawnVisualModel(Location location, String id) {
         if (location == null || location.getWorld() == null || !valid(id)) return;
         removeVisualModel(location);
+        location.getBlock().setType(Material.POLISHED_BLACKSTONE, false);
         Material tier = visualMaterial(id);
         Material trim = Material.POLISHED_BLACKSTONE;
         Material glow = switch (id) {
