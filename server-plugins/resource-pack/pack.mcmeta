@@ -1,6 +1,7 @@
 {
   "pack": {
-    "pack_format": 75,
-    "description": "Breezy SMP custom crate models"
+    "description": "Breezy SMP custom crate models",
+    "min_format": 75,
+    "max_format": 75
   }
 }
