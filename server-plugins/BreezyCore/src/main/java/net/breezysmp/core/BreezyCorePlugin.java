@@ -2924,7 +2924,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 String n = names.get(i);
                 int slot = slots[i - begin];
                 holder.slots.put(slot, n);
-                boolean subscription = homes.getBoolean(p.getUniqueId() + ".homes." + n + ".subscription-slot", false);
                 inv.setItem(slot, homeGuiItem(Material.RED_BED, "§e" + n,
                         "§7World: " + homes.getString(p.getUniqueId() + ".homes." + n + ".world", "unknown"),
                         "§aPermanent home",
