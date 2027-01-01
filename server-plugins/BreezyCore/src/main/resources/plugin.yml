@@ -123,7 +123,7 @@ commands:
     permission: breezycore.homes
   spawn:
     description: Teleport to spawn or issue a temporary bait discovery.
-    usage: /spawn [player|base|spawner|diamonds|vault|netherite|chamber|supply] [amount] [online-player]
+    usage: /spawn [player|base|spawner|diamonds|vault|netherite|supply] [amount] [online-player]
     permission: breezycore.spawn
   bait:
     description: Manage temporary bait discoveries and review interaction logs.
