@@ -12,10 +12,12 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.entity.Monster;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
@@ -211,6 +213,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         }
         return choices.stream().filter(v -> v.toLowerCase(Locale.ROOT).startsWith(prefix))
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
+    @EventHandler
+    public void onArmorStandSpawn(EntitySpawnEvent event) {
+        if (event.getEntity() instanceof ArmorStand armorStand) {
+            armorStand.setArms(true);
+        }
     }
 
     @EventHandler
