@@ -83,11 +83,12 @@ public final class ChamberService implements Listener {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) { sender.sendMessage("§cThat player must be online."); return true; }
             if (active.contains(target.getUniqueId())) { sender.sendMessage("§cThat player is already in the chamber."); return true; }
-            if (!active.isEmpty()) { sender.sendMessage("§cThe chamber is currently occupied. Finish or release the current case first."); return true; }
             World world = chamberWorld();
             if (world == null) { sender.sendMessage("§cThe chamber dimension could not be loaded."); return true; }
-            buildRoom(world);
+            int cell = findFreeCell();
             String root = "sessions." + target.getUniqueId();
+            data.set(root + ".cell", cell);
+            buildRoom(world, cellOriginX(cell), cellOriginZ(cell));
             data.set(root + ".name", target.getName());
             data.set(root + ".started", System.currentTimeMillis());
             data.set(root + ".mined", 0);
@@ -97,7 +98,7 @@ public final class ChamberService implements Listener {
             save();
             stripInventory(target);
             sendToChamber(target);
-            if (sender instanceof Player staff) safeTeleport(staff, chamberSpawn(world).clone().add(2, 0, 0));
+            if (sender instanceof Player staff) safeTeleport(staff, chamberSpawn(world, target.getUniqueId()).clone().add(2, 0, 0));
             sender.sendMessage("§a" + target.getName() + " was sent to the X-ray review chamber.");
             target.sendMessage("§c§lBREEZY SMP — X-RAY REVIEW");
             target.sendMessage("§7Review reason: suspected X-ray mining.");
@@ -157,14 +158,25 @@ public final class ChamberService implements Listener {
         if (world == null) world = new WorldCreator(WORLD_NAME).environment(World.Environment.NORMAL).createWorld();
         return world;
     }
-    private Location chamberSpawn(World world) { return new Location(world, 0.5, 100, 0.5); }
-    private void buildRoom(World world) {
+    private int findFreeCell() {
+        Set<Integer> occupied = new HashSet<>();
+        for (UUID id : active) occupied.add(data.getInt("sessions." + id + ".cell", 0));
+        int cell = 0;
+        while (occupied.contains(cell)) cell++;
+        return cell;
+    }
+    private int cellOriginX(int cell) { return (cell % 10) * 32; }
+    private int cellOriginZ(int cell) { return (cell / 10) * 32; }
+    private Location chamberSpawn(World world, UUID id) {
+        int cell = data.getInt("sessions." + id + ".cell", 0);
+        return new Location(world, cellOriginX(cell) + 0.5, 95, cellOriginZ(cell) + 0.5);
+    }
+    private void buildRoom(World world, int originX, int originZ) {
         for (int x = MIN_X; x <= MAX_X; x++) for (int y = MIN_Y; y <= MAX_Y; y++) for (int z = MIN_Z; z <= MAX_Z; z++) {
             boolean shell = x == MIN_X || x == MAX_X || y == MIN_Y || y == MAX_Y || z == MIN_Z || z == MAX_Z;
-            Block block = world.getBlockAt(x, y, z);
+            Block block = world.getBlockAt(originX + x, y, originZ + z);
             block.setType(shell ? Material.OBSIDIAN : Material.AIR, false);
         }
-        world.setSpawnLocation(0, 100, 0);
     }
     private void safeTeleport(Player player, Location location) {
         internalTeleports.add(player.getUniqueId());
@@ -174,7 +186,7 @@ public final class ChamberService implements Listener {
     private void sendToChamber(Player player) {
         World world = chamberWorld();
         if (world == null) return;
-        safeTeleport(player, chamberSpawn(world));
+        safeTeleport(player, chamberSpawn(world, player.getUniqueId()));
         stripInventory(player);
     }
     private void saveInventory(Player player) {
@@ -267,9 +279,11 @@ public final class ChamberService implements Listener {
         UUID id = p.getUniqueId();
         if (!active.contains(id)) return;
         Block b = event.getBlock();
+        int cell = data.getInt("sessions." + id + ".cell", 0);
+        int originX = cellOriginX(cell), originZ = cellOriginZ(cell);
         if (!b.getWorld().getName().equals(WORLD_NAME) || b.getType() != Material.OBSIDIAN
-                || b.getX() < MIN_X || b.getX() > MAX_X || b.getY() < MIN_Y || b.getY() > MAX_Y
-                || b.getZ() < MIN_Z || b.getZ() > MAX_Z) {
+                || b.getX() < originX + MIN_X || b.getX() > originX + MAX_X || b.getY() < MIN_Y || b.getY() > MAX_Y
+                || b.getZ() < originZ + MIN_Z || b.getZ() > originZ + MAX_Z) {
             event.setCancelled(true); return;
         }
         String root = "sessions." + id;
@@ -310,6 +324,6 @@ public final class ChamberService implements Listener {
     public void onRespawn(PlayerRespawnEvent event) {
         if (!active.contains(event.getPlayer().getUniqueId())) return;
         World world = chamberWorld();
-        if (world != null) event.setRespawnLocation(chamberSpawn(world));
+        if (world != null) event.setRespawnLocation(chamberSpawn(world, event.getPlayer().getUniqueId()));
     }
 }
