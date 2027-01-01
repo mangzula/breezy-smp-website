@@ -334,7 +334,6 @@ public final class ChamberService implements Listener {
         }
     }
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChamberStaffDamage(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
         Player attacker = null;
@@ -348,6 +347,7 @@ public final class ChamberService implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
         if (active.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
