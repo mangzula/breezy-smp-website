@@ -3487,9 +3487,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]");
                 return true;
             }
-            if (type.equals("spawner")) {
-                // Behave like a real block placement: use the face the target is looking at,
-                // so the spawner is set into the world instead of being dropped as an item.
+            if (type.equals("base") || type.equals("spawner")) {
+                // Place base/spawner bait as an actual world block, never as a dropped item.
                 Location placeAt = null;
                 Block aimedBlock = target.getTargetBlockExact(6);
                 if (aimedBlock != null && aimedBlock.getType().isSolid()) {
@@ -3502,8 +3501,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                         }
                     }
                 }
-                // If the player is not aiming at a placeable surface, place it on the
-                // ground immediately in front of them, at the actual block position.
+                // Fallback: choose a clear block space on the ground a few blocks in front.
                 if (placeAt == null) {
                     Location forward = target.getLocation().clone();
                     Vector direction = forward.getDirection().setY(0).normalize();
@@ -3518,21 +3516,23 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 if (placeAt == null) {
-                    sender.sendMessage("§cCouldn't find a clear block position for the spawner near " + target.getName() + ".");
+                    sender.sendMessage("§cCouldn't find a clear block position for the " + type + " near " + target.getName() + ".");
                     return true;
                 }
-                Block spawnerBlock = placeAt.getBlock();
-                spawnerBlock.setType(Material.SPAWNER, true);
-                if (spawnerBlock.getState() instanceof CreatureSpawner spawner) {
+                Material placedMaterial = type.equals("base") ? Material.GRASS_BLOCK : Material.SPAWNER;
+                Block placedBlock = placeAt.getBlock();
+                placedBlock.setType(placedMaterial, true);
+                if (type.equals("spawner") && placedBlock.getState() instanceof CreatureSpawner spawner) {
                     spawner.setSpawnedType(org.bukkit.entity.EntityType.ZOMBIE);
                     spawner.setDelay(200);
                     spawner.setMinSpawnDelay(200);
                     spawner.setMaxSpawnDelay(400);
                     spawner.update(true, true);
                 }
-                recordBaitEvent(target, type, "SPAWNER_BLOCK_PLACED");
-                sender.sendMessage("§aPlaced a real spawner block at " + target.getName() + "'s location.");
-                if (!sender.equals(target)) target.sendMessage("§eA suspicious spawner block appeared nearby.");
+                recordBaitEvent(target, type, type.equals("base") ? "BASE_BLOCK_PLACED" : "SPAWNER_BLOCK_PLACED");
+                sender.sendMessage("§aPlaced a real " + (type.equals("base") ? "grass block" : "spawner block")
+                        + " near " + target.getName() + ".");
+                if (!sender.equals(target)) target.sendMessage("§eA suspicious " + type + " discovery appeared nearby.");
                 return true;
             }
             ItemStack bait = createBaitItem(type, amount);
