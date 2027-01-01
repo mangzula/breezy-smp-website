@@ -88,11 +88,24 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             if (joining.isOnline()) updateTabName(joining);
         });
         applyGrimAlerts(joining);
+        applyChamberPermission(joining);
         for (UUID uuid : vanished) {
             Player hidden = Bukkit.getPlayer(uuid);
             if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) {
                 joining.hidePlayer(this, hidden);
             }
+        }
+    }
+
+    private void applyChamberPermission(Player player) {
+        PermissionAttachment previous = coreAdminAttachments.remove(player.getUniqueId());
+        if (previous != null) player.removeAttachment(previous);
+        String currentRole = role(player.getUniqueId());
+        boolean allowed = Set.of("ADMIN", "SR_MOD", "MOD", "MODERATOR", "JR_MOD").contains(currentRole);
+        if (allowed) {
+            PermissionAttachment attachment = player.addAttachment(this);
+            attachment.setPermission("breezycore.chamber", true);
+            coreAdminAttachments.put(player.getUniqueId(), attachment);
         }
     }
 
