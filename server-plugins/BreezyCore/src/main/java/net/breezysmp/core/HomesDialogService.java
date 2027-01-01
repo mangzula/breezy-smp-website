@@ -48,12 +48,13 @@ public final class HomesDialogService {
             if (subscriptionSlots > 0) description += "  •  " + subscriptionSlots + " Breezy+";
         }
 
+        final String descriptionText = description;
         player.showDialog(Dialog.create(builder -> builder.empty()
                 .base(DialogBase.builder(Component.text("YOUR HOMES", NamedTextColor.WHITE)
                                 .decoration(TextDecoration.BOLD, true))
                         .canCloseWithEscape(true)
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
-                                Component.text(description, NamedTextColor.GRAY))))
+                                Component.text(descriptionText, NamedTextColor.GRAY))))
                         .build())
                 // Six compact buttons per row, matching the small home-slot grid reference.
                 .type(DialogType.multiAction(buttons, null, 6))));
