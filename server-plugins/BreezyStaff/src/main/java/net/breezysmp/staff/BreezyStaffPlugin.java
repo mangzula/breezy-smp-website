@@ -104,7 +104,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         for (UUID uuid : superVanished) {
             Player hidden = Bukkit.getPlayer(uuid);
-            if (hidden != null) joining.hidePlayer(this, hidden);
+            if (hidden != null && !hidden.equals(joining)) joining.hidePlayer(this, hidden);
         }
         if (superVanished.contains(joining.getUniqueId())) {
             joining.setMetadata("breezystaff-supervanish", new org.bukkit.metadata.FixedMetadataValue(this, true));
@@ -986,7 +986,6 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
-        if (hasStaffPermission(player.getUniqueId(), "server.commands.inspect")) return;
         String commandLine = event.getMessage().trim().toLowerCase();
         String first = commandLine.split("\\s+", 2)[0];
         if (first.equals("/list") || first.equals("/bukkit:list") || first.equals("/minecraft:list") || first.equals("/essentials:list")) {
@@ -997,6 +996,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             player.sendMessage("§eThere are §f" + visible.size() + " §eplayers online: §f" + String.join("§7, §f", visible));
             return;
         }
+        if (hasStaffPermission(player.getUniqueId(), "server.commands.inspect")) return;
         Set<String> hidden = Set.of("/plugins", "/pl", "/bukkit:plugins", "/bukkit:pl", "/version", "/ver",
                 "/about", "/bukkit:version", "/bukkit:ver", "/minecraft:plugins", "/icanhasbukkit", "/paper");
         if (hidden.contains(first)) {
