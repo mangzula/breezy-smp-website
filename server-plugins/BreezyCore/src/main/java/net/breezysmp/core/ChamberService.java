@@ -8,7 +8,7 @@ import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
-import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;\nimport org.bukkit.event.entity.EntityDamageByEntityEvent;\nimport org.bukkit.entity.Projectile;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -87,7 +87,7 @@ public final class ChamberService implements Listener {
             if (world == null) { sender.sendMessage("§cThe chamber dimension could not be loaded."); return true; }
             int cell = findFreeCell();
             String root = "sessions." + target.getUniqueId();
-            data.set(root + ".cell", cell);
+            data.set(root + ".cell", cell);\n            data.set(root + ".staff", sender instanceof Player staff ? staff.getUniqueId().toString() : null);
             buildRoom(world, cellOriginX(cell), cellOriginZ(cell));
             data.set(root + ".name", target.getName());
             data.set(root + ".started", System.currentTimeMillis());
@@ -102,7 +102,7 @@ public final class ChamberService implements Listener {
             sender.sendMessage("§a" + target.getName() + " was sent to the X-ray review chamber.");
             target.sendMessage("§c§lBREEZY SMP — X-RAY REVIEW");
             target.sendMessage("§7Review reason: suspected X-ray mining.");
-            target.sendMessage("§7Review: mine 250 obsidian blocks in this sealed 100×100×100 chamber with a three-block-thick obsidian shell.");
+            target.sendMessage("§7Review: mine any 250 obsidian blocks from the sealed chamber shell to earn release.");\n            target.sendMessage("§7The chamber extends 50 blocks in every horizontal direction and 50 blocks below your spawn.");
             target.sendMessage("§7Your original items are secured; ores are removed when released.");
             target.sendMessage("§7You receive an unbreakable Efficiency V / Unbreaking XV pickaxe.");
             target.sendMessage("§aEarly release: mine all 250 blocks. §7No countdown timer.");
@@ -320,6 +320,20 @@ public final class ChamberService implements Listener {
         }
     }
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onChamberStaffDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim)) return;
+        Player attacker = null;
+        if (event.getDamager() instanceof Player player) attacker = player;
+        else if (event.getDamager() instanceof Projectile projectile && projectile.getShooter() instanceof Player player) attacker = player;
+        if (attacker == null || !active.contains(attacker.getUniqueId())) return;
+        String staffId = data.getString("sessions." + attacker.getUniqueId() + ".staff");
+        if (staffId != null && staffId.equals(victim.getUniqueId().toString())) {
+            event.setCancelled(true);
+            attacker.sendMessage("§cYou cannot attack the staff member handling your chamber case.");
+        }
+    }
+
     public void onPlace(BlockPlaceEvent event) {
         if (active.contains(event.getPlayer().getUniqueId())) event.setCancelled(true);
     }
