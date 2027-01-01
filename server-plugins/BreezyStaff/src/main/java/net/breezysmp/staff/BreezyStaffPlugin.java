@@ -589,10 +589,22 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "BREEZE" -> "§3[BREEZE] ";
             default -> "§7[MEMBER] ";
         };
-        String styledName = prefix.replace("[", "").replace("] ", " §8┃ ") + "§f" + player.getName();
-        player.setPlayerListName(styledName);
-        player.setDisplayName(styledName);
+        // Keep the tab list and chat name untouched. The rank belongs above the
+        // player's head, so apply it as a scoreboard-team prefix on every viewer's board.
+        player.setPlayerListName(player.getName());
+        player.setDisplayName(player.getName());
         player.setPlayerListOrder(order);
+        String nameTagPrefix = prefix.replace("[", "").replace("] ", " §8┃ ") + "§f";
+        String teamName = "btag" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            org.bukkit.scoreboard.Scoreboard board = viewer.getScoreboard();
+            org.bukkit.scoreboard.Team nameTagTeam = board.getTeam(teamName);
+            if (nameTagTeam == null) nameTagTeam = board.registerNewTeam(teamName);
+            nameTagTeam.setPrefix(nameTagPrefix);
+            nameTagTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                    org.bukkit.scoreboard.Team.OptionStatus.ALWAYS);
+            nameTagTeam.addEntry(player.getName());
+        }
     }
 
     private boolean roleCommand(CommandSender sender, String[] args) {

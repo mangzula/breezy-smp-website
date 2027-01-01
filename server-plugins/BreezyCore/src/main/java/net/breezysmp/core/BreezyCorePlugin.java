@@ -3488,34 +3488,51 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             if (type.equals("spawner")) {
-                Location forward = target.getLocation().clone();
-                Vector direction = forward.getDirection().setY(0).normalize();
-                if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+                // Behave like a real block placement: use the face the target is looking at,
+                // so the spawner is set into the world instead of being dropped as an item.
                 Location placeAt = null;
-                for (int distance = 3; distance <= 5 && placeAt == null; distance++) {
-                    Location candidate = forward.clone().add(direction.clone().multiply(distance));
-                    int groundY = target.getWorld().getHighestBlockYAt(candidate);
-                    if (groundY + 1 >= target.getWorld().getMaxHeight()) continue;
-                    Block ground = target.getWorld().getBlockAt(candidate.getBlockX(), groundY, candidate.getBlockZ());
-                    Block spot = target.getWorld().getBlockAt(candidate.getBlockX(), groundY + 1, candidate.getBlockZ());
-                    if (ground.getType().isSolid() && spot.getType().isAir()) placeAt = spot.getLocation();
+                Block aimedBlock = target.getTargetBlockExact(6);
+                if (aimedBlock != null && aimedBlock.getType().isSolid()) {
+                    org.bukkit.block.BlockFace face = target.getTargetBlockFace(6);
+                    if (face != null) {
+                        Block candidate = aimedBlock.getRelative(face);
+                        if (candidate.getType().isAir() && candidate.getY() < target.getWorld().getMaxHeight()
+                                && candidate.getY() > target.getWorld().getMinHeight()) {
+                            placeAt = candidate.getLocation();
+                        }
+                    }
+                }
+                // If the player is not aiming at a placeable surface, place it on the
+                // ground immediately in front of them, at the actual block position.
+                if (placeAt == null) {
+                    Location forward = target.getLocation().clone();
+                    Vector direction = forward.getDirection().setY(0).normalize();
+                    if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+                    for (int distance = 2; distance <= 4 && placeAt == null; distance++) {
+                        Location candidate = forward.clone().add(direction.clone().multiply(distance));
+                        int groundY = target.getWorld().getHighestBlockYAt(candidate);
+                        if (groundY + 1 >= target.getWorld().getMaxHeight()) continue;
+                        Block ground = target.getWorld().getBlockAt(candidate.getBlockX(), groundY, candidate.getBlockZ());
+                        Block spot = target.getWorld().getBlockAt(candidate.getBlockX(), groundY + 1, candidate.getBlockZ());
+                        if (ground.getType().isSolid() && spot.getType().isAir()) placeAt = spot.getLocation();
+                    }
                 }
                 if (placeAt == null) {
-                    sender.sendMessage("§cCouldn't find a clear spot to place the spawner near " + target.getName() + ".");
+                    sender.sendMessage("§cCouldn't find a clear block position for the spawner near " + target.getName() + ".");
                     return true;
                 }
                 Block spawnerBlock = placeAt.getBlock();
-                spawnerBlock.setType(Material.SPAWNER, false);
+                spawnerBlock.setType(Material.SPAWNER, true);
                 if (spawnerBlock.getState() instanceof CreatureSpawner spawner) {
                     spawner.setSpawnedType(org.bukkit.entity.EntityType.ZOMBIE);
                     spawner.setDelay(200);
                     spawner.setMinSpawnDelay(200);
                     spawner.setMaxSpawnDelay(400);
-                    spawner.update(true, false);
+                    spawner.update(true, true);
                 }
-                recordBaitEvent(target, type, "SPAWNER_PLACED");
-                sender.sendMessage("§aPlaced the spawner at " + target.getName() + "'s location.");
-                if (!sender.equals(target)) target.sendMessage("§eA suspicious spawner appeared nearby.");
+                recordBaitEvent(target, type, "SPAWNER_BLOCK_PLACED");
+                sender.sendMessage("§aPlaced a real spawner block at " + target.getName() + "'s location.");
+                if (!sender.equals(target)) target.sendMessage("§eA suspicious spawner block appeared nearby.");
                 return true;
             }
             ItemStack bait = createBaitItem(type, amount);
