@@ -122,9 +122,13 @@ commands:
     usage: /delhome <name>
     permission: breezycore.homes
   spawn:
-    description: Teleport to spawn.
-    usage: /spawn
+    description: Teleport to spawn or issue a temporary bait discovery.
+    usage: /spawn [player|base|spawner] [online-player]
     permission: breezycore.spawn
+  bait:
+    description: Manage temporary bait discoveries and review interaction logs.
+    usage: /bait [logs [player]|clear <player>|spawn <type> [player]]
+    permission: breezycore.bait.admin
   tpa:
     description: Request to teleport to a player.
     usage: /tpa <player>
@@ -230,5 +234,7 @@ permissions:
     default: true
   breezycore.spawn:
     default: true
+  breezycore.bait.admin:
+    default: op
   breezycore.tpa:
     default: true
