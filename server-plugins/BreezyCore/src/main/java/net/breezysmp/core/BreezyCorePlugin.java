@@ -3493,7 +3493,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (!sender.equals(target)) target.sendMessage("§eSomeone appeared nearby.");
                 return true;
             }
-            int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount || type.equals("supply")) ? 0 : 2;
+            int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount || type.equals("supply") || type.equals("vault")) ? 0 : 2;
             Location discovery = findBaitLocation(target, radius);
             if (discovery == null) { sender.sendMessage("§cCouldn't find enough natural space to place the " + type + " near " + target.getName() + "."); return true; }
             boolean built = buildBaitDiscovery(type, discovery, amount);
@@ -3716,7 +3716,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         block.setType(material, false);
         org.bukkit.block.BlockState state = block.getState();
         if (state instanceof org.bukkit.block.Container container) {
-            container.customName(net.kyori.adventure.text.Component.text(title));
+            // Keep the vanilla container name (Chest / Barrel); bait labels belong in staff logs only.
+            container.customName(null);
             container.update(true, false);
             org.bukkit.inventory.Inventory inventory = container.getInventory();
             for (ItemStack item : loot) inventory.addItem(item);
