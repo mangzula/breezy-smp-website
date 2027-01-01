@@ -3488,7 +3488,14 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             ItemStack bait = createBaitItem(type, amount);
-            target.getWorld().dropItemNaturally(target.getLocation(), bait);
+            // Drop the discovery visibly in front of the target instead of inside their pickup hitbox.
+            // A short pickup delay prevents the target from instantly collecting it.
+            Location dropLocation = target.getLocation().clone()
+                    .add(target.getLocation().getDirection().normalize().multiply(1.25))
+                    .add(0.0, 0.25, 0.0);
+            org.bukkit.entity.Item dropped = target.getWorld().dropItem(dropLocation, bait);
+            dropped.setPickupDelay(40);
+            dropped.setVelocity(new org.bukkit.util.Vector(0.0, 0.08, 0.0));
             recordBaitEvent(target, type, "SPAWNED_AT_LOCATION");
             sender.sendMessage("§aSpawned a 5-minute " + type + " bait at " + target.getName() + "'s location"
                     + (type.equals("diamonds") ? " (fake amount: " + amount + ")." : "."));
