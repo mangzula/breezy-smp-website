@@ -53,6 +53,8 @@ public final class ChamberService implements Listener {
             world.setTime(18000L);
         }
         for (UUID id : new HashSet<>(active)) {
+            int cell = data.getInt("sessions." + id + ".cell", 0);
+            buildFloor(world, cellOriginX(cell), cellOriginZ(cell));
             Player p = Bukkit.getPlayer(id);
             if (p != null) Bukkit.getScheduler().runTask(plugin, () -> sendToChamber(p));
         }
@@ -197,10 +199,7 @@ public final class ChamberService implements Listener {
             fillLayer(world, minX, maxX, y, minZ, maxZ);
         for (int y = MAX_Y - WALL_THICKNESS + 1; y <= MAX_Y; y++)
             fillLayer(world, minX, maxX, y, minZ, maxZ);
-        // Full-width four-layer obsidian floor seals the interior from any terrain or water below.
-        // The top three layers are mineable; the bottom layer remains reinforced so nobody can fall through.
-        for (int y = MIN_Y + WALL_THICKNESS + 1; y <= MIN_Y + WALL_THICKNESS + 4; y++)
-            fillLayer(world, minX, maxX, y, minZ, maxZ);
+        buildFloor(world, originX, originZ);
         for (int y = MIN_Y + WALL_THICKNESS; y <= MAX_Y - WALL_THICKNESS; y++) {
             for (int t = 0; t < WALL_THICKNESS; t++) {
                 for (int x = minX; x <= maxX; x++) {
@@ -213,6 +212,14 @@ public final class ChamberService implements Listener {
                 }
             }
         }
+    }
+    private void buildFloor(World world, int originX, int originZ) {
+        int minX = originX + MIN_X, maxX = originX + MAX_X;
+        int minZ = originZ + MIN_Z, maxZ = originZ + MAX_Z;
+        // Four solid obsidian layers seal the full chamber footprint from terrain and water below.
+        // Players can mine the top three layers; the lowest layer is permanently reinforced.
+        for (int y = MIN_Y + WALL_THICKNESS + 1; y <= MIN_Y + WALL_THICKNESS + 4; y++)
+            fillLayer(world, minX, maxX, y, minZ, maxZ);
     }
     private void fillLayer(World world, int minX, int maxX, int y, int minZ, int maxZ) {
         for (int x = minX; x <= maxX; x++)
