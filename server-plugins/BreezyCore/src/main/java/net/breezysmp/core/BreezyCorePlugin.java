@@ -3525,26 +3525,53 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         int height = radius == 5 ? 5 : 4;
         int targetY = base.getBlockY();
 
-        // Search at the target's current elevation first. This allows staff to
-        // generate discoveries inside caves, tunnels and underground rooms.
-        // Only use nearby vertical levels as fallbacks; never force the search
-        // to the world's surface with getHighestBlockYAt().
+        // Discoveries are intentionally carved into the terrain. Search nearby
+        // underground elevations, then clear the full build volume so the
+        // generated structure can replace stone, deepslate and other blocks.
         for (int verticalOffset : new int[]{0, 1, -1, 2, -2, 3, -3}) {
             int y = targetY + verticalOffset;
             if (y < target.getWorld().getMinHeight() + 2 || y + height >= target.getWorld().getMaxHeight()) continue;
-            for (int distance = 4; distance <= 9; distance++) {
+            for (int distance = Math.max(7, radius + 2); distance <= Math.max(12, radius + 7); distance++) {
                 Location candidate = base.clone().add(direction.clone().multiply(distance));
-                Location at = new Location(target.getWorld(), candidate.getBlockX(), y, candidate.getBlockZ());
-                boolean clear = true;
-                for (int dx = -radius; dx <= radius && clear; dx++) {
-                    for (int dz = -radius; dz <= radius && clear; dz++) {
+                int x = candidate.getBlockX();
+                int z = candidate.getBlockZ();
+
+                // Avoid carving into protected regions or any non-natural
+                // containers/blocks; only natural terrain is replaceable.
+                boolean replaceable = true;
+                for (int dx = -radius; dx <= radius && replaceable; dx++) {
+                    for (int dz = -radius; dz <= radius && replaceable; dz++) {
                         for (int dy = 0; dy <= height; dy++) {
-                            Block block = target.getWorld().getBlockAt(at.getBlockX() + dx, y + dy, at.getBlockZ() + dz);
-                            if (!block.isEmpty()) { clear = false; break; }
+                            Block block = target.getWorld().getBlockAt(x + dx, y + dy, z + dz);
+                            Material material = block.getType();
+                            if (block.getState() instanceof org.bukkit.block.TileState
+                                    || !(material == Material.STONE || material == Material.DEEPSLATE
+                                    || material == Material.TUFF || material == Material.ANDESITE
+                                    || material == Material.DIORITE || material == Material.GRANITE
+                                    || material == Material.CALCITE || material == Material.DRIPSTONE_BLOCK
+                                    || material == Material.DIRT || material == Material.COARSE_DIRT
+                                    || material == Material.ROOTED_DIRT || material == Material.GRAVEL
+                                    || material == Material.SAND || material == Material.RED_SAND
+                                    || material == Material.SANDSTONE || material == Material.RED_SANDSTONE
+                                    || material == Material.NETHERRACK || material == Material.BASALT
+                                    || material == Material.BLACKSTONE || material == Material.END_STONE
+                                    || material.isAir())) {
+                                replaceable = false;
+                                break;
+                            }
                         }
                     }
                 }
-                if (clear) return at;
+                if (!replaceable) continue;
+
+                for (int dx = -radius; dx <= radius; dx++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        for (int dy = 0; dy <= height; dy++) {
+                            target.getWorld().getBlockAt(x + dx, y + dy, z + dz).setType(Material.AIR, false);
+                        }
+                    }
+                }
+                return new Location(target.getWorld(), x, y, z);
             }
         }
         return null;
