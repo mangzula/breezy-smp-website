@@ -138,7 +138,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
-                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner")); }
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply")); }
                 case "bait" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("logs", "clear", "spawn")); }
                 case "sell" -> { }
                 default -> { }
@@ -181,7 +181,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
-                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
                 case "bait" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("clear", "logs").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
                 case "crate" -> {
                     if (args[0].equalsIgnoreCase("give")) players.run();
@@ -3438,23 +3438,49 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 sender.sendMessage("§cNo permission.");
                 return true;
             }
-            if (args.length > 2 || !Set.of("player", "base", "spawner").contains(args[0].toLowerCase(Locale.ROOT))) {
-                sender.sendMessage("§cUsage: /spawn <player|base|spawner> [online-player]");
+            String type = args[0].toLowerCase(Locale.ROOT);
+            Set<String> types = Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply");
+            if (!types.contains(type)) {
+                sender.sendMessage("§cTypes: player, base, spawner, diamonds, vault, netherite, chamber, supply");
                 return true;
             }
-            Player target = args.length == 2 ? Bukkit.getPlayerExact(args[1]) : (sender instanceof Player p ? p : null);
+            int amount = 1;
+            Player target = sender instanceof Player p ? p : null;
+            if (type.equals("diamonds")) {
+                amount = ThreadLocalRandom.current().nextInt(16, 65);
+                if (args.length >= 2) {
+                    try {
+                        amount = Integer.parseInt(args[1]);
+                    } catch (NumberFormatException ignored) {
+                        sender.sendMessage("§cDiamond amount must be a number from 1 to 64.");
+                        return true;
+                    }
+                }
+                if (amount < 1 || amount > 64 || args.length > 3) {
+                    sender.sendMessage("§cUsage: /spawn diamonds [amount 1-64] [online-player]");
+                    return true;
+                }
+                if (args.length == 3) target = Bukkit.getPlayerExact(args[2]);
+            } else {
+                if (args.length > 2) {
+                    sender.sendMessage("§cUsage: /spawn <player|base|spawner|vault|netherite|chamber|supply> [online-player]");
+                    return true;
+                }
+                if (args.length == 2) target = Bukkit.getPlayerExact(args[1]);
+            }
             if (target == null) {
-                sender.sendMessage("§cSpecify an online player: /spawn <player|base|spawner> <player>");
+                sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]");
                 return true;
             }
-            ItemStack bait = createBaitItem(args[0].toLowerCase(Locale.ROOT));
+            ItemStack bait = createBaitItem(type, amount);
             if (!giveItemSafely(target, bait)) {
                 sender.sendMessage("§c" + target.getName() + " needs inventory space.");
                 return true;
             }
-            recordBaitEvent(target, args[0].toLowerCase(Locale.ROOT), "ISSUED");
-            sender.sendMessage("§aIssued a 5-minute " + args[0].toLowerCase(Locale.ROOT) + " bait item to " + target.getName() + ".");
-            if (!sender.equals(target)) target.sendMessage("§eA suspicious item appeared in your inventory.");
+            recordBaitEvent(target, type, "ISSUED");
+            sender.sendMessage("§aIssued a 5-minute " + type + " bait to " + target.getName()
+                    + (type.equals("diamonds") ? " (fake amount: " + amount + ")." : "."));
+            if (!sender.equals(target)) target.sendMessage("§eA suspicious discovery appeared in your inventory.");
             return true;
         }
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
@@ -3474,20 +3500,50 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     }
 
     private ItemStack createBaitItem(String type) {
+        return createBaitItem(type, 1);
+    }
+
+    private ItemStack createBaitItem(String type, int amount) {
         Material material = switch (type) {
             case "player" -> Material.PLAYER_HEAD;
             case "base" -> Material.GRASS_BLOCK;
-            default -> Material.SPAWNER;
+            case "spawner" -> Material.SPAWNER;
+            case "diamonds" -> Material.DIAMOND;
+            case "vault" -> Material.CHEST;
+            case "netherite" -> Material.NETHERITE_INGOT;
+            case "chamber" -> Material.BEDROCK;
+            case "supply" -> Material.BARREL;
+            default -> Material.PAPER;
         };
         String title = switch (type) {
             case "player" -> "§c§lPLAYER CACHE";
             case "base" -> "§6§lABANDONED BASE";
-            default -> "§5§lANCIENT SPAWNER";
+            case "spawner" -> "§5§lANCIENT SPAWNER";
+            case "diamonds" -> "§b§lDIAMOND STASH";
+            case "vault" -> "§6§lHIDDEN VAULT";
+            case "netherite" -> "§8§lNETHERITE CACHE";
+            case "chamber" -> "§c§lBEDROCK CHAMBER";
+            case "supply" -> "§a§lABANDONED SUPPLY DROP";
+            default -> "§f§lUNKNOWN DISCOVERY";
         };
-        ItemStack item = new ItemStack(material);
+        ItemStack item = new ItemStack(material, type.equals("diamonds") ? amount : 1);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(title));
-        meta.setLore(List.of("§8Unverified discovery", "§7Marked for temporary review", "§cExpires in 5 minutes"));
+        List<String> lore = new ArrayList<>();
+        lore.add("§8Unverified discovery");
+        switch (type) {
+            case "diamonds" -> lore.add("§bReported amount: §f" + amount + " diamonds");
+            case "vault" -> lore.add("§7Possible hidden storage coordinates");
+            case "netherite" -> lore.add("§7Reported rare-material cache");
+            case "chamber" -> lore.add("§7Suspicious underground chamber lead");
+            case "supply" -> lore.add("§7Abandoned player supply drop");
+            case "player" -> lore.add("§7Possible player stash");
+            case "base" -> lore.add("§7Possible abandoned base");
+            case "spawner" -> lore.add("§7Possible ancient spawner");
+            default -> lore.add("§7Marked for temporary review");
+        }
+        lore.add("§cExpires in 5 minutes");
+        meta.setLore(lore);
         meta.getPersistentDataContainer().set(baitTypeKey, PersistentDataType.STRING, type);
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 300_000L);
         item.setItemMeta(meta);
