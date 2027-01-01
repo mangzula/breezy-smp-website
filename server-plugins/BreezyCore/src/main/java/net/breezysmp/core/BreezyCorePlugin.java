@@ -53,6 +53,8 @@ import org.bukkit.event.block.Action;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.Block;
+import org.bukkit.block.CreatureSpawner;
+import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.util.Vector;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -2266,6 +2268,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 86_400_000L);
         tool.setItemMeta(meta);
         return tool;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onSpawnerSilkTouch(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        if (block.getType() != Material.SPAWNER) return;
+
+        ItemStack tool = event.getPlayer().getInventory().getItemInMainHand();
+        if (tool == null || tool.getType().isAir()
+                || tool.getEnchantmentLevel(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch"))) < 1) return;
+
+        if (!(block.getState() instanceof CreatureSpawner spawner)) return;
+        ItemStack drop = new ItemStack(Material.SPAWNER);
+        if (drop.getItemMeta() instanceof BlockStateMeta stateMeta) {
+            stateMeta.setBlockState(spawner);
+            drop.setItemMeta(stateMeta);
+        }
+
+        event.setDropItems(false);
+        block.getWorld().dropItemNaturally(block.getLocation(), drop);
     }
 
     @EventHandler
