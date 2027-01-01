@@ -65,6 +65,7 @@ public final class ChamberService implements Listener {
                     p.setFoodLevel(20);
                     p.setSaturation(20.0f);
                     p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0, true, false, false));
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 60, 4, true, false, false));
                 }
             }
         }, 20L, 20L);
@@ -260,6 +261,7 @@ public final class ChamberService implements Listener {
         player.setFoodLevel(20);
         player.setSaturation(20.0f);
         player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0, true, false, false));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 60, 4, true, false, false));
         player.updateInventory();
     }
     private boolean isOre(ItemStack item) {
