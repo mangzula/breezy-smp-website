@@ -57,7 +57,7 @@ public final class HomesDialogService {
                                 Component.text(descriptionText, NamedTextColor.GRAY))))
                         .build())
                 // Six compact buttons per row, matching the small home-slot grid reference.
-                .type(DialogType.multiAction(buttons, null, 6))));
+                .type(DialogType.multiAction(buttons, null, 3))));
     }
 
     public void openDetails(Player player, HomeEntry home) {
