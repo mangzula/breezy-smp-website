@@ -3522,20 +3522,30 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Location base = target.getLocation().clone();
         Vector direction = base.getDirection().setY(0).normalize();
         if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
-        for (int distance = 4; distance <= 9; distance++) {
-            Location candidate = base.clone().add(direction.clone().multiply(distance));
-            int y = target.getWorld().getHighestBlockYAt(candidate) + 1;
-            Location at = new Location(target.getWorld(), candidate.getBlockX(), y, candidate.getBlockZ());
-            boolean clear = true;
-            for (int dx = -radius; dx <= radius && clear; dx++) {
-                for (int dz = -radius; dz <= radius && clear; dz++) {
-                    for (int dy = 0; dy <= (radius == 5 ? 5 : 4); dy++) {
-                        Block block = target.getWorld().getBlockAt(at.getBlockX() + dx, y + dy, at.getBlockZ() + dz);
-                        if (!block.isEmpty()) { clear = false; break; }
+        int height = radius == 5 ? 5 : 4;
+        int targetY = base.getBlockY();
+
+        // Search at the target's current elevation first. This allows staff to
+        // generate discoveries inside caves, tunnels and underground rooms.
+        // Only use nearby vertical levels as fallbacks; never force the search
+        // to the world's surface with getHighestBlockYAt().
+        for (int verticalOffset : new int[]{0, 1, -1, 2, -2, 3, -3}) {
+            int y = targetY + verticalOffset;
+            if (y < target.getWorld().getMinHeight() + 2 || y + height >= target.getWorld().getMaxHeight()) continue;
+            for (int distance = 4; distance <= 9; distance++) {
+                Location candidate = base.clone().add(direction.clone().multiply(distance));
+                Location at = new Location(target.getWorld(), candidate.getBlockX(), y, candidate.getBlockZ());
+                boolean clear = true;
+                for (int dx = -radius; dx <= radius && clear; dx++) {
+                    for (int dz = -radius; dz <= radius && clear; dz++) {
+                        for (int dy = 0; dy <= height; dy++) {
+                            Block block = target.getWorld().getBlockAt(at.getBlockX() + dx, y + dy, at.getBlockZ() + dz);
+                            if (!block.isEmpty()) { clear = false; break; }
+                        }
                     }
                 }
+                if (clear) return at;
             }
-            if (clear) return at;
         }
         return null;
     }
