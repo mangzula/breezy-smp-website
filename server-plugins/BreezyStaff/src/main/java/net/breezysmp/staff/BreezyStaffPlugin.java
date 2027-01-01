@@ -377,6 +377,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 {"/stafflist", "List online staff", "staff.chat"},
                 {"/staffchat <message>", "Send a private staff message", "staff.chat"},
                 {"/vanish", "Toggle staff vanish", "staff.vanish"},
+                {"/supervanish", "Hide completely from players and player lists", "staff.supervanish"},
                 {"/announce <message>", "Broadcast a server announcement", "staff.announce"}
         });
         sendStaffCommandGroup(player, "MODERATION", new String[][]{

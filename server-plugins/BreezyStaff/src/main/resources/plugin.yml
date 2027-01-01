@@ -52,6 +52,7 @@ commands:
   supervanish:
     description: Toggle complete admin invisibility.
     usage: /supervanish
+    aliases: [sv]
   ban:
     description: Temporarily or permanently ban a player.
     usage: /ban <player> <duration|perm> <reason>
