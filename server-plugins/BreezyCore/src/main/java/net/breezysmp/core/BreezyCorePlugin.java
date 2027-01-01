@@ -138,6 +138,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner")); }
+                case "bait" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("logs", "clear", "spawn")); }
                 case "sell" -> { }
                 default -> { }
             }
@@ -179,6 +181,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "bait" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("clear", "logs").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
                 case "crate" -> {
                     if (args[0].equalsIgnoreCase("give")) players.run();
                     if (Set.of("item", "odds", "open", "place", "remove").contains(args[0].toLowerCase(Locale.ROOT)))
@@ -310,6 +314,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private record TpaRequest(UUID requester, long expiresAt, boolean requesterTeleports) {}
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
+    private NamespacedKey baitTypeKey;
+    private File baitEventsFile;
+    private YamlConfiguration baitEvents;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
     private final Set<UUID> godmodePlayers = new HashSet<>();
 
@@ -330,6 +337,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
+        baitTypeKey = new NamespacedKey(this, "breezy_bait_type");
+        baitEventsFile = new File(getDataFolder(), "bait-events.yml");
+        baitEvents = YamlConfiguration.loadConfiguration(baitEventsFile);
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
         if (!isEnabled()) return;
@@ -1889,7 +1899,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sethome" -> setHomeCommand(sender, args);
             case "home" -> homeCommand(sender, args);
             case "delhome" -> deleteHomeCommand(sender, args);
-            case "spawn" -> spawnCommand(sender);
+            case "spawn" -> spawnCommand(sender, args);
+            case "bait" -> baitCommand(sender, args);
             case "rtp" -> rtpCommand(sender);
             case "tpa" -> tpaCommand(sender, args);
             case "tpahere" -> tpaHereCommand(sender, args);
@@ -3421,7 +3432,31 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }));
     }
 
-    private boolean spawnCommand(CommandSender sender) {
+    private boolean spawnCommand(CommandSender sender, String[] args) {
+        if (args.length > 0) {
+            if (!sender.hasPermission("breezycore.bait.admin")) {
+                sender.sendMessage("§cNo permission.");
+                return true;
+            }
+            if (args.length > 2 || !Set.of("player", "base", "spawner").contains(args[0].toLowerCase(Locale.ROOT))) {
+                sender.sendMessage("§cUsage: /spawn <player|base|spawner> [online-player]");
+                return true;
+            }
+            Player target = args.length == 2 ? Bukkit.getPlayerExact(args[1]) : (sender instanceof Player p ? p : null);
+            if (target == null) {
+                sender.sendMessage("§cSpecify an online player: /spawn <player|base|spawner> <player>");
+                return true;
+            }
+            ItemStack bait = createBaitItem(args[0].toLowerCase(Locale.ROOT));
+            if (!giveItemSafely(target, bait)) {
+                sender.sendMessage("§c" + target.getName() + " needs inventory space.");
+                return true;
+            }
+            recordBaitEvent(target, args[0].toLowerCase(Locale.ROOT), "ISSUED");
+            sender.sendMessage("§aIssued a 5-minute " + args[0].toLowerCase(Locale.ROOT) + " bait item to " + target.getName() + ".");
+            if (!sender.equals(target)) target.sendMessage("§eA suspicious item appeared in your inventory.");
+            return true;
+        }
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
         World spawnWorld = Bukkit.getWorld(getConfig().getString("spawn-world", "world"));
@@ -3436,6 +3471,130 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("Teleported to spawn.");
         }, 60L);
         return true;
+    }
+
+    private ItemStack createBaitItem(String type) {
+        Material material = switch (type) {
+            case "player" -> Material.PLAYER_HEAD;
+            case "base" -> Material.GRASS_BLOCK;
+            default -> Material.SPAWNER;
+        };
+        String title = switch (type) {
+            case "player" -> "§c§lPLAYER CACHE";
+            case "base" -> "§6§lABANDONED BASE";
+            default -> "§5§lANCIENT SPAWNER";
+        };
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(Component.text(title.replace("§c§l", "").replace("§6§l", "").replace("§5§l", "")));
+        meta.setLore(List.of("§8Unverified discovery", "§7Marked for temporary review", "§cExpires in 5 minutes"));
+        meta.getPersistentDataContainer().set(baitTypeKey, PersistentDataType.STRING, type);
+        meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 300_000L);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private String baitType(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(baitTypeKey, PersistentDataType.STRING);
+    }
+
+    private void recordBaitEvent(Player player, String type, String action) {
+        if (baitEvents == null) return;
+        ConfigurationSection entries = baitEvents.getConfigurationSection("entries");
+        int next = entries == null ? 0 : entries.getKeys(false).stream().mapToInt(key -> {
+            try { return Integer.parseInt(key); } catch (NumberFormatException ignored) { return -1; }
+        }).max().orElse(-1) + 1;
+        String root = "entries." + next;
+        Location at = player.getLocation();
+        baitEvents.set(root + ".time", Instant.now().toString());
+        baitEvents.set(root + ".player", player.getName());
+        baitEvents.set(root + ".uuid", player.getUniqueId().toString());
+        baitEvents.set(root + ".type", type);
+        baitEvents.set(root + ".action", action);
+        baitEvents.set(root + ".world", at.getWorld() == null ? "unknown" : at.getWorld().getName());
+        baitEvents.set(root + ".x", at.getBlockX());
+        baitEvents.set(root + ".y", at.getBlockY());
+        baitEvents.set(root + ".z", at.getBlockZ());
+        if (next >= 500) baitEvents.set("entries." + (next - 500), null);
+        try { baitEvents.save(baitEventsFile); }
+        catch (IOException exception) { getLogger().warning("Could not save bait event: " + exception.getMessage()); }
+    }
+
+    private boolean baitCommand(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("breezycore.bait.admin")) { sender.sendMessage("§cNo permission."); return true; }
+        if (args.length == 0) {
+            sender.sendMessage("§eBait controls: §f/bait logs [player], /bait clear <player>, /bait spawn <type> [player]");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("spawn")) {
+            if (args.length < 2 || args.length > 3) { sender.sendMessage("§cUsage: /bait spawn <player|base|spawner> [online-player]"); return true; }
+            String[] spawnArgs = args.length == 2 ? new String[]{args[1]} : new String[]{args[1], args[2]};
+            return spawnCommand(sender, spawnArgs);
+        }
+        if (args[0].equalsIgnoreCase("clear") && args.length == 2) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage("§cPlayer must be online."); return true; }
+            int removed = 0;
+            ItemStack[] contents = target.getInventory().getContents();
+            for (int i = 0; i < contents.length; i++) {
+                if (baitType(contents[i]) != null) { contents[i] = null; removed++; }
+            }
+            target.getInventory().setContents(contents);
+            sender.sendMessage("§aRemoved " + removed + " bait item(s) from " + target.getName() + ".");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("logs")) {
+            String filter = args.length > 1 ? args[1] : null;
+            sender.sendMessage("§6§lRecent bait interactions");
+            ConfigurationSection entries = baitEvents.getConfigurationSection("entries");
+            int shown = 0;
+            if (entries != null) {
+                List<String> keys = new ArrayList<>(entries.getKeys(false));
+                keys.sort((a, b) -> Integer.compare(Integer.parseInt(b), Integer.parseInt(a)));
+                for (String key : keys) {
+                    String root = "entries." + key;
+                    String name = baitEvents.getString(root + ".player", "unknown");
+                    if (filter != null && !name.equalsIgnoreCase(filter)) continue;
+                    sender.sendMessage("§7" + baitEvents.getString(root + ".time", "?") + " §f" + name
+                            + " §8" + baitEvents.getString(root + ".action", "?") + " §d"
+                            + baitEvents.getString(root + ".type", "?") + " §8@ "
+                            + baitEvents.getString(root + ".world", "?") + " "
+                            + baitEvents.getInt(root + ".x") + ", " + baitEvents.getInt(root + ".y") + ", " + baitEvents.getInt(root + ".z"));
+                    if (++shown >= 12) break;
+                }
+            }
+            if (shown == 0) sender.sendMessage("§7No matching bait events recorded.");
+            sender.sendMessage("§8Logs are evidence for staff review, not an automatic ban trigger.");
+            return true;
+        }
+        sender.sendMessage("§cUsage: /bait <logs [player]|clear <player>|spawn <type> [player]>");
+        return true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitPickup(org.bukkit.event.entity.EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        String type = baitType(event.getItem().getItemStack());
+        if (type != null) recordBaitEvent(player, type, "PICKED_UP");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitUse(PlayerInteractEvent event) {
+        String type = baitType(event.getItem());
+        if (type == null) return;
+        event.setCancelled(true);
+        recordBaitEvent(event.getPlayer(), type, "USE_ATTEMPT");
+        event.getPlayer().sendMessage("§cThis discovery is unstable and cannot be used.");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitPlace(org.bukkit.event.block.BlockPlaceEvent event) {
+        String type = baitType(event.getItemInHand());
+        if (type == null) return;
+        event.setCancelled(true);
+        recordBaitEvent(event.getPlayer(), type, "PLACE_ATTEMPT");
+        event.getPlayer().sendMessage("§cThis discovery cannot be placed.");
     }
 
     private boolean tpaCommand(CommandSender sender, String[] args) {
