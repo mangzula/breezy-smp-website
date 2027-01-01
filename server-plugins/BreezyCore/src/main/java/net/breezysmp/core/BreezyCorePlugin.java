@@ -182,7 +182,13 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
                 case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
-                case "bait" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("clear", "logs").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "bait" -> {
+                    if (sender.hasPermission("breezycore.bait.admin")) {
+                        if (args[0].equalsIgnoreCase("spawn"))
+                            choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply"));
+                        else if (Set.of("clear", "logs").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
+                    }
+                }
                 case "crate" -> {
                     if (args[0].equalsIgnoreCase("give")) players.run();
                     if (Set.of("item", "odds", "open", "place", "remove").contains(args[0].toLowerCase(Locale.ROOT)))
@@ -194,6 +200,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (cmd.equals("mangcoins") && sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("game"))
                 choices.addAll(List.of("1", "5", "10", "25", "50"));
             if (cmd.equals("crate") && args[0].equalsIgnoreCase("give")) choices.addAll(List.of("combat", "elite", "breeze"));
+            if (cmd.equals("bait") && args[0].equalsIgnoreCase("spawn") && args[1].equalsIgnoreCase("diamonds"))
+                choices.addAll(List.of("16", "24", "32", "48", "64"));
         }
         return choices.stream().filter(v -> v.toLowerCase(Locale.ROOT).startsWith(prefix))
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
@@ -3584,8 +3592,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return true;
         }
         if (args[0].equalsIgnoreCase("spawn")) {
-            if (args.length < 2 || args.length > 3) { sender.sendMessage("§cUsage: /bait spawn <player|base|spawner> [online-player]"); return true; }
-            String[] spawnArgs = args.length == 2 ? new String[]{args[1]} : new String[]{args[1], args[2]};
+            if (args.length < 2 || args.length > 4) {
+                sender.sendMessage("§cUsage: /bait spawn <type> [amount] [online-player]");
+                return true;
+            }
+            String[] spawnArgs = java.util.Arrays.copyOfRange(args, 1, args.length);
             return spawnCommand(sender, spawnArgs);
         }
         if (args[0].equalsIgnoreCase("clear") && args.length == 2) {
