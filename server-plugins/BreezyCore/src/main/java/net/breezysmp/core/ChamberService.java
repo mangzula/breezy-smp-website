@@ -16,6 +16,8 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 
 import java.io.File;
 import java.io.IOException;
@@ -60,6 +62,7 @@ public final class ChamberService implements Listener {
                 if (p != null) {
                     p.setFoodLevel(20);
                     p.setSaturation(20.0f);
+                    p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0, true, false, false));
                 }
             }
         }, 20L, 20L);
@@ -247,14 +250,9 @@ public final class ChamberService implements Listener {
         pickaxe.addUnsafeEnchantment(Enchantment.EFFICIENCY, 5);
         pickaxe.addUnsafeEnchantment(Enchantment.UNBREAKING, 15);
         player.getInventory().setItem(0, pickaxe);
-        ItemStack boots = new ItemStack(Material.DIAMOND_BOOTS);
-        ItemMeta bootsMeta = boots.getItemMeta();
-        bootsMeta.setUnbreakable(true);
-        boots.setItemMeta(bootsMeta);
-        boots.addUnsafeEnchantment(Enchantment.FEATHER_FALLING, 4);
-        player.getInventory().setBoots(boots);
         player.setFoodLevel(20);
         player.setSaturation(20.0f);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, 60, 0, true, false, false));
         player.updateInventory();
     }
     private boolean isOre(ItemStack item) {
