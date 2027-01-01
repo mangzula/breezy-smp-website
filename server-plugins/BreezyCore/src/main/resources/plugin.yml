@@ -129,6 +129,9 @@ commands:
     description: Manage temporary bait discoveries and review interaction logs.
     usage: /bait [logs [player]|clear <player>|spawn <type> [amount] [player]]
     permission: breezycore.bait.admin
+  chamber:
+    description: Manage the isolated X-ray review chamber and appeals.
+    usage: /chamber <start|visit|status|release|appeal|appeals>
   tpa:
     description: Request to teleport to a player.
     usage: /tpa <player>
@@ -235,6 +238,8 @@ permissions:
   breezycore.spawn:
     default: true
   breezycore.bait.admin:
+    default: op
+  breezycore.chamber:
     default: op
   breezycore.tpa:
     default: true
