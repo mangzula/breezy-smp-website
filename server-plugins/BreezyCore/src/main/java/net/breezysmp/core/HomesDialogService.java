@@ -97,7 +97,14 @@ public final class HomesDialogService {
                 .type(DialogType.multiAction(buttons, null, 2))));
     }
 
-    private ActionButton homeButton(String label, String command) {\n        return ActionButton.builder(Component.text(label))\n                .width(100)\n                .action(DialogAction.staticAction(ClickEvent.runCommand(command)))\n                .build();\n    }\n\n    private ActionButton button(String label, String command) {
+    private ActionButton homeButton(String label, String command) {
+        return ActionButton.builder(Component.text(label))
+                .width(100)
+                .action(DialogAction.staticAction(ClickEvent.runCommand(command)))
+                .build();
+    }
+
+    private ActionButton button(String label, String command) {
         return ActionButton.builder(Component.text(label))
                 .action(DialogAction.staticAction(ClickEvent.runCommand(command)))
                 .build();
