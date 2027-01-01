@@ -22,7 +22,7 @@ import java.util.*;
 public final class ChamberService implements Listener {
     private static final String WORLD_NAME = "BreezyChamber";
     private static final int MINED_TO_RELEASE = 250;
-    private static final int MIN_X = -10, MAX_X = 9, MIN_Y = 90, MAX_Y = 99, MIN_Z = -10, MAX_Z = 9;
+    private static final int MIN_X = -50, MAX_X = 49, MIN_Y = 100, MAX_Y = 199, MIN_Z = -50, MAX_Z = 49;\n    private static final int WALL_THICKNESS = 3;
     private final JavaPlugin plugin;
     private final File file;
     private final YamlConfiguration data;
@@ -102,7 +102,7 @@ public final class ChamberService implements Listener {
             sender.sendMessage("§a" + target.getName() + " was sent to the X-ray review chamber.");
             target.sendMessage("§c§lBREEZY SMP — X-RAY REVIEW");
             target.sendMessage("§7Review reason: suspected X-ray mining.");
-            target.sendMessage("§7Review: mine 250 obsidian blocks in this separate 20×20×10 chamber.");
+            target.sendMessage("§7Review: mine 250 obsidian blocks in this sealed 100×100×100 chamber with a three-block-thick obsidian shell.");
             target.sendMessage("§7Your original items are secured; ores are removed when released.");
             target.sendMessage("§7You receive an unbreakable Efficiency V / Unbreaking XV pickaxe.");
             target.sendMessage("§aEarly release: mine all 250 blocks. §7No countdown timer.");
@@ -165,18 +165,38 @@ public final class ChamberService implements Listener {
         while (occupied.contains(cell)) cell++;
         return cell;
     }
-    private int cellOriginX(int cell) { return (cell % 10) * 32; }
-    private int cellOriginZ(int cell) { return (cell / 10) * 32; }
+    private int cellOriginX(int cell) { return (cell % 8) * 128; }
+    private int cellOriginZ(int cell) { return (cell / 8) * 128; }
     private Location chamberSpawn(World world, UUID id) {
         int cell = data.getInt("sessions." + id + ".cell", 0);
-        return new Location(world, cellOriginX(cell) + 0.5, 95, cellOriginZ(cell) + 0.5);
+        return new Location(world, cellOriginX(cell), 150, cellOriginZ(cell));
     }
     private void buildRoom(World world, int originX, int originZ) {
-        for (int x = MIN_X; x <= MAX_X; x++) for (int y = MIN_Y; y <= MAX_Y; y++) for (int z = MIN_Z; z <= MAX_Z; z++) {
-            boolean shell = x == MIN_X || x == MAX_X || y == MIN_Y || y == MAX_Y || z == MIN_Z || z == MAX_Z;
-            Block block = world.getBlockAt(originX + x, y, originZ + z);
-            block.setType(shell ? Material.OBSIDIAN : Material.AIR, false);
+        // Build a fully sealed 100x100x100 room with a three-block-thick obsidian shell.
+        // Only shell blocks are touched; the interior remains untouched air.
+        int minX = originX + MIN_X, maxX = originX + MAX_X;
+        int minZ = originZ + MIN_Z, maxZ = originZ + MAX_Z;
+        for (int y = MIN_Y; y < MIN_Y + WALL_THICKNESS; y++)
+            fillLayer(world, minX, maxX, y, minZ, maxZ);
+        for (int y = MAX_Y - WALL_THICKNESS + 1; y <= MAX_Y; y++)
+            fillLayer(world, minX, maxX, y, minZ, maxZ);
+        for (int y = MIN_Y + WALL_THICKNESS; y <= MAX_Y - WALL_THICKNESS; y++) {
+            for (int t = 0; t < WALL_THICKNESS; t++) {
+                for (int x = minX; x <= maxX; x++) {
+                    world.getBlockAt(x, y, minZ + t).setType(Material.OBSIDIAN, false);
+                    world.getBlockAt(x, y, maxZ - t).setType(Material.OBSIDIAN, false);
+                }
+                for (int z = minZ + WALL_THICKNESS; z <= maxZ - WALL_THICKNESS; z++) {
+                    world.getBlockAt(minX + t, y, z).setType(Material.OBSIDIAN, false);
+                    world.getBlockAt(maxX - t, y, z).setType(Material.OBSIDIAN, false);
+                }
+            }
         }
+    }
+    private void fillLayer(World world, int minX, int maxX, int y, int minZ, int maxZ) {
+        for (int x = minX; x <= maxX; x++)
+            for (int z = minZ; z <= maxZ; z++)
+                world.getBlockAt(x, y, z).setType(Material.OBSIDIAN, false);
     }
     private void safeTeleport(Player player, Location location) {
         internalTeleports.add(player.getUniqueId());
