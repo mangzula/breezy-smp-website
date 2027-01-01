@@ -30,7 +30,7 @@ public final class HomesDialogService {
         for (int slot = 0; slot < Math.max(3, limit); slot++) {
             if (slot < homes.size()) {
                 HomeEntry home = homes.get(slot);
-                buttons.add(button(home.name(), "/home manage " + home.name()));
+                buttons.add(homeButton(home.name(), "/home manage " + home.name()));
                 continue;
             }
 
@@ -39,7 +39,7 @@ public final class HomesDialogService {
                 newName = "home" + homeIndex++;
             } while (usedNames.contains(newName));
             usedNames.add(newName);
-            buttons.add(button("New Home", "/sethome " + newName));
+            buttons.add(homeButton("New Home", "/sethome " + newName));
         }
 
         String description = homes.size() + " / " + limit + " homes used";
@@ -56,7 +56,7 @@ public final class HomesDialogService {
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
                                 Component.text(descriptionText, NamedTextColor.GRAY))))
                         .build())
-                // Six compact buttons per row, matching the small home-slot grid reference.
+                // Three small rectangular home buttons per row.
                 .type(DialogType.multiAction(buttons, null, 3))));
     }
 
@@ -97,7 +97,7 @@ public final class HomesDialogService {
                 .type(DialogType.multiAction(buttons, null, 2))));
     }
 
-    private ActionButton button(String label, String command) {
+    private ActionButton homeButton(String label, String command) {\n        return ActionButton.builder(Component.text(label))\n                .width(100)\n                .action(DialogAction.staticAction(ClickEvent.runCommand(command)))\n                .build();\n    }\n\n    private ActionButton button(String label, String command) {
         return ActionButton.builder(Component.text(label))
                 .action(DialogAction.staticAction(ClickEvent.runCommand(command)))
                 .build();
