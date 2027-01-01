@@ -61,7 +61,7 @@ final class FakePlayerNpcService implements Listener {
 
     private void show(Npc npc, Player viewer) {
         try {
-            PacketContainer info = protocol.createPacket(PacketType.Play.Server.PLAYER_INFO_UPDATE);
+            PacketContainer info = protocol.createPacket(PacketType.Play.Server.PLAYER_INFO);
             info.getPlayerInfoActions().write(0, EnumSet.of(
                     EnumWrappers.PlayerInfoAction.ADD_PLAYER,
                     EnumWrappers.PlayerInfoAction.UPDATE_LISTED
