@@ -306,6 +306,15 @@ public final class ChamberService implements Listener {
                 || b.getZ() < originZ + MIN_Z || b.getZ() > originZ + MAX_Z) {
             event.setCancelled(true); return;
         }
+        // Keep the outside skin of the enclosure permanently intact.
+        // Players can mine the inner two shell layers for progress, but can never open an exit.
+        int rx = b.getX() - originX;
+        int rz = b.getZ() - originZ;
+        if (rx == MIN_X || rx == MAX_X || rz == MIN_Z || rz == MAX_Z || b.getY() == MIN_Y || b.getY() == MAX_Y) {
+            event.setCancelled(true);
+            p.sendMessage("§cThe outer chamber wall is reinforced. Mine the inner obsidian layers.");
+            return;
+        }
         String root = "sessions." + id;
         int mined = data.getInt(root + ".mined") + 1;
         data.set(root + ".mined", mined);
