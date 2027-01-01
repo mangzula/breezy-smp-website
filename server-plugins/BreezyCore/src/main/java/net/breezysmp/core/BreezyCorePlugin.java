@@ -3449,57 +3449,33 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean spawnCommand(CommandSender sender, String[] args) {
         if (args.length > 0) {
-            if (!sender.hasPermission("breezycore.bait.admin")) {
-                sender.sendMessage("§cNo permission.");
-                return true;
-            }
+            if (!sender.hasPermission("breezycore.bait.admin")) { sender.sendMessage("§cNo permission."); return true; }
             String type = args[0].toLowerCase(Locale.ROOT);
             Set<String> types = Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply");
-            if (!types.contains(type)) {
-                sender.sendMessage("§cTypes: player, base, spawner, diamonds, vault, netherite, chamber, supply");
-                return true;
-            }
-            int amount = 1;
+            if (!types.contains(type)) { sender.sendMessage("§cTypes: player, base, spawner, diamonds, vault, netherite, chamber, supply"); return true; }
+            boolean oreAmount = type.equals("diamonds") || type.equals("netherite");
+            int amount = oreAmount ? ThreadLocalRandom.current().nextInt(16, 65) : 1;
             Player target = sender instanceof Player p ? p : null;
-            if (type.equals("diamonds")) {
-                amount = ThreadLocalRandom.current().nextInt(16, 65);
+            if (oreAmount) {
                 if (args.length >= 2) {
-                    try {
-                        amount = Integer.parseInt(args[1]);
-                    } catch (NumberFormatException ignored) {
-                        sender.sendMessage("§cDiamond amount must be a number from 1 to 64.");
-                        return true;
-                    }
+                    try { amount = Integer.parseInt(args[1]); }
+                    catch (NumberFormatException ignored) { sender.sendMessage("§cAmount must be a number from 1 to 64."); return true; }
                 }
-                if (amount < 1 || amount > 64 || args.length > 3) {
-                    sender.sendMessage("§cUsage: /spawn diamonds [amount 1-64] [online-player]");
-                    return true;
-                }
+                if (amount < 1 || amount > 64 || args.length > 3) { sender.sendMessage("§cUsage: /spawn " + type + " [amount 1-64] [online-player]"); return true; }
                 if (args.length == 3) target = Bukkit.getPlayerExact(args[2]);
             } else {
-                if (args.length > 2) {
-                    sender.sendMessage("§cUsage: /spawn <player|base|spawner|vault|netherite|chamber|supply> [online-player]");
-                    return true;
-                }
+                if (args.length > 2) { sender.sendMessage("§cUsage: /spawn <player|base|spawner|vault|chamber|supply> [online-player]"); return true; }
                 if (args.length == 2) target = Bukkit.getPlayerExact(args[1]);
             }
-            if (target == null) {
-                sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]");
-                return true;
-            }
-            Location discovery = findBaitLocation(target, type.equals("base") ? 5 : (type.equals("chamber") ? 3 : 2));
-            if (discovery == null) {
-                sender.sendMessage("§cCouldn't find enough clear space to build the " + type + " near " + target.getName() + ".");
-                return true;
-            }
+            if (target == null) { sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]"); return true; }
+            int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount) ? 0 : 2;
+            Location discovery = findBaitLocation(target, radius);
+            if (discovery == null) { sender.sendMessage("§cCouldn't find enough natural space to place the " + type + " near " + target.getName() + "."); return true; }
             boolean built = buildBaitDiscovery(type, discovery, amount);
-            if (!built) {
-                sender.sendMessage("§cThe " + type + " could not be generated because the area is obstructed.");
-                return true;
-            }
+            if (!built) { sender.sendMessage("§cThe " + type + " could not be generated."); return true; }
             recordBaitEvent(target, type, "WORLD_DISCOVERY_BUILT");
-            sender.sendMessage("§aGenerated a real " + type + " discovery near " + target.getName() + ".");
-            if (!sender.equals(target)) target.sendMessage("§eA suspicious " + type + " discovery appeared nearby."); 
+            sender.sendMessage("§aGenerated " + (oreAmount ? amount + " " + (type.equals("diamonds") ? "diamond ore" : "ancient debris") + " block(s)" : "a real " + type + " discovery") + " near " + target.getName() + ".");
+            if (!sender.equals(target)) target.sendMessage("§eA suspicious " + type + " discovery appeared nearby.");
             return true;
         }
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
@@ -3522,7 +3498,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Location base = target.getLocation().clone();
         Vector direction = base.getDirection().setY(0).normalize();
         if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
-        int height = radius == 5 ? 5 : 4;
+        int height = radius == 0 ? 0 : radius == 5 ? 5 : 4;
         int targetY = base.getBlockY();
 
         // Discoveries are intentionally carved into the terrain. Search nearby
@@ -3581,6 +3557,27 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         World world = at.getWorld();
         if (world == null) return false;
         int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
+        if (type.equals("diamonds") || type.equals("netherite")) {
+            Material ore = type.equals("diamonds")
+                    ? (y < 0 ? Material.DEEPSLATE_DIAMOND_ORE : Material.DIAMOND_ORE)
+                    : Material.ANCIENT_DEBRIS;
+            int placed = 0;
+            for (int dx = -3; dx <= 3 && placed < amount; dx++)
+                for (int dz = -3; dz <= 3 && placed < amount; dz++)
+                    for (int dy = 0; dy <= 3 && placed < amount; dy++) {
+                        Block oreBlock = world.getBlockAt(x + dx, y + dy, z + dz);
+                        if (oreBlock.getType().isSolid() && !(oreBlock.getState() instanceof TileState)) {
+                            oreBlock.setType(ore, false);
+                            placed++;
+                        }
+                    }
+            return placed == amount;
+        }
+        if (type.equals("player")) {
+            Block headBlock = world.getBlockAt(x, y, z);
+            headBlock.setType(Material.PLAYER_HEAD, false);
+            return headBlock.getType() == Material.PLAYER_HEAD;
+        }
         if (type.equals("spawner")) {
             Block block = world.getBlockAt(x, y, z);
             block.setType(Material.SPAWNER, true);
@@ -3642,9 +3639,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         List<ItemStack> loot = new ArrayList<>();
         switch(type) {
             case "player" -> { loot.add(new ItemStack(Material.IRON_INGOT,16)); loot.add(new ItemStack(Material.GOLD_INGOT,8)); loot.add(new ItemStack(Material.COOKED_BEEF,16)); loot.add(new ItemStack(Material.ARROW,32)); }
-            case "diamonds" -> loot.add(new ItemStack(Material.DIAMOND, Math.max(1, Math.min(64, amount))));
+            case "diamonds", "netherite" -> { }
             case "vault" -> { loot.add(new ItemStack(Material.GOLD_INGOT,24)); loot.add(new ItemStack(Material.EMERALD,12)); loot.add(new ItemStack(Material.DIAMOND,8)); loot.add(new ItemStack(Material.EXPERIENCE_BOTTLE,16)); }
-            case "netherite" -> { loot.add(new ItemStack(Material.NETHERITE_SCRAP,4)); loot.add(new ItemStack(Material.ANCIENT_DEBRIS,2)); loot.add(new ItemStack(Material.GOLD_INGOT,16)); }
+            case "netherite" -> { }
             case "supply" -> { loot.add(new ItemStack(Material.COOKED_BEEF,24)); loot.add(new ItemStack(Material.GOLDEN_CARROT,16)); loot.add(new ItemStack(Material.ARROW,32)); loot.add(new ItemStack(Material.OAK_PLANKS,32)); loot.add(new ItemStack(Material.TORCH,16)); }
             default -> loot.add(new ItemStack(Material.BREAD,8));
         }
