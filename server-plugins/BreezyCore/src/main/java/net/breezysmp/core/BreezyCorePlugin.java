@@ -3487,14 +3487,44 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]");
                 return true;
             }
+            if (type.equals("spawner")) {
+                Location forward = target.getLocation().clone();
+                Vector direction = forward.getDirection().setY(0).normalize();
+                if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+                Location placeAt = null;
+                for (int distance = 3; distance <= 5 && placeAt == null; distance++) {
+                    Location candidate = forward.clone().add(direction.clone().multiply(distance));
+                    int groundY = target.getWorld().getHighestBlockYAt(candidate);
+                    if (groundY + 1 >= target.getWorld().getMaxHeight()) continue;
+                    Block ground = target.getWorld().getBlockAt(candidate.getBlockX(), groundY, candidate.getBlockZ());
+                    Block spot = target.getWorld().getBlockAt(candidate.getBlockX(), groundY + 1, candidate.getBlockZ());
+                    if (ground.getType().isSolid() && spot.getType().isAir()) placeAt = spot.getLocation();
+                }
+                if (placeAt == null) {
+                    sender.sendMessage("§cCouldn't find a clear spot to place the spawner near " + target.getName() + ".");
+                    return true;
+                }
+                Block spawnerBlock = placeAt.getBlock();
+                spawnerBlock.setType(Material.SPAWNER, false);
+                if (spawnerBlock.getState() instanceof CreatureSpawner spawner) {
+                    spawner.setSpawnedType(org.bukkit.entity.EntityType.ZOMBIE);
+                    spawner.setDelay(200);
+                    spawner.setMinSpawnDelay(200);
+                    spawner.setMaxSpawnDelay(400);
+                    spawner.update(true, false);
+                }
+                recordBaitEvent(target, type, "SPAWNER_PLACED");
+                sender.sendMessage("§aPlaced the spawner at " + target.getName() + "'s location.");
+                if (!sender.equals(target)) target.sendMessage("§eA suspicious spawner appeared nearby.");
+                return true;
+            }
             ItemStack bait = createBaitItem(type, amount);
-            // Place the bait clearly in front of the target and keep it out of their inventory.
             Location dropLocation = target.getLocation().clone()
                     .add(target.getLocation().getDirection().normalize().multiply(3.5))
                     .add(0.0, 0.75, 0.0);
             org.bukkit.entity.Item dropped = target.getWorld().dropItem(dropLocation, bait);
             dropped.setPickupDelay(200);
-            dropped.setVelocity(new org.bukkit.util.Vector(0.0, 0.0, 0.0));
+            dropped.setVelocity(new Vector(0.0, 0.0, 0.0));
             recordBaitEvent(target, type, "SPAWNED_AT_LOCATION");
             sender.sendMessage("§aSpawned " + type + " bait at " + target.getName() + "'s location"
                     + (type.equals("diamonds") ? " (fake amount: " + amount + ")." : "."));

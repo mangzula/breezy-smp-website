@@ -589,7 +589,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "BREEZE" -> "§3[BREEZE] ";
             default -> "§7[MEMBER] ";
         };
-        player.setPlayerListName(prefix + "§f" + player.getName());
+        String styledName = prefix.replace("[", "").replace("] ", " §8┃ ") + "§f" + player.getName();
+        player.setPlayerListName(styledName);
+        player.setDisplayName(styledName);
         player.setPlayerListOrder(order);
     }
 
