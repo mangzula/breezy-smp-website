@@ -3486,7 +3486,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         };
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text(title.replace("§c§l", "").replace("§6§l", "").replace("§5§l", "")));
+        meta.displayName(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(title));
         meta.setLore(List.of("§8Unverified discovery", "§7Marked for temporary review", "§cExpires in 5 minutes"));
         meta.getPersistentDataContainer().set(baitTypeKey, PersistentDataType.STRING, type);
         meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 300_000L);
@@ -3595,6 +3595,31 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         event.setCancelled(true);
         recordBaitEvent(event.getPlayer(), type, "PLACE_ATTEMPT");
         event.getPlayer().sendMessage("§cThis discovery cannot be placed.");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitInventoryMove(InventoryClickEvent event) {
+        String type = baitType(event.getCurrentItem());
+        if (type == null) type = baitType(event.getCursor());
+        if (type == null) return;
+        if (event.getAction() == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
+                || (event.getClickedInventory() != null
+                && event.getClickedInventory().getType() != org.bukkit.event.inventory.InventoryType.PLAYER)) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player)
+                recordBaitEvent(player, type, "CONTAINER_MOVE_ATTEMPT");
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        String type = baitType(event.getOldCursor());
+        if (type == null) return;
+        if (event.getInventory().getType() != org.bukkit.event.inventory.InventoryType.PLAYER) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player)
+                recordBaitEvent(player, type, "CONTAINER_DRAG_ATTEMPT");
+        }
     }
 
     private boolean tpaCommand(CommandSender sender, String[] args) {
