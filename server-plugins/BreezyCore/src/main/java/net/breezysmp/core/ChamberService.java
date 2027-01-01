@@ -96,9 +96,15 @@ public final class ChamberService implements Listener {
             if (sender instanceof Player staff) safeTeleport(staff, chamberSpawn(world).clone().add(2, 0, 0));
             sender.sendMessage("§a" + target.getName() + " was sent to the X-ray review chamber.");
             target.sendMessage("§c§lBREEZY SMP — X-RAY REVIEW");
-            target.sendMessage("§7Staff will explain the evidence, punishment, and appeal process here.");
-            target.sendMessage("§eMine 250 obsidian blocks inside the chamber for early release.");
-            target.sendMessage("§7Appeal with §f/chamber appeal <reason>§7. Teleports and pearls are disabled.");
+            target.sendMessage("§7Review reason: suspected X-ray mining.");
+            target.sendMessage("§7Punishment: mine 250 obsidian blocks in this separate review dimension.");
+            target.sendMessage("§aEarly release: mine all 250 blocks. §7No countdown timer.");
+            target.sendMessage("§eAppeal: §f/chamber appeal <reason> §7— staff can review your appeal.");
+            target.sendMessage("§cTeleports, pearls, portals, and other escape routes are disabled.");
+            if (sender instanceof Player staff) {
+                staff.sendMessage("§6CASE BRIEF §7— Explain the X-ray evidence, the 250-obsidian review, and the appeal command.");
+                staff.sendMessage("§7Player: §f" + target.getName() + " §8| §7Appeal review: §f/chamber appeals");
+            }
             return true;
         }
         if (sub.equals("visit")) {
