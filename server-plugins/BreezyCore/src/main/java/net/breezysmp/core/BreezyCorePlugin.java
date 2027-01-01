@@ -103,6 +103,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final SettingsDialogService settingsDialogs = new SettingsDialogService();
     private final TeleportConfirmationGuiService teleportConfirmationGuis = new TeleportConfirmationGuiService();
     private ChamberService chamberService;
+    private FakePlayerNpcService fakePlayerNpcs;
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -389,6 +390,12 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
+        if (Bukkit.getPluginManager().isPluginEnabled("ProtocolLib")) {
+            fakePlayerNpcs = new FakePlayerNpcService(this);
+            Bukkit.getPluginManager().registerEvents(fakePlayerNpcs, this);
+        } else {
+            getLogger().warning("ProtocolLib is unavailable; /spawn player fake NPCs are disabled.");
+        }
         chamberService = new ChamberService(this);
         chamberService.enable();
         Bukkit.getPluginManager().registerEvents(chamberService, this);
@@ -403,6 +410,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (fakePlayerNpcs != null) fakePlayerNpcs.removeAll();
         if (inventoryService != null) inventoryService.save();
         if (progress != null) progress.save();
         if (crates != null) crates.save();
@@ -748,6 +756,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        if (fakePlayerNpcs != null) fakePlayerNpcs.showTo(event.getPlayer());
         applyStoreRank(event.getPlayer());
         if (!balances.containsKey(uuid)) {
             balances.put(uuid, startingBalance);
@@ -3468,6 +3477,22 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (args.length == 2) target = Bukkit.getPlayerExact(args[1]);
             }
             if (target == null) { sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]"); return true; }
+            if (type.equals("player")) {
+                if (fakePlayerNpcs == null) {
+                    sender.sendMessage("§cFake player NPCs require ProtocolLib to be installed and enabled.");
+                    return true;
+                }
+                Location npcLocation = findBaitPlayerLocation(target);
+                if (npcLocation == null) {
+                    sender.sendMessage("§cCouldn't find safe natural ground for a fake player near " + target.getName() + ".");
+                    return true;
+                }
+                fakePlayerNpcs.spawn(npcLocation, target);
+                recordBaitEvent(target, type, "FAKE_PLAYER_NPC_SPAWNED");
+                sender.sendMessage("§aSpawned a fake player NPC near " + target.getName() + ".");
+                if (!sender.equals(target)) target.sendMessage("§eSomeone appeared nearby.");
+                return true;
+            }
             int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount) ? 0 : 2;
             Location discovery = findBaitLocation(target, radius);
             if (discovery == null) { sender.sendMessage("§cCouldn't find enough natural space to place the " + type + " near " + target.getName() + "."); return true; }
@@ -3492,6 +3517,42 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("Teleported to spawn.");
         }, 60L);
         return true;
+    }
+
+    private Location findBaitPlayerLocation(Player target) {
+        Location base = target.getLocation();
+        Vector direction = base.getDirection().setY(0).normalize();
+        if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+        World world = target.getWorld();
+        for (int verticalOffset : new int[]{0, 1, -1, 2, -2, 3, -3}) {
+            int y = base.getBlockY() + verticalOffset;
+            if (y <= world.getMinHeight() || y + 1 >= world.getMaxHeight()) continue;
+            for (int distance = 7; distance <= 12; distance++) {
+                Location candidate = base.clone().add(direction.clone().multiply(distance));
+                int x = candidate.getBlockX(), z = candidate.getBlockZ();
+                Block floor = world.getBlockAt(x, y - 1, z);
+                Block feet = world.getBlockAt(x, y, z);
+                Block head = world.getBlockAt(x, y + 1, z);
+                if (!isNaturalNpcTerrain(floor) || !isNaturalNpcTerrain(feet) || !isNaturalNpcTerrain(head)) continue;
+                if (!floor.getType().isSolid() || floor.isLiquid()) continue;
+                if (feet.getState() instanceof TileState || head.getState() instanceof TileState) continue;
+                feet.setType(Material.AIR, false);
+                head.setType(Material.AIR, false);
+                return new Location(world, x + 0.5, y, z + 0.5, base.getYaw(), 0);
+            }
+        }
+        return null;
+    }
+
+    private boolean isNaturalNpcTerrain(Block block) {
+        Material material = block.getType();
+        return material.isAir() || material == Material.STONE || material == Material.DEEPSLATE
+                || material == Material.TUFF || material == Material.ANDESITE || material == Material.DIORITE
+                || material == Material.GRANITE || material == Material.DIRT || material == Material.COARSE_DIRT
+                || material == Material.ROOTED_DIRT || material == Material.GRAVEL || material == Material.SAND
+                || material == Material.RED_SAND || material == Material.SANDSTONE || material == Material.RED_SANDSTONE
+                || material == Material.NETHERRACK || material == Material.BASALT || material == Material.BLACKSTONE
+                || material == Material.END_STONE;
     }
 
     private Location findBaitLocation(Player target, int radius) {
@@ -3573,11 +3634,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
             return placed == amount;
         }
-        if (type.equals("player")) {
-            Block headBlock = world.getBlockAt(x, y, z);
-            headBlock.setType(Material.PLAYER_HEAD, false);
-            return headBlock.getType() == Material.PLAYER_HEAD;
-        }
+        if (type.equals("player")) return false;
         if (type.equals("spawner")) {
             Block block = world.getBlockAt(x, y, z);
             block.setType(Material.SPAWNER, true);
