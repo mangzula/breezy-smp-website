@@ -139,7 +139,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
-                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply")); }
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "supply")); }
                 case "bait" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("logs", "clear", "spawn")); }
                 case "chamber" -> { if (sender.hasPermission("breezycore.chamber")) choices.addAll(List.of("start", "visit", "status", "release", "appeals")); else choices.add("appeal"); }
                 case "sell" -> { }
@@ -183,7 +183,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
-                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "supply").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
                 case "chamber" -> { if (sender.hasPermission("breezycore.chamber") && Set.of("start", "visit", "status", "release").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
                 case "bait" -> {
                     if (sender.hasPermission("breezycore.bait.admin")) {
