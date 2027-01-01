@@ -467,7 +467,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             }
             case "stafflist" -> {
                 p.sendMessage("§6Online staff:");
-                for(Player q:Bukkit.getOnlinePlayers()) if(hasStaffPermission(q.getUniqueId(),"staff.chat"))
+                for(Player q:Bukkit.getOnlinePlayers()) if(!q.hasMetadata("breezystaff-supervanish") && hasStaffPermission(q.getUniqueId(),"staff.chat"))
                     p.sendMessage("§e"+q.getName()+" §7"+role(q.getUniqueId()));
             }
             case "staffstats", "stafflogs" -> {

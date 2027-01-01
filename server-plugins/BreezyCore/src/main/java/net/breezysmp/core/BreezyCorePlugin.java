@@ -110,7 +110,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         String cmd = command.getName().toLowerCase(Locale.ROOT);
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         List<String> choices = new ArrayList<>();
-        Runnable players = () -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
+        Runnable players = () -> Bukkit.getOnlinePlayers().stream()
+                .filter(p -> !p.hasMetadata("breezystaff-supervanish"))
+                .forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
                 case "bounties" -> { choices.add("list"); players.run(); }
