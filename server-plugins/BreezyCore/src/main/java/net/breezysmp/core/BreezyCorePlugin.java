@@ -3488,14 +3488,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             ItemStack bait = createBaitItem(type, amount);
-            if (!giveItemSafely(target, bait)) {
-                sender.sendMessage("§c" + target.getName() + " needs inventory space.");
-                return true;
-            }
-            recordBaitEvent(target, type, "ISSUED");
-            sender.sendMessage("§aIssued a 5-minute " + type + " bait to " + target.getName()
+            target.getWorld().dropItemNaturally(target.getLocation(), bait);
+            recordBaitEvent(target, type, "SPAWNED_AT_LOCATION");
+            sender.sendMessage("§aSpawned a 5-minute " + type + " bait at " + target.getName() + "'s location"
                     + (type.equals("diamonds") ? " (fake amount: " + amount + ")." : "."));
-            if (!sender.equals(target)) target.sendMessage("§eA suspicious discovery appeared in your inventory.");
+            if (!sender.equals(target)) target.sendMessage("§eA suspicious discovery appeared at your location.");
             return true;
         }
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
