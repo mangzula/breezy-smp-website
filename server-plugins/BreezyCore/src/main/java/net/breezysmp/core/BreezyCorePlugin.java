@@ -3488,16 +3488,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             ItemStack bait = createBaitItem(type, amount);
-            // Drop the discovery visibly in front of the target instead of inside their pickup hitbox.
-            // A short pickup delay prevents the target from instantly collecting it.
+            // Place the bait clearly in front of the target and keep it out of their inventory.
             Location dropLocation = target.getLocation().clone()
-                    .add(target.getLocation().getDirection().normalize().multiply(1.25))
-                    .add(0.0, 0.25, 0.0);
+                    .add(target.getLocation().getDirection().normalize().multiply(3.5))
+                    .add(0.0, 0.75, 0.0);
             org.bukkit.entity.Item dropped = target.getWorld().dropItem(dropLocation, bait);
-            dropped.setPickupDelay(40);
-            dropped.setVelocity(new org.bukkit.util.Vector(0.0, 0.08, 0.0));
+            dropped.setPickupDelay(200);
+            dropped.setVelocity(new org.bukkit.util.Vector(0.0, 0.0, 0.0));
             recordBaitEvent(target, type, "SPAWNED_AT_LOCATION");
-            sender.sendMessage("§aSpawned a 5-minute " + type + " bait at " + target.getName() + "'s location"
+            sender.sendMessage("§aSpawned " + type + " bait at " + target.getName() + "'s location"
                     + (type.equals("diamonds") ? " (fake amount: " + amount + ")." : "."));
             if (!sender.equals(target)) target.sendMessage("§eA suspicious discovery appeared at your location.");
             return true;
@@ -3508,13 +3507,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (spawnWorld == null && !Bukkit.getWorlds().isEmpty()) spawnWorld = Bukkit.getWorlds().get(0);
         if (spawnWorld == null) { player.sendMessage("The server spawn world is unavailable."); return true; }
         Location destination = spawnWorld.getSpawnLocation();
-        player.sendMessage("Teleporting to spawn in 3 seconds. Don't enter combat.");
-        Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (!player.isOnline()) return;
-            if (inCombat(player)) { player.sendMessage("Teleport cancelled: you are combat-tagged."); return; }
-            player.teleport(destination);
-            player.sendMessage("Teleported to spawn.");
-        }, 60L);
+        player.teleport(destination);
+        player.sendMessage("Teleported to spawn.");
         return true;
     }
 
@@ -3561,10 +3555,8 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "spawner" -> lore.add("§7Possible ancient spawner");
             default -> lore.add("§7Marked for temporary review");
         }
-        lore.add("§cExpires in 5 minutes");
         meta.setLore(lore);
         meta.getPersistentDataContainer().set(baitTypeKey, PersistentDataType.STRING, type);
-        meta.getPersistentDataContainer().set(toolExpiryKey, PersistentDataType.LONG, System.currentTimeMillis() + 300_000L);
         item.setItemMeta(meta);
         return item;
     }
