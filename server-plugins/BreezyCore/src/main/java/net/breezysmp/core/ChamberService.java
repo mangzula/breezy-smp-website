@@ -54,6 +54,15 @@ public final class ChamberService implements Listener {
             Player p = Bukkit.getPlayer(id);
             if (p != null) Bukkit.getScheduler().runTask(plugin, () -> sendToChamber(p));
         }
+        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            for (UUID id : active) {
+                Player p = Bukkit.getPlayer(id);
+                if (p != null) {
+                    p.setFoodLevel(20);
+                    p.setSaturation(20.0f);
+                }
+            }
+        }, 20L, 20L);
     }
 
     public boolean command(CommandSender sender, String[] args) {
@@ -185,6 +194,10 @@ public final class ChamberService implements Listener {
             fillLayer(world, minX, maxX, y, minZ, maxZ);
         for (int y = MAX_Y - WALL_THICKNESS + 1; y <= MAX_Y; y++)
             fillLayer(world, minX, maxX, y, minZ, maxZ);
+        // Small solid landing area directly beneath the spawn point.
+        for (int x = originX - 7; x <= originX + 7; x++)
+            for (int z = originZ - 7; z <= originZ + 7; z++)
+                world.getBlockAt(x, 149, z).setType(Material.OBSIDIAN, false);
         for (int y = MIN_Y + WALL_THICKNESS; y <= MAX_Y - WALL_THICKNESS; y++) {
             for (int t = 0; t < WALL_THICKNESS; t++) {
                 for (int x = minX; x <= maxX; x++) {
@@ -234,6 +247,14 @@ public final class ChamberService implements Listener {
         pickaxe.addUnsafeEnchantment(Enchantment.EFFICIENCY, 5);
         pickaxe.addUnsafeEnchantment(Enchantment.UNBREAKING, 15);
         player.getInventory().setItem(0, pickaxe);
+        ItemStack boots = new ItemStack(Material.DIAMOND_BOOTS);
+        ItemMeta bootsMeta = boots.getItemMeta();
+        bootsMeta.setUnbreakable(true);
+        boots.setItemMeta(bootsMeta);
+        boots.addUnsafeEnchantment(Enchantment.FEATHER_FALLING, 4);
+        player.getInventory().setBoots(boots);
+        player.setFoodLevel(20);
+        player.setSaturation(20.0f);
         player.updateInventory();
     }
     private boolean isOre(ItemStack item) {
