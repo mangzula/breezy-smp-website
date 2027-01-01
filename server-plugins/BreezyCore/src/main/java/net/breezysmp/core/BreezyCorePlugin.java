@@ -3698,7 +3698,6 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "player" -> { loot.add(new ItemStack(Material.IRON_INGOT,16)); loot.add(new ItemStack(Material.GOLD_INGOT,8)); loot.add(new ItemStack(Material.COOKED_BEEF,16)); loot.add(new ItemStack(Material.ARROW,32)); }
             case "diamonds", "netherite" -> { }
             case "vault" -> { loot.add(new ItemStack(Material.GOLD_INGOT,24)); loot.add(new ItemStack(Material.EMERALD,12)); loot.add(new ItemStack(Material.DIAMOND,8)); loot.add(new ItemStack(Material.EXPERIENCE_BOTTLE,16)); }
-            case "netherite" -> { }
             case "supply" -> { loot.add(new ItemStack(Material.COOKED_BEEF,24)); loot.add(new ItemStack(Material.GOLDEN_CARROT,16)); loot.add(new ItemStack(Material.ARROW,32)); loot.add(new ItemStack(Material.OAK_PLANKS,32)); loot.add(new ItemStack(Material.TORCH,16)); }
             default -> loot.add(new ItemStack(Material.BREAD,8));
         }
