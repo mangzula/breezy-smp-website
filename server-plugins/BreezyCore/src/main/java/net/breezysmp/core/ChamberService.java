@@ -11,6 +11,8 @@ import org.bukkit.event.block.*;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -20,7 +22,7 @@ import java.util.*;
 public final class ChamberService implements Listener {
     private static final String WORLD_NAME = "BreezyChamber";
     private static final int MINED_TO_RELEASE = 250;
-    private static final int MIN_X = -5, MAX_X = 5, MIN_Y = 95, MAX_Y = 105, MIN_Z = -5, MAX_Z = 5;
+    private static final int MIN_X = -10, MAX_X = 9, MIN_Y = 90, MAX_Y = 99, MIN_Z = -10, MAX_Z = 9;
     private final JavaPlugin plugin;
     private final File file;
     private final YamlConfiguration data;
@@ -81,6 +83,7 @@ public final class ChamberService implements Listener {
             Player target = Bukkit.getPlayerExact(args[1]);
             if (target == null) { sender.sendMessage("§cThat player must be online."); return true; }
             if (active.contains(target.getUniqueId())) { sender.sendMessage("§cThat player is already in the chamber."); return true; }
+            if (!active.isEmpty()) { sender.sendMessage("§cThe chamber is currently occupied. Finish or release the current case first."); return true; }
             World world = chamberWorld();
             if (world == null) { sender.sendMessage("§cThe chamber dimension could not be loaded."); return true; }
             buildRoom(world);
@@ -89,15 +92,18 @@ public final class ChamberService implements Listener {
             data.set(root + ".started", System.currentTimeMillis());
             data.set(root + ".mined", 0);
             data.set(root + ".world", WORLD_NAME);
+            saveInventory(target);
             active.add(target.getUniqueId());
             save();
-            clearEscapeItems(target);
+            stripInventory(target);
             sendToChamber(target);
             if (sender instanceof Player staff) safeTeleport(staff, chamberSpawn(world).clone().add(2, 0, 0));
             sender.sendMessage("§a" + target.getName() + " was sent to the X-ray review chamber.");
             target.sendMessage("§c§lBREEZY SMP — X-RAY REVIEW");
             target.sendMessage("§7Review reason: suspected X-ray mining.");
-            target.sendMessage("§7Punishment: mine 250 obsidian blocks in this separate review dimension.");
+            target.sendMessage("§7Review: mine 250 obsidian blocks in this separate 20×20×10 chamber.");
+            target.sendMessage("§7Your original items are secured; ores are removed when released.");
+            target.sendMessage("§7You receive an unbreakable Efficiency V / Unbreaking XV pickaxe.");
             target.sendMessage("§aEarly release: mine all 250 blocks. §7No countdown timer.");
             target.sendMessage("§eAppeal: §f/chamber appeal <reason> §7— staff can review your appeal.");
             target.sendMessage("§cTeleports, pearls, portals, and other escape routes are disabled.");
@@ -169,19 +175,60 @@ public final class ChamberService implements Listener {
         World world = chamberWorld();
         if (world == null) return;
         safeTeleport(player, chamberSpawn(world));
-        clearEscapeItems(player);
+        stripInventory(player);
     }
-    private void clearEscapeItems(Player player) {
-        for (int i = 0; i < player.getInventory().getSize(); i++) {
-            ItemStack item = player.getInventory().getItem(i);
-            if (item != null && item.getType() == Material.ENDER_PEARL) player.getInventory().setItem(i, null);
-        }
+    private void saveInventory(Player player) {
+        String root = "sessions." + player.getUniqueId() + ".inventory";
+        data.set(root + ".storage", Arrays.asList(player.getInventory().getStorageContents()));
+        data.set(root + ".armor", Arrays.asList(player.getInventory().getArmorContents()));
+        data.set(root + ".offhand", player.getInventory().getItemInOffHand());
+        save();
+    }
+    private void stripInventory(Player player) {
+        player.getInventory().clear();
+        player.getInventory().setArmorContents(new ItemStack[4]);
+        player.getInventory().setItemInOffHand(null);
+        ItemStack pickaxe = new ItemStack(Material.DIAMOND_PICKAXE);
+        ItemMeta meta = pickaxe.getItemMeta();
+        meta.setDisplayName("§b§lChamber Breaker");
+        meta.setLore(List.of("§7Breezy SMP X-ray Review Tool", "§8Unbreakable • Efficiency V • Unbreaking XV"));
+        meta.setUnbreakable(true);
+        pickaxe.setItemMeta(meta);
+        pickaxe.addUnsafeEnchantment(Enchantment.EFFICIENCY, 5);
+        pickaxe.addUnsafeEnchantment(Enchantment.UNBREAKING, 15);
+        player.getInventory().setItem(0, pickaxe);
+        player.updateInventory();
+    }
+    private boolean isOre(ItemStack item) {
+        if (item == null) return false;
+        String name = item.getType().name();
+        return name.endsWith("_ORE") || name.startsWith("RAW_")
+                || Set.of("DIAMOND", "EMERALD", "LAPIS_LAZULI", "REDSTONE", "COAL",
+                "COPPER_INGOT", "IRON_INGOT", "GOLD_INGOT", "NETHERITE_INGOT").contains(name);
+    }
+    private void restoreInventory(Player player, UUID id) {
+        String root = "sessions." + id + ".inventory";
+        List<?> storage = data.getList(root + ".storage", List.of());
+        List<?> armor = data.getList(root + ".armor", List.of());
+        player.getInventory().clear();
+        ItemStack[] contents = new ItemStack[player.getInventory().getStorageContents().length];
+        for (int i = 0; i < Math.min(contents.length, storage.size()); i++)
+            if (storage.get(i) instanceof ItemStack item && !isOre(item)) contents[i] = item;
+        player.getInventory().setStorageContents(contents);
+        ItemStack[] armorContents = new ItemStack[4];
+        for (int i = 0; i < Math.min(armorContents.length, armor.size()); i++)
+            if (armor.get(i) instanceof ItemStack item && !isOre(item)) armorContents[i] = item;
+        player.getInventory().setArmorContents(armorContents);
+        Object offhand = data.get(root + ".offhand");
+        if (offhand instanceof ItemStack item && !isOre(item)) player.getInventory().setItemInOffHand(item);
+        player.updateInventory();
     }
     private void release(UUID id, String message) {
+        Player player = Bukkit.getPlayer(id);
+        if (player != null) restoreInventory(player, id);
         active.remove(id);
         data.set("sessions." + id, null);
         save();
-        Player player = Bukkit.getPlayer(id);
         if (player != null) {
             World world = Bukkit.getWorld(plugin.getConfig().getString("spawn-world", "world"));
             if (world == null && !Bukkit.getWorlds().isEmpty()) world = Bukkit.getWorlds().get(0);
@@ -230,7 +277,8 @@ public final class ChamberService implements Listener {
         data.set(root + ".mined", mined);
         save();
         if (mined == 50 || mined == 100 || mined == 150 || mined == 200) {
-            p.sendTitle("§6" + mined + " / " + MINED_TO_RELEASE, "§7Keep mining to earn early release", 5, 35, 10);
+            p.sendTitle("§6" + mined + " / " + MINED_TO_RELEASE, "§7Case file updated • keep going", 5, 35, 10);
+            p.sendMessage("§bCASE FILE §7» Your mining progress has been logged for staff review.");
         }
         if (mined >= MINED_TO_RELEASE) {
             p.sendTitle("§a§lCHAMBER CLEARED", "§7You mined 250 obsidian. Early release earned.", 5, 50, 15);
@@ -246,6 +294,13 @@ public final class ChamberService implements Listener {
         if (active.contains(event.getPlayer().getUniqueId()) && event.getItem() != null
                 && (event.getItem().getType() == Material.CHORUS_FRUIT || event.getItem().getType() == Material.ENDER_PEARL))
             event.setCancelled(true);
+    }
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPortal(PlayerPortalEvent event) {
+        if (active.contains(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage("§cPortals are disabled in the chamber.");
+        }
     }
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
