@@ -102,6 +102,7 @@ import com.google.gson.JsonParser;
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final SettingsDialogService settingsDialogs = new SettingsDialogService();
     private final TeleportConfirmationGuiService teleportConfirmationGuis = new TeleportConfirmationGuiService();
+    private ChamberService chamberService;
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -140,6 +141,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
                 case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply")); }
                 case "bait" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("logs", "clear", "spawn")); }
+                case "chamber" -> { if (sender.hasPermission("breezycore.chamber")) choices.addAll(List.of("start", "visit", "status", "release", "appeals")); else choices.add("appeal"); }
                 case "sell" -> { }
                 default -> { }
             }
@@ -182,6 +184,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
                 case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "chamber" -> { if (sender.hasPermission("breezycore.chamber") && Set.of("start", "visit", "status", "release").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
                 case "bait" -> {
                     if (sender.hasPermission("breezycore.bait.admin")) {
                         if (args[0].equalsIgnoreCase("spawn"))
@@ -386,6 +389,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
+        chamberService = new ChamberService(this);
+        chamberService.enable();
+        Bukkit.getPluginManager().registerEvents(chamberService, this);
         Bukkit.getPluginManager().registerEvents(new PistonCompatibilityService(), this);
         Bukkit.getPluginManager().registerEvents(new RedstoneSoundMuteService(this), this);
         Bukkit.getScheduler().runTaskTimer(this, this::syncInvisibleTabList, 10L, 10L);
@@ -1909,6 +1915,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "delhome" -> deleteHomeCommand(sender, args);
             case "spawn" -> spawnCommand(sender, args);
             case "bait" -> baitCommand(sender, args);
+            case "chamber" -> chamberService.command(sender, args);
             case "rtp" -> rtpCommand(sender);
             case "tpa" -> tpaCommand(sender, args);
             case "tpahere" -> tpaHereCommand(sender, args);
