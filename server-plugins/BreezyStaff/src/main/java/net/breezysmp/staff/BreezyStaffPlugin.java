@@ -37,6 +37,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
     private final java.util.Map<UUID, PermissionAttachment> coreAdminAttachments = new java.util.HashMap<>();
+    private final java.util.Map<UUID, Integer> invseeSyncTasks = new java.util.HashMap<>();
 
     @Override
     public void onEnable() {
@@ -71,6 +72,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         save(audit, auditFile);
         save(punishments, punishmentsFile);
         save(reports, reportsFile);
+        for (int taskId : invseeSyncTasks.values()) Bukkit.getScheduler().cancelTask(taskId);
+        invseeSyncTasks.clear();
         for (UUID uuid : vanished) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
@@ -833,9 +836,30 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /invsee <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        Integer previousTask = invseeSyncTasks.remove(actor.getUniqueId());
+        if (previousTask != null) Bukkit.getScheduler().cancelTask(previousTask);
         actor.openInventory(target.getInventory());
-        log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened player inventory");
+        int taskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, () -> {
+            if (!actor.isOnline() || !target.isOnline()
+                    || actor.getOpenInventory().getTopInventory() != target.getInventory()) {
+                Integer running = invseeSyncTasks.remove(actor.getUniqueId());
+                if (running != null) Bukkit.getScheduler().cancelTask(running);
+                return;
+            }
+            // Refresh both clients so staff see live changes and the target sees staff edits immediately.
+            actor.updateInventory();
+            target.updateInventory();
+        }, 1L, 2L);
+        invseeSyncTasks.put(actor.getUniqueId(), taskId);
+        log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened live editable player inventory");
         return true;
+    }
+
+    @EventHandler
+    public void onInvseeClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player actor)) return;
+        Integer taskId = invseeSyncTasks.remove(actor.getUniqueId());
+        if (taskId != null) Bukkit.getScheduler().cancelTask(taskId);
     }
 
 
