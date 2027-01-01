@@ -3906,10 +3906,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean tpaCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (requester.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("§cDisable /supervanish before using teleport requests."); return true; }
         if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
         if (args.length != 1) { requester.sendMessage("Usage: /tpa <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
-        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (target == null || target.equals(requester) || target.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("That player is unavailable."); return true; }
         if (!social.getBoolean("settings." + target.getUniqueId() + ".tpa-enabled", true)) {
             requester.sendMessage("That player is not accepting teleport requests."); return true;
         }
@@ -3929,10 +3930,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean tpaHereCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (requester.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("§cDisable /supervanish before using teleport requests."); return true; }
         if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
         if (args.length != 1) { requester.sendMessage("Usage: /tpahere <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
-        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (target == null || target.equals(requester) || target.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("That player is unavailable."); return true; }
         if (!social.getBoolean("settings." + target.getUniqueId() + ".tpa-enabled", true)) {
             requester.sendMessage("That player is not accepting teleport requests."); return true;
         }
@@ -3960,7 +3962,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         Player requester = Bukkit.getPlayer(request.requester());
-        if (requester == null || inCombat(requester)) {
+        if (requester == null || requester.hasMetadata("breezystaff-supervanish") || inCombat(requester)) {
             target.sendMessage("The requester is unavailable or combat-tagged.");
             return;
         }

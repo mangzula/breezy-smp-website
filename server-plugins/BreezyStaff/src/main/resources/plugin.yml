@@ -49,6 +49,9 @@ commands:
   vanish:
     description: Toggle staff vanish.
     usage: /vanish
+  supervanish:
+    description: Toggle complete admin invisibility.
+    usage: /supervanish
   ban:
     description: Temporarily or permanently ban a player.
     usage: /ban <player> <duration|perm> <reason>
@@ -78,9 +81,11 @@ commands:
     description: Teleport to an online player.
     usage: /stafftp <player>
   staffspec:
-    description: Enter staff spectator mode.
+    description: Enter staff spectator mode (Sr Mod+).
+  staffcreative:
+    description: Enter staff creative mode (Sr Mod+).
   staffsurvival:
-    description: Return to survival mode.
+    description: Return to survival mode (Sr Mod+).
   report:
     description: Submit a report to Breezy SMP staff.
     usage: /report <player> <reason>

@@ -36,6 +36,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private YamlConfiguration punishments;
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
+    private final Set<UUID> superVanished = new HashSet<>();
     private final java.util.Map<UUID, PermissionAttachment> coreAdminAttachments = new java.util.HashMap<>();
     private final java.util.Map<UUID, Integer> invseeSyncTasks = new java.util.HashMap<>();
 
@@ -76,8 +77,13 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         invseeSyncTasks.clear();
         for (UUID uuid : vanished) {
             Player player = Bukkit.getPlayer(uuid);
+            if (player != null) for (Player viewer : Bukkit.getOnlinePlayers()) viewer.showPlayer(this, player);
+        }
+        for (UUID uuid : superVanished) {
+            Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
-                for (Player viewer : Bukkit.getOnlinePlayers()) viewer.showPlayer(this, player);
+                player.removeMetadata("breezystaff-supervanish", this);
+                for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(player)) viewer.showPlayer(this, player);
             }
         }
     }
@@ -94,9 +100,15 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         applyChamberPermission(joining);
         for (UUID uuid : vanished) {
             Player hidden = Bukkit.getPlayer(uuid);
-            if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) {
-                joining.hidePlayer(this, hidden);
-            }
+            if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) joining.hidePlayer(this, hidden);
+        }
+        for (UUID uuid : superVanished) {
+            Player hidden = Bukkit.getPlayer(uuid);
+            if (hidden != null) joining.hidePlayer(this, hidden);
+        }
+        if (superVanished.contains(joining.getUniqueId())) {
+            joining.setMetadata("breezystaff-supervanish", new org.bukkit.metadata.FixedMetadataValue(this, true));
+            for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(joining)) viewer.hidePlayer(this, joining);
         }
     }
 
@@ -266,6 +278,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "staffchat" -> staffChat(sender, args);
             case "announce" -> announceCommand(sender, args);
             case "vanish" -> vanish(sender);
+            case "supervanish" -> superVanish(sender);
             case "ban" -> banCommand(sender, args);
             case "unban" -> unbanCommand(sender, args);
             case "kick" -> kickCommand(sender, args);
@@ -277,6 +290,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "invsee" -> inventoryCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
             case "staffspec" -> staffGameMode(sender, GameMode.SPECTATOR);
+            case "staffcreative" -> staffGameMode(sender, GameMode.CREATIVE);
             case "staffsurvival" -> staffGameMode(sender, GameMode.SURVIVAL);
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender);
@@ -381,6 +395,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 {"/ecsee <player>", "Inspect a player's Ender Chest", "moderation.inventory"},
                 {"/stafftp <player>", "Teleport to a player", "moderation.teleport"},
                 {"/staffspec", "Enter staff spectator mode", "staff.gamemode"},
+                {"/staffcreative", "Enter staff creative mode", "staff.gamemode"},
                 {"/staffsurvival", "Return to survival mode", "staff.gamemode"}
         });
         sendStaffCommandGroup(player, "REPORTS & HISTORY", new String[][]{
@@ -561,21 +576,6 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             else if (player.hasPermission("breezy.rank.gust")) rank = "GUST";
             else if (player.hasPermission("breezy.rank.breeze")) rank = "BREEZE";
         }
-        // Higher values are placed higher in the tab list. Keep every value positive
-        // (Paper requires a positive player-list order).
-        int order = switch (rank) {
-            case "OWNER" -> 100;
-            case "CO_OWNER" -> 90;
-            case "ADMIN" -> 80;
-            case "SR_MOD" -> 70;
-            case "JR_MOD" -> 60;
-            case "MOD", "MODERATOR" -> 50;
-            case "HELPER" -> 40;
-            case "STORM" -> 30;
-            case "GUST" -> 20;
-            case "BREEZE" -> 10;
-            default -> 1;
-        };
         String prefix = switch (rank) {
             case "OWNER" -> "§4[OWNER] ";
             case "CO_OWNER" -> "§c[CO-OWNER] ";
@@ -593,7 +593,6 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         // player's head, so apply it as a scoreboard-team prefix on every viewer's board.
         player.setPlayerListName(player.getName());
         player.setDisplayName(player.getName());
-        player.setPlayerListOrder(order);
         String nameTagPrefix = prefix.replace("[", "").replace("] ", " §8┃ ") + "§f";
         String teamName = "btag" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
         for (Player viewer : Bukkit.getOnlinePlayers()) {
@@ -888,13 +887,15 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean staffGameMode(CommandSender sender, GameMode mode) {
-        if (!(sender instanceof Player player) || !hasStaffPermission(player.getUniqueId(), "staff.gamemode")) {
+        if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
             sender.sendMessage("§cYou do not have permission to use staff gamemode tools.");
             return true;
         }
         player.setGameMode(mode);
         player.sendMessage(mode == GameMode.SPECTATOR
-                ? "§aStaff spectator mode enabled. Use /staffsurvival to return to survival."
+                ? "§aStaff spectator mode enabled. Use /staffcreative or /staffsurvival to switch modes."
+                : mode == GameMode.CREATIVE
+                ? "§aStaff creative mode enabled. Use /staffspec or /staffsurvival to switch modes."
                 : "§aReturned to survival mode.");
         log(player.getName(), "STAFF_GAMEMODE", player.getName(), mode.name());
         return true;
@@ -988,6 +989,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (hasStaffPermission(player.getUniqueId(), "server.commands.inspect")) return;
         String commandLine = event.getMessage().trim().toLowerCase();
         String first = commandLine.split("\\s+", 2)[0];
+        if (first.equals("/list") || first.equals("/bukkit:list") || first.equals("/minecraft:list") || first.equals("/essentials:list")) {
+            event.setCancelled(true);
+            java.util.List<String> visible = Bukkit.getOnlinePlayers().stream()
+                    .filter(p -> !superVanished.contains(p.getUniqueId()))
+                    .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+            player.sendMessage("§eThere are §f" + visible.size() + " §eplayers online: §f" + String.join("§7, §f", visible));
+            return;
+        }
         Set<String> hidden = Set.of("/plugins", "/pl", "/bukkit:plugins", "/bukkit:pl", "/version", "/ver",
                 "/about", "/bukkit:version", "/bukkit:ver", "/minecraft:plugins", "/icanhasbukkit", "/paper");
         if (hidden.contains(first)) {
@@ -1018,8 +1027,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "freeze" -> "moderation.freeze";
             case "invsee", "is" -> "moderation.inventory";
             case "stafftp" -> "moderation.teleport";
-            case "staffspec", "staffsurvival" -> "staff.gamemode";
+            case "staffspec", "staffcreative", "staffsurvival" -> isSeniorStaff(id) ? "staff.gamemode" : "";
             case "vanish" -> "staff.vanish";
+            case "supervanish" -> "staff.supervanish";
             default -> null;
         };
         return permission == null || (!permission.isEmpty() && hasStaffPermission(id, permission));
@@ -1040,6 +1050,30 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                     || normalized.equals("version") || normalized.equals("ver") || normalized.equals("about")
                     || normalized.equals("bukkit:version") || normalized.equals("minecraft:plugins") || normalized.equals("icanhasbukkit") || normalized.equals("paper");
         });
+    }
+
+    private boolean isSeniorStaff(UUID id) {
+        String current = role(id);
+        return current.equals("OWNER") || current.equals("CO_OWNER") || current.equals("ADMIN") || current.equals("SR_MOD");
+    }
+
+    private boolean superVanish(CommandSender sender) {
+        if (!(sender instanceof Player actor)) { sender.sendMessage("This command can only be used in-game."); return true; }
+        if (!hasStaffPermission(actor.getUniqueId(), "staff.supervanish")) { actor.sendMessage("§cYou do not have permission to use SuperVanish."); return true; }
+        UUID id = actor.getUniqueId();
+        if (superVanished.remove(id)) {
+            actor.removeMetadata("breezystaff-supervanish", this);
+            for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(actor)) viewer.showPlayer(this, actor);
+            actor.sendMessage("§aSuperVanish disabled. You are visible again.");
+            log(actor.getName(), "SUPERVANISH_OFF", actor.getName(), "");
+        } else {
+            superVanished.add(id);
+            actor.setMetadata("breezystaff-supervanish", new org.bukkit.metadata.FixedMetadataValue(this, true));
+            for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(actor)) viewer.hidePlayer(this, actor);
+            actor.sendMessage("§aSuperVanish enabled. Hidden from players, tab list, and /list.");
+            log(actor.getName(), "SUPERVANISH_ON", actor.getName(), "");
+        }
+        return true;
     }
 
     private boolean vanish(CommandSender sender) {
