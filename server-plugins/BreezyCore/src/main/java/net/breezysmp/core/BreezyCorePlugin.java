@@ -3487,65 +3487,19 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]");
                 return true;
             }
-            if (type.equals("base") || type.equals("spawner")) {
-                // Place base/spawner bait as an actual world block, never as a dropped item.
-                Location placeAt = null;
-                Block aimedBlock = target.getTargetBlockExact(6);
-                if (aimedBlock != null && aimedBlock.getType().isSolid()) {
-                    org.bukkit.block.BlockFace face = target.getTargetBlockFace(6);
-                    if (face != null) {
-                        Block candidate = aimedBlock.getRelative(face);
-                        if (candidate.getType().isAir() && candidate.getY() < target.getWorld().getMaxHeight()
-                                && candidate.getY() > target.getWorld().getMinHeight()) {
-                            placeAt = candidate.getLocation();
-                        }
-                    }
-                }
-                // Fallback: choose a clear block space on the ground a few blocks in front.
-                if (placeAt == null) {
-                    Location forward = target.getLocation().clone();
-                    Vector direction = forward.getDirection().setY(0).normalize();
-                    if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
-                    for (int distance = 2; distance <= 4 && placeAt == null; distance++) {
-                        Location candidate = forward.clone().add(direction.clone().multiply(distance));
-                        int groundY = target.getWorld().getHighestBlockYAt(candidate);
-                        if (groundY + 1 >= target.getWorld().getMaxHeight()) continue;
-                        Block ground = target.getWorld().getBlockAt(candidate.getBlockX(), groundY, candidate.getBlockZ());
-                        Block spot = target.getWorld().getBlockAt(candidate.getBlockX(), groundY + 1, candidate.getBlockZ());
-                        if (ground.getType().isSolid() && spot.getType().isAir()) placeAt = spot.getLocation();
-                    }
-                }
-                if (placeAt == null) {
-                    sender.sendMessage("§cCouldn't find a clear block position for the " + type + " near " + target.getName() + ".");
-                    return true;
-                }
-                Material placedMaterial = type.equals("base") ? Material.GRASS_BLOCK : Material.SPAWNER;
-                Block placedBlock = placeAt.getBlock();
-                placedBlock.setType(placedMaterial, true);
-                if (type.equals("spawner") && placedBlock.getState() instanceof CreatureSpawner spawner) {
-                    spawner.setSpawnedType(org.bukkit.entity.EntityType.ZOMBIE);
-                    spawner.setDelay(200);
-                    spawner.setMinSpawnDelay(200);
-                    spawner.setMaxSpawnDelay(400);
-                    spawner.update(true, true);
-                }
-                recordBaitEvent(target, type, type.equals("base") ? "BASE_BLOCK_PLACED" : "SPAWNER_BLOCK_PLACED");
-                sender.sendMessage("§aPlaced a real " + (type.equals("base") ? "grass block" : "spawner block")
-                        + " near " + target.getName() + ".");
-                if (!sender.equals(target)) target.sendMessage("§eA suspicious " + type + " discovery appeared nearby.");
+            Location discovery = findBaitLocation(target, type.equals("base") ? 5 : (type.equals("chamber") ? 3 : 2));
+            if (discovery == null) {
+                sender.sendMessage("§cCouldn't find enough clear space to build the " + type + " near " + target.getName() + ".");
                 return true;
             }
-            ItemStack bait = createBaitItem(type, amount);
-            Location dropLocation = target.getLocation().clone()
-                    .add(target.getLocation().getDirection().normalize().multiply(3.5))
-                    .add(0.0, 0.75, 0.0);
-            org.bukkit.entity.Item dropped = target.getWorld().dropItem(dropLocation, bait);
-            dropped.setPickupDelay(200);
-            dropped.setVelocity(new Vector(0.0, 0.0, 0.0));
-            recordBaitEvent(target, type, "SPAWNED_AT_LOCATION");
-            sender.sendMessage("§aSpawned " + type + " bait at " + target.getName() + "'s location"
-                    + (type.equals("diamonds") ? " (fake amount: " + amount + ")." : "."));
-            if (!sender.equals(target)) target.sendMessage("§eA suspicious discovery appeared at your location.");
+            boolean built = buildBaitDiscovery(type, discovery, amount);
+            if (!built) {
+                sender.sendMessage("§cThe " + type + " could not be generated because the area is obstructed.");
+                return true;
+            }
+            recordBaitEvent(target, type, "WORLD_DISCOVERY_BUILT");
+            sender.sendMessage("§aGenerated a real " + type + " discovery near " + target.getName() + ".");
+            if (!sender.equals(target)) target.sendMessage("§eA suspicious " + type + " discovery appeared nearby."); 
             return true;
         }
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
@@ -3562,6 +3516,121 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             player.sendMessage("Teleported to spawn.");
         }, 60L);
         return true;
+    }
+
+    private Location findBaitLocation(Player target, int radius) {
+        Location base = target.getLocation().clone();
+        Vector direction = base.getDirection().setY(0).normalize();
+        if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+        for (int distance = 4; distance <= 9; distance++) {
+            Location candidate = base.clone().add(direction.clone().multiply(distance));
+            int y = target.getWorld().getHighestBlockYAt(candidate) + 1;
+            Location at = new Location(target.getWorld(), candidate.getBlockX(), y, candidate.getBlockZ());
+            boolean clear = true;
+            for (int dx = -radius; dx <= radius && clear; dx++) {
+                for (int dz = -radius; dz <= radius && clear; dz++) {
+                    for (int dy = 0; dy <= (radius == 5 ? 5 : 4); dy++) {
+                        Block block = target.getWorld().getBlockAt(at.getBlockX() + dx, y + dy, at.getBlockZ() + dz);
+                        if (!block.isEmpty()) { clear = false; break; }
+                    }
+                }
+            }
+            if (clear) return at;
+        }
+        return null;
+    }
+
+    private boolean buildBaitDiscovery(String type, Location at, int amount) {
+        World world = at.getWorld();
+        if (world == null) return false;
+        int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
+        if (type.equals("spawner")) {
+            Block block = world.getBlockAt(x, y, z);
+            block.setType(Material.SPAWNER, true);
+            if (block.getState() instanceof CreatureSpawner spawner) {
+                spawner.setSpawnedType(org.bukkit.entity.EntityType.ZOMBIE);
+                spawner.setDelay(200); spawner.setMinSpawnDelay(200); spawner.setMaxSpawnDelay(400);
+                spawner.update(true, true);
+                return true;
+            }
+            return false;
+        }
+        if (type.equals("base")) {
+            // Compact abandoned wooden base: solid floor, enclosed walls, roof, windows and two loot chests.
+            for (int dx=-3; dx<=3; dx++) for (int dz=-3; dz<=3; dz++) {
+                world.getBlockAt(x+dx,y-1,z+dz).setType(Material.SPRUCE_PLANKS, false);
+                world.getBlockAt(x+dx,y+4,z+dz).setType(Material.SPRUCE_PLANKS, false);
+            }
+            for (int dy=0; dy<4; dy++) for (int dx=-3; dx<=3; dx++) for (int dz=-3; dz<=3; dz++) {
+                if (Math.abs(dx)!=3 && Math.abs(dz)!=3) continue;
+                if (dy==0 && dx==0 && dz==3) continue;
+                Material wall = (dy==2 && (Math.abs(dx)==3 || Math.abs(dz)==3)) ? Material.GLASS_PANE : Material.SPRUCE_PLANKS;
+                world.getBlockAt(x+dx,y+dy,z+dz).setType(wall, false);
+            }
+            world.getBlockAt(x,y,z+3).setType(Material.SPRUCE_DOOR, false);
+            placeBaitContainer(world, x-2,y,z-2, Material.CHEST, "Abandoned Base Cache",
+                    new ItemStack(Material.IRON_INGOT, 12), new ItemStack(Material.COOKED_BEEF, 8),
+                    new ItemStack(Material.ARROW, 24), new ItemStack(Material.GOLD_INGOT, 5),
+                    new ItemStack(Material.DIAMOND, 2));
+            placeBaitContainer(world, x+2,y,z-2, Material.CHEST, "Abandoned Base Supplies",
+                    new ItemStack(Material.OAK_PLANKS, 32), new ItemStack(Material.TORCH, 16),
+                    new ItemStack(Material.COBBLESTONE, 48), new ItemStack(Material.BREAD, 12));
+            return true;
+        }
+        if (type.equals("chamber")) {
+            for (int dx=-2; dx<=2; dx++) for (int dz=-2; dz<=2; dz++) {
+                world.getBlockAt(x+dx,y-1,z+dz).setType(Material.STONE_BRICKS, false);
+                world.getBlockAt(x+dx,y+3,z+dz).setType(Material.STONE_BRICKS, false);
+            }
+            for (int dy=0; dy<3; dy++) for (int dx=-2; dx<=2; dx++) for (int dz=-2; dz<=2; dz++) {
+                if (Math.abs(dx)!=2 && Math.abs(dz)!=2) continue;
+                if (dy==0 && dx==0 && dz==2) continue;
+                world.getBlockAt(x+dx,y+dy,z+dz).setType(Material.STONE_BRICKS, false);
+            }
+            world.getBlockAt(x,y,z+2).setType(Material.IRON_DOOR, false);
+            placeBaitContainer(world,x,y,z,Material.CHEST,"Sealed Chamber Cache",
+                    new ItemStack(Material.IRON_INGOT,16),new ItemStack(Material.GOLD_INGOT,8),
+                    new ItemStack(Material.EXPERIENCE_BOTTLE,12),new ItemStack(Material.OBSIDIAN,16));
+            return true;
+        }
+        Material container = type.equals("supply") || type.equals("netherite") ? Material.BARREL : Material.CHEST;
+        String title = switch(type) {
+            case "player" -> "Player Cache";
+            case "diamonds" -> "Diamond Stash";
+            case "vault" -> "Hidden Vault";
+            case "netherite" -> "Netherite Cache";
+            case "supply" -> "Abandoned Supply Drop";
+            default -> "Discovery Cache";
+        };
+        List<ItemStack> loot = new ArrayList<>();
+        switch(type) {
+            case "player" -> { loot.add(new ItemStack(Material.IRON_INGOT,16)); loot.add(new ItemStack(Material.GOLD_INGOT,8)); loot.add(new ItemStack(Material.COOKED_BEEF,16)); loot.add(new ItemStack(Material.ARROW,32)); }
+            case "diamonds" -> loot.add(new ItemStack(Material.DIAMOND, Math.max(1, Math.min(64, amount))));
+            case "vault" -> { loot.add(new ItemStack(Material.GOLD_INGOT,24)); loot.add(new ItemStack(Material.EMERALD,12)); loot.add(new ItemStack(Material.DIAMOND,8)); loot.add(new ItemStack(Material.EXPERIENCE_BOTTLE,16)); }
+            case "netherite" -> { loot.add(new ItemStack(Material.NETHERITE_SCRAP,4)); loot.add(new ItemStack(Material.ANCIENT_DEBRIS,2)); loot.add(new ItemStack(Material.GOLD_INGOT,16)); }
+            case "supply" -> { loot.add(new ItemStack(Material.COOKED_BEEF,24)); loot.add(new ItemStack(Material.GOLDEN_CARROT,16)); loot.add(new ItemStack(Material.ARROW,32)); loot.add(new ItemStack(Material.OAK_PLANKS,32)); loot.add(new ItemStack(Material.TORCH,16)); }
+            default -> loot.add(new ItemStack(Material.BREAD,8));
+        }
+        if (type.equals("vault")) {
+            world.getBlockAt(x-1,y-1,z).setType(Material.GOLD_BLOCK,false);
+            world.getBlockAt(x+1,y-1,z).setType(Material.GOLD_BLOCK,false);
+            world.getBlockAt(x,y-1,z-1).setType(Material.GOLD_BLOCK,false);
+            world.getBlockAt(x,y-1,z+1).setType(Material.GOLD_BLOCK,false);
+        }
+        placeBaitContainer(world,x,y,z,container,title,loot.toArray(new ItemStack[0]));
+        return true;
+    }
+
+    private void placeBaitContainer(World world, int x, int y, int z, Material material, String title, ItemStack... loot) {
+        Block block = world.getBlockAt(x,y,z);
+        block.setType(material, false);
+        org.bukkit.block.BlockState state = block.getState();
+        if (state instanceof org.bukkit.block.Container container) {
+            container.customName(net.kyori.adventure.text.Component.text(title));
+            container.update(true, false);
+            org.bukkit.inventory.Inventory inventory = container.getInventory();
+            for (ItemStack item : loot) inventory.addItem(item);
+        }
     }
 
     private ItemStack createBaitItem(String type) {
