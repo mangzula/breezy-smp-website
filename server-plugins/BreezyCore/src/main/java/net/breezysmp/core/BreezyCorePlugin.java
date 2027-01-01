@@ -3493,7 +3493,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 if (!sender.equals(target)) target.sendMessage("§eSomeone appeared nearby.");
                 return true;
             }
-            int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount) ? 0 : 2;
+            int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount || type.equals("supply")) ? 0 : 2;
             Location discovery = findBaitLocation(target, radius);
             if (discovery == null) { sender.sendMessage("§cCouldn't find enough natural space to place the " + type + " near " + target.getName() + "."); return true; }
             boolean built = buildBaitDiscovery(type, discovery, amount);
