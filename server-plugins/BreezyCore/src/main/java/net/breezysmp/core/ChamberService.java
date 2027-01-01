@@ -197,10 +197,10 @@ public final class ChamberService implements Listener {
             fillLayer(world, minX, maxX, y, minZ, maxZ);
         for (int y = MAX_Y - WALL_THICKNESS + 1; y <= MAX_Y; y++)
             fillLayer(world, minX, maxX, y, minZ, maxZ);
-        // Small solid landing area directly beneath the spawn point.
-        for (int x = originX - 7; x <= originX + 7; x++)
-            for (int z = originZ - 7; z <= originZ + 7; z++)
-                world.getBlockAt(x, 149, z).setType(Material.OBSIDIAN, false);
+        // Full-width four-layer obsidian floor seals the interior from any terrain or water below.
+        // The top three layers are mineable; the bottom layer remains reinforced so nobody can fall through.
+        for (int y = MIN_Y + WALL_THICKNESS + 1; y <= MIN_Y + WALL_THICKNESS + 4; y++)
+            fillLayer(world, minX, maxX, y, minZ, maxZ);
         for (int y = MIN_Y + WALL_THICKNESS; y <= MAX_Y - WALL_THICKNESS; y++) {
             for (int t = 0; t < WALL_THICKNESS; t++) {
                 for (int x = minX; x <= maxX; x++) {
@@ -334,9 +334,10 @@ public final class ChamberService implements Listener {
         // Players can mine the inner two shell layers for progress, but can never open an exit.
         int rx = b.getX() - originX;
         int rz = b.getZ() - originZ;
-        if (rx == MIN_X || rx == MAX_X || rz == MIN_Z || rz == MAX_Z || b.getY() == MIN_Y || b.getY() == MAX_Y) {
+        if (rx == MIN_X || rx == MAX_X || rz == MIN_Z || rz == MAX_Z || b.getY() == MIN_Y || b.getY() == MAX_Y
+                || b.getY() == MIN_Y + WALL_THICKNESS + 1) {
             event.setCancelled(true);
-            p.sendMessage("§cThe outer chamber wall is reinforced. Mine the inner obsidian layers.");
+            p.sendMessage("§cThe chamber floor and outer wall are reinforced. Mine the inner obsidian layers.");
             return;
         }
         String root = "sessions." + id;
