@@ -387,6 +387,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
+        scheduleNewPlayerTips();
         scheduleAutomaticMangcoinsGame();
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getPluginManager().registerEvents(teleportConfirmationGuis, this);
@@ -784,7 +785,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireAuctions();
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
-        // Never grant a kit to an existing account: older saves may not have this flag.
+        deliverPendingStarterItems(event.getPlayer());
+        // Only genuinely new accounts receive the starter kit. Existing players are
+        // marked as already claimed so a plugin update can never overwrite their gear.
         if (!event.getPlayer().hasPlayedBefore()
                 && !social.getBoolean("starter-kit-claimed." + uuid, false)) {
             giveFirstJoinKit(event.getPlayer());
@@ -2690,26 +2693,73 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack boots = new ItemStack(Material.IRON_BOOTS);
         for (ItemStack armor : List.of(helmet, chestplate, leggings, boots)) {
             armor.addEnchantment(Enchantment.PROTECTION, 2);
+            armor.addEnchantment(Enchantment.UNBREAKING, 3);
         }
+
+        // Never replace equipped gear. Empty armor slots are equipped; otherwise the
+        // new piece goes into storage or a persistent pending-delivery queue.
         if (player.getInventory().getHelmet() == null || player.getInventory().getHelmet().getType().isAir())
             player.getInventory().setHelmet(helmet);
-        else giveItemSafely(player, helmet);
+        else giveStarterItemSafely(player, helmet);
         if (player.getInventory().getChestplate() == null || player.getInventory().getChestplate().getType().isAir())
             player.getInventory().setChestplate(chestplate);
-        else giveItemSafely(player, chestplate);
+        else giveStarterItemSafely(player, chestplate);
         if (player.getInventory().getLeggings() == null || player.getInventory().getLeggings().getType().isAir())
             player.getInventory().setLeggings(leggings);
-        else giveItemSafely(player, leggings);
+        else giveStarterItemSafely(player, leggings);
         if (player.getInventory().getBoots() == null || player.getInventory().getBoots().getType().isAir())
             player.getInventory().setBoots(boots);
-        else giveItemSafely(player, boots);
+        else giveStarterItemSafely(player, boots);
 
-        ItemStack steak = new ItemStack(Material.COOKED_BEEF, 16);
-        giveItemSafely(player, steak);
+        giveStarterItemSafely(player, new ItemStack(Material.COOKED_BEEF, 16));
         ItemStack shield = new ItemStack(Material.SHIELD);
         shield.addEnchantment(Enchantment.UNBREAKING, 3);
-        giveItemSafely(player, shield);
+        giveStarterItemSafely(player, shield);
         player.sendMessage("§b§lBREEZY §8» §fWelcome! Your starter kit is ready.");
+    }
+
+    private void giveStarterItemSafely(Player player, ItemStack item) {
+        if (giveItemSafely(player, item)) return;
+        String path = "pending-starter-items." + player.getUniqueId();
+        List<ItemStack> pending = new ArrayList<>();
+        for (Object value : social.getList(path, List.of())) {
+            if (value instanceof ItemStack existing) pending.add(existing.clone());
+        }
+        pending.add(item.clone());
+        social.set(path, pending);
+        saveSocial();
+        player.sendMessage("§eSome starter items were saved for you because your inventory is full.");
+    }
+
+    private void deliverPendingStarterItems(Player player) {
+        String path = "pending-starter-items." + player.getUniqueId();
+        List<ItemStack> remaining = new ArrayList<>();
+        for (Object value : social.getList(path, List.of())) {
+            if (value instanceof ItemStack item && !giveItemSafely(player, item.clone())) {
+                remaining.add(item.clone());
+            }
+        }
+        social.set(path, remaining.isEmpty() ? null : remaining);
+        if (!remaining.isEmpty()) {
+            player.sendMessage("§eYou still have starter items waiting. Make inventory space and rejoin to receive them.");
+        }
+        saveSocial();
+    }
+
+    private void scheduleNewPlayerTips() {
+        long delay = ThreadLocalRandom.current().nextLong(5L * 60L * 20L, 20L * 60L * 20L + 1L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            List<String> tips = List.of(
+                    "§eNew here? Use §f/rtp §eto explore far beyond spawn.",
+                    "§eDon't want to remember coordinates? Use §f/sethome base §eto save your spot, §f/homes §eto manage homes, and §f/home base §eto return.",
+                    "§eNeed to get back to the main area? Use §f/spawn§e.",
+                    "§eFind a place to build away from spawn, then save it with §f/sethome <name>§e.",
+                    "§eYou can keep multiple saved locations. Open your home list with §f/homes§e."
+            );
+            String tip = tips.get(ThreadLocalRandom.current().nextInt(tips.size()));
+            Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + tip);
+            scheduleNewPlayerTips();
+        }, delay);
     }
 
     private void createScoreboard(Player player) {
