@@ -3511,7 +3511,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                 return true;
             }
             int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount || type.equals("supply") || type.equals("vault")) ? 0 : 2;
-            Location discovery = findBaitLocation(target, radius);
+            // Ore discoveries are centered on the target's exact current block,
+            // rather than being placed several blocks ahead like other bait.
+            Location discovery = oreAmount
+                    ? target.getLocation().getBlock().getLocation()
+                    : findBaitLocation(target, radius);
             if (discovery == null) { sender.sendMessage("§cCouldn't find enough natural space to place the " + type + " near " + target.getName() + "."); return true; }
             boolean built = buildBaitDiscovery(type, discovery, amount);
             if (!built) { sender.sendMessage("§cThe " + type + " could not be generated."); return true; }
