@@ -394,7 +394,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         player.sendMessage("§c§lBREEZY STAFF §7» §fYour available commands");
         player.sendMessage("§7Only commands allowed by your staff role are listed.");
         sendStaffCommandGroup(player, "STAFF", new String[][]{
-                {"/staffmode", "Toggle staff mode", "staff.chat"},
+                {"/staff", "Toggle combined staff mode (Creative by default)", "staff.gamemode"},
+                {"/staff spec", "Switch staff mode to Spectator", "staff.gamemode"},
+                {"/staff creative", "Switch staff mode to Creative", "staff.gamemode"},
+                {"/staff xray", "Reveal nearby ores while in staff Spectator mode (Admin+)", "staff.xray"},
                 {"/staffpanel", "Open the staff tools menu", "staff.chat"},
                 {"/stafflist", "List online staff", "staff.chat"},
                 {"/staffchat <message>", "Send a private staff message", "staff.chat"},
@@ -915,6 +918,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         } else {
             previousStaffModes.putIfAbsent(id, player.getGameMode());
             staffMode.add(id);
+            if (mode != GameMode.SPECTATOR) disableXray(player);
             player.setGameMode(mode);
             player.sendMessage(mode == GameMode.SPECTATOR
                     ? "§aStaff mode: Spectator. Use /staff creative to switch to Creative."
