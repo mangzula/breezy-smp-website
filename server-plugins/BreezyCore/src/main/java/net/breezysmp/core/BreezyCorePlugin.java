@@ -3474,20 +3474,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             Set<String> types = Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply");
             if (!types.contains(type)) { sender.sendMessage("§cTypes: player, base, spawner, diamonds, vault, netherite, chamber, supply"); return true; }
             boolean oreAmount = type.equals("diamonds") || type.equals("netherite");
-            int amount = oreAmount ? ThreadLocalRandom.current().nextInt(16, 65) : 1;
+            int amount = oreAmount ? 10 : 1;
             Player target = sender instanceof Player p ? p : null;
             if (oreAmount) {
                 if (args.length >= 2) {
                     try { amount = Integer.parseInt(args[1]); }
-                    catch (NumberFormatException ignored) { sender.sendMessage("§cAmount must be a number from 1 to 64."); return true; }
+                    catch (NumberFormatException ignored) { sender.sendMessage("§cAmount must be a number from 1 to 10."); return true; }
                 }
-                if (amount < 1 || amount > 64 || args.length > 3) { sender.sendMessage("§cUsage: /spawn " + type + " [amount 1-64] [online-player]"); return true; }
+                if (amount < 1 || amount > 10 || args.length > 3) { sender.sendMessage("§cUsage: /spawn " + type + " [amount 1-10] [online-player]"); return true; }
                 if (args.length == 3) target = Bukkit.getPlayerExact(args[2]);
             } else {
                 if (args.length > 2) { sender.sendMessage("§cUsage: /spawn <player|base|spawner|vault|chamber|supply> [online-player]"); return true; }
                 if (args.length == 2) target = Bukkit.getPlayerExact(args[1]);
             }
             if (target == null) { sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]"); return true; }
+            if (type.equals("diamonds") && target.getWorld().getEnvironment() != World.Environment.NORMAL) {
+                sender.sendMessage("§cDeepslate diamond ore bait must be spawned in the Overworld."); return true;
+            }
+            if (type.equals("netherite") && target.getWorld().getEnvironment() != World.Environment.NETHER) {
+                sender.sendMessage("§cAncient debris bait must be spawned in the Nether."); return true;
+            }
             if (type.equals("player")) {
                 if (fakePlayerNpcs == null) {
                     sender.sendMessage("§cFake player NPCs require ProtocolLib to be installed and enabled.");
@@ -3630,20 +3636,27 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (world == null) return false;
         int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
         if (type.equals("diamonds") || type.equals("netherite")) {
-            Material ore = type.equals("diamonds")
-                    ? (y < 0 ? Material.DEEPSLATE_DIAMOND_ORE : Material.DIAMOND_ORE)
-                    : Material.ANCIENT_DEBRIS;
-            int placed = 0;
-            for (int dx = -3; dx <= 3 && placed < amount; dx++)
-                for (int dz = -3; dz <= 3 && placed < amount; dz++)
-                    for (int dy = 0; dy <= 3 && placed < amount; dy++) {
-                        Block oreBlock = world.getBlockAt(x + dx, y + dy, z + dz);
-                        if (oreBlock.getType().isSolid() && !(oreBlock.getState() instanceof TileState)) {
-                            oreBlock.setType(ore, false);
-                            placed++;
-                        }
+            Material ore = type.equals("diamonds") ? Material.DEEPSLATE_DIAMOND_ORE : Material.ANCIENT_DEBRIS;
+            List<Block> candidates = new ArrayList<>();
+            for (int dy = -6; dy <= 6; dy++) {
+                for (int dx = -6; dx <= 6; dx++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        Block candidate = world.getBlockAt(x + dx, y + dy, z + dz);
+                        Material existing = candidate.getType();
+                        if (candidate.getState() instanceof TileState || !existing.isSolid()) continue;
+                        boolean natural = type.equals("diamonds")
+                                ? Set.of(Material.STONE, Material.DEEPSLATE, Material.TUFF, Material.ANDESITE,
+                                    Material.DIORITE, Material.GRANITE, Material.CALCITE, Material.DRIPSTONE_BLOCK).contains(existing)
+                                : Set.of(Material.NETHERRACK, Material.BASALT, Material.BLACKSTONE).contains(existing);
+                        if (natural) candidates.add(candidate);
                     }
-            return placed == amount;
+                }
+            }
+            if (candidates.size() < amount) return false;
+            candidates.sort(java.util.Comparator.comparingInt(block ->
+                    Math.abs(block.getX() - x) + Math.abs(block.getY() - y) + Math.abs(block.getZ() - z)));
+            for (int i = 0; i < amount; i++) candidates.get(i).setType(ore, false);
+            return true;
         }
         if (type.equals("player")) return false;
         if (type.equals("spawner")) {

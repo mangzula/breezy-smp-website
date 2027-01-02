@@ -1,5 +1,5 @@
 name: BreezyStaff
-version: '0.3.6'
+version: '0.3.7'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -81,6 +81,9 @@ commands:
   stafftp:
     description: Teleport to an online player.
     usage: /stafftp <player>
+  staff:
+    description: Toggle combined staff mode or switch its tools.
+    usage: /staff [spec|creative|survival|xray]
   staffspec:
     description: Enter staff spectator mode (Sr Mod+).
   staffcreative:

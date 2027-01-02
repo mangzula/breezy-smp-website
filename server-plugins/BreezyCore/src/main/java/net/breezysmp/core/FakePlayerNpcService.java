@@ -89,6 +89,11 @@ final class FakePlayerNpcService implements Listener {
             spawn.getIntegers().write(1, 0);
             protocol.sendServerPacket(viewer, spawn);
 
+            PacketContainer headRotation = protocol.createPacket(PacketType.Play.Server.ENTITY_HEAD_ROTATION);
+            headRotation.getIntegers().write(0, npc.entityId);
+            headRotation.getBytes().write(0, yaw);
+            protocol.sendServerPacket(viewer, headRotation);
+
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 if (!viewer.isOnline()) return;
                 try {
@@ -98,9 +103,10 @@ final class FakePlayerNpcService implements Listener {
                 } catch (Exception ex) {
                     plugin.getLogger().warning("Could not hide fake player from tab list: " + ex.getMessage());
                 }
-            }, 40L);
+            }, 2L);
         } catch (Exception ex) {
-            plugin.getLogger().warning("Could not spawn fake player NPC for " + viewer.getName() + ": " + ex.getMessage());
+            plugin.getLogger().severe("Could not spawn fake player NPC for " + viewer.getName() + ": " + ex.getMessage());
+            ex.printStackTrace();
         }
     }
 
