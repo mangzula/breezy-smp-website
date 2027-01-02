@@ -1209,7 +1209,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "freeze" -> "moderation.freeze";
             case "invsee", "is" -> "moderation.inventory";
             case "stafftp" -> "moderation.teleport";
-            case "staffspec", "staffcreative", "staffsurvival", "staff" -> isSeniorStaff(id) ? "staff.gamemode" : "";
+            case "staffspec", "staffcreative", "staffsurvival", "staff", "creativespec" -> isSeniorStaff(id) ? "staff.gamemode" : "";
             case "vanish" -> "staff.vanish";
             case "supervanish" -> "staff.supervanish";
             default -> null;
