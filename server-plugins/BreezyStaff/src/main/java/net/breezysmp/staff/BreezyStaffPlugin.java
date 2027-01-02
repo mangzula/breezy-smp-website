@@ -105,6 +105,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player joining = event.getPlayer();
+        if (superVanished.contains(joining.getUniqueId())) event.setJoinMessage(null);
         updateTabName(joining);
         Bukkit.getScheduler().runTask(this, () -> {
             if (joining.isOnline()) updateTabName(joining);
@@ -140,6 +141,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        if (superVanished.contains(player.getUniqueId())) event.setQuitMessage(null);
         disableXray(player);
         previousStaffModes.remove(player.getUniqueId());
         staffMode.remove(player.getUniqueId());
@@ -294,6 +296,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
             case "staff" -> staffRootCommand(sender, args);
+            case "creativespec" -> creativeSpecCommand(sender);
             case "staffmode", "staffpanel", "punish", "stafflist", "staffstats", "stafflogs", "alts", "staffnotes", "ecsee" -> toolsCommand(sender, command.getName().toLowerCase(), args);
             case "staffrole" -> roleCommand(sender, args);
             case "staffhistory" -> historyCommand(sender, args);
@@ -929,6 +932,34 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         return true;
     }
 
+    private boolean creativeSpecCommand(CommandSender sender) {
+        if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
+            sender.sendMessage("§cYou do not have permission to use Creative/Spectator staff mode.");
+            return true;
+        }
+        UUID id = player.getUniqueId();
+        if (!staffMode.contains(id)) {
+            previousStaffModes.putIfAbsent(id, player.getGameMode());
+            staffMode.add(id);
+            player.setGameMode(GameMode.CREATIVE);
+            player.sendMessage("§aStaff mode enabled: Creative. Run /creativespec again to switch to Spectator.");
+            log(player.getName(), "STAFF_MODE", player.getName(), "CREATIVE");
+            return true;
+        }
+        if (player.getGameMode() == GameMode.CREATIVE) {
+            disableXray(player);
+            player.setGameMode(GameMode.SPECTATOR);
+            player.sendMessage("§aStaff mode: Spectator. Run /creativespec again to switch to Creative.");
+            log(player.getName(), "STAFF_GAMEMODE", player.getName(), "SPECTATOR");
+        } else {
+            disableXray(player);
+            player.setGameMode(GameMode.CREATIVE);
+            player.sendMessage("§aStaff mode: Creative. Run /creativespec again to switch to Spectator.");
+            log(player.getName(), "STAFF_GAMEMODE", player.getName(), "CREATIVE");
+        }
+        return true;
+    }
+
     private boolean staffRootCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
             sender.sendMessage("§cYou do not have permission to use staff mode.");
@@ -1215,12 +1246,14 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (superVanished.remove(id)) {
             actor.removeMetadata("breezystaff-supervanish", this);
             for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(actor)) viewer.showPlayer(this, actor);
+            Bukkit.broadcastMessage("§e" + actor.getName() + " joined the game");
             actor.sendMessage("§aSuperVanish disabled. You are visible again.");
             log(actor.getName(), "SUPERVANISH_OFF", actor.getName(), "");
         } else {
             superVanished.add(id);
             actor.setMetadata("breezystaff-supervanish", new org.bukkit.metadata.FixedMetadataValue(this, true));
             for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(actor)) viewer.hidePlayer(this, actor);
+            Bukkit.broadcastMessage("§e" + actor.getName() + " left the game");
             actor.sendMessage("§aSuperVanish enabled. Hidden from players, tab list, and /list.");
             log(actor.getName(), "SUPERVANISH_ON", actor.getName(), "");
         }

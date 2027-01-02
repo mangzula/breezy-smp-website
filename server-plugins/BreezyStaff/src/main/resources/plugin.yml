@@ -84,6 +84,9 @@ commands:
   staff:
     description: Toggle combined staff mode or switch its tools.
     usage: /staff [spec|creative|survival|xray]
+  creativespec:
+    description: Toggle staff mode between Creative and Spectator.
+    usage: /creativespec
   staffspec:
     description: Enter staff spectator mode (Sr Mod+).
   staffcreative:
