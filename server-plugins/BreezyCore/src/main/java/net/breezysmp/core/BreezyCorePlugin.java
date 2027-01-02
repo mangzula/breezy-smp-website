@@ -2769,7 +2769,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (social.getBoolean("settings." + uuid + ".scoreboard-mangcoins", true))
             lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
         if (social.getBoolean("settings." + uuid + ".scoreboard-players", true))
-            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().stream().filter(online -> !online.hasMetadata("breezystaff-supervanish")).count());
         if (social.getBoolean("settings." + uuid + ".scoreboard-team", true))
             lines.add("§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)));
         if (social.getBoolean("settings." + uuid + ".scoreboard-rank", true))
