@@ -49,6 +49,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private final java.util.Map<UUID, HybridState> creativeSpecModes = new java.util.HashMap<>();
     private final Set<UUID> staffXray = new HashSet<>();
     private final java.util.Map<UUID, Set<XrayBlock>> xrayHiddenBlocks = new java.util.HashMap<>();
+    private final java.util.Map<UUID, Set<XrayBlock>> creativeSpecHiddenBlocks = new java.util.HashMap<>();
     private record XrayBlock(UUID worldId, int x, int y, int z) {}
 
     @Override
@@ -149,6 +150,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         Player player = event.getPlayer();
         if (superVanished.contains(player.getUniqueId())) event.setQuitMessage(null);
         disableXray(player);
+        restoreCreativeSpecBlocks(player);
         creativeSpecModes.remove(player.getUniqueId());
         player.setNoPhysics(false);
         previousStaffModes.remove(player.getUniqueId());
@@ -963,6 +965,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         player.setAllowFlight(true);
         player.setFlying(true);
         player.setNoPhysics(true);
+        refreshCreativeSpecBlocks(player);
         player.sendMessage("§aCreative/Spectator hybrid enabled: free spectator movement, Creative inventory, and block building.");
         log(player.getName(), "CREATIVESPEC", player.getName(), "ON");
         return true;
@@ -971,6 +974,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private void restoreCreativeSpec(Player player) {
         UUID id = player.getUniqueId();
         HybridState state = creativeSpecModes.remove(id);
+        restoreCreativeSpecBlocks(player);
         player.setNoPhysics(false);
         if (state != null) {
             player.setGameMode(state.previousMode());
@@ -981,6 +985,62 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         staffMode.remove(id);
         previousStaffModes.remove(id);
+    }
+
+    @EventHandler
+    public void onCreativeSpecMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (!creativeSpecModes.containsKey(player.getUniqueId()) || event.getTo() == null) return;
+        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
+                || event.getFrom().getBlockY() != event.getTo().getBlockY()
+                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()
+                || !event.getFrom().getWorld().equals(event.getTo().getWorld())) {
+            refreshCreativeSpecBlocks(player);
+        }
+    }
+
+    private void refreshCreativeSpecBlocks(Player player) {
+        UUID id = player.getUniqueId();
+        Set<XrayBlock> previous = creativeSpecHiddenBlocks.getOrDefault(id, Set.of());
+        Set<XrayBlock> current = new HashSet<>();
+        World world = player.getWorld();
+        Location center = player.getLocation();
+        int cx = center.getBlockX(), cy = center.getBlockY(), cz = center.getBlockZ();
+        // Hide nearby collision blocks only on this player's client. The server remains authoritative,
+        // while the small moving air bubble lets the Creative client move through solid terrain.
+        for (int x = cx - 2; x <= cx + 2; x++) {
+            for (int y = Math.max(world.getMinHeight(), cy - 2); y <= Math.min(world.getMaxHeight() - 1, cy + 2); y++) {
+                for (int z = cz - 2; z <= cz + 2; z++) {
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                    Block block = world.getBlockAt(x, y, z);
+                    if (!block.getType().isSolid()) continue;
+                    XrayBlock key = new XrayBlock(world.getUID(), x, y, z);
+                    current.add(key);
+                    if (!previous.contains(key)) player.sendBlockChange(block.getLocation(), Bukkit.createBlockData(Material.AIR));
+                }
+            }
+        }
+        for (XrayBlock old : previous) {
+            if (current.contains(old)) continue;
+            World oldWorld = Bukkit.getWorld(old.worldId());
+            if (oldWorld != null && oldWorld.isChunkLoaded(old.x() >> 4, old.z() >> 4)) {
+                Block block = oldWorld.getBlockAt(old.x(), old.y(), old.z());
+                player.sendBlockChange(block.getLocation(), block.getBlockData());
+            }
+        }
+        creativeSpecHiddenBlocks.put(id, current);
+    }
+
+    private void restoreCreativeSpecBlocks(Player player) {
+        Set<XrayBlock> previous = creativeSpecHiddenBlocks.remove(player.getUniqueId());
+        if (previous == null) return;
+        for (XrayBlock old : previous) {
+            World oldWorld = Bukkit.getWorld(old.worldId());
+            if (oldWorld != null && oldWorld.isChunkLoaded(old.x() >> 4, old.z() >> 4)) {
+                Block block = oldWorld.getBlockAt(old.x(), old.y(), old.z());
+                player.sendBlockChange(block.getLocation(), block.getBlockData());
+            }
+        }
     }
 
     private boolean staffRootCommand(CommandSender sender, String[] args) {
