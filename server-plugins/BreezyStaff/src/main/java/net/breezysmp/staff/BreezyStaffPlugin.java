@@ -45,6 +45,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private final java.util.Map<UUID, PermissionAttachment> coreAdminAttachments = new java.util.HashMap<>();
     private final java.util.Map<UUID, Integer> invseeSyncTasks = new java.util.HashMap<>();
     private final java.util.Map<UUID, GameMode> previousStaffModes = new java.util.HashMap<>();
+    private record HybridState(GameMode previousMode, boolean allowFlight, boolean flying, boolean invulnerable) {}
+    private final java.util.Map<UUID, HybridState> creativeSpecModes = new java.util.HashMap<>();
     private final Set<UUID> staffXray = new HashSet<>();
     private final java.util.Map<UUID, Set<XrayBlock>> xrayHiddenBlocks = new java.util.HashMap<>();
     private record XrayBlock(UUID worldId, int x, int y, int z) {}
@@ -99,6 +101,10 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             Player player = Bukkit.getPlayer(uuid);
             if (player != null) disableXray(player);
         }
+        for (UUID uuid : Set.copyOf(creativeSpecModes.keySet())) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) restoreCreativeSpec(player);
+        }
     }
 
 
@@ -143,6 +149,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         Player player = event.getPlayer();
         if (superVanished.contains(player.getUniqueId())) event.setQuitMessage(null);
         disableXray(player);
+        creativeSpecModes.remove(player.getUniqueId());
+        player.setNoPhysics(false);
         previousStaffModes.remove(player.getUniqueId());
         staffMode.remove(player.getUniqueId());
         PermissionAttachment attachment = coreAdminAttachments.remove(player.getUniqueId());
@@ -934,30 +942,45 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
 
     private boolean creativeSpecCommand(CommandSender sender) {
         if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
-            sender.sendMessage("§cYou do not have permission to use Creative/Spectator staff mode.");
+            sender.sendMessage("§cYou do not have permission to use Creative/Spectator hybrid mode.");
             return true;
         }
         UUID id = player.getUniqueId();
-        if (!staffMode.contains(id)) {
-            previousStaffModes.putIfAbsent(id, player.getGameMode());
-            staffMode.add(id);
-            player.setGameMode(GameMode.CREATIVE);
-            player.sendMessage("§aStaff mode enabled: Creative. Run /creativespec again to switch to Spectator.");
-            log(player.getName(), "STAFF_MODE", player.getName(), "CREATIVE");
+        if (creativeSpecModes.containsKey(id)) {
+            restoreCreativeSpec(player);
+            player.sendMessage("§cCreative/Spectator hybrid mode disabled.");
+            log(player.getName(), "CREATIVESPEC", player.getName(), "OFF");
             return true;
         }
-        if (player.getGameMode() == GameMode.CREATIVE) {
-            disableXray(player);
-            player.setGameMode(GameMode.SPECTATOR);
-            player.sendMessage("§aStaff mode: Spectator. Run /creativespec again to switch to Creative.");
-            log(player.getName(), "STAFF_GAMEMODE", player.getName(), "SPECTATOR");
-        } else {
-            disableXray(player);
-            player.setGameMode(GameMode.CREATIVE);
-            player.sendMessage("§aStaff mode: Creative. Run /creativespec again to switch to Spectator.");
-            log(player.getName(), "STAFF_GAMEMODE", player.getName(), "CREATIVE");
-        }
+
+        creativeSpecModes.put(id, new HybridState(
+                player.getGameMode(), player.getAllowFlight(), player.isFlying(), player.isInvulnerable()));
+        previousStaffModes.putIfAbsent(id, player.getGameMode());
+        staffMode.add(id);
+        disableXray(player);
+        player.setGameMode(GameMode.CREATIVE);
+        player.setInvulnerable(true);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+        player.setNoPhysics(true);
+        player.sendMessage("§aCreative/Spectator hybrid enabled: free spectator movement, Creative inventory, and block building.");
+        log(player.getName(), "CREATIVESPEC", player.getName(), "ON");
         return true;
+    }
+
+    private void restoreCreativeSpec(Player player) {
+        UUID id = player.getUniqueId();
+        HybridState state = creativeSpecModes.remove(id);
+        player.setNoPhysics(false);
+        if (state != null) {
+            player.setGameMode(state.previousMode());
+            player.setInvulnerable(state.invulnerable());
+            player.setAllowFlight(state.allowFlight());
+            if (state.allowFlight()) player.setFlying(state.flying());
+            else player.setFlying(false);
+        }
+        staffMode.remove(id);
+        previousStaffModes.remove(id);
     }
 
     private boolean staffRootCommand(CommandSender sender, String[] args) {
