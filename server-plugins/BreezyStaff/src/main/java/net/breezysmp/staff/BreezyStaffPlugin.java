@@ -925,9 +925,16 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         UUID id = player.getUniqueId();
         if (mode == GameMode.SURVIVAL) {
             disableXray(player);
-            staffMode.remove(id);
-            GameMode previous = previousStaffModes.remove(id);
-            player.setGameMode(previous == null ? GameMode.SURVIVAL : previous);
+            if (creativeSpecModes.containsKey(id)) {
+                restoreCreativeSpec(player);
+            } else {
+                staffMode.remove(id);
+                GameMode previous = previousStaffModes.remove(id);
+                player.setGameMode(previous == null ? GameMode.SURVIVAL : previous);
+                // Never leave staff invulnerability enabled after exiting staff mode.
+                player.setInvulnerable(false);
+                player.setNoPhysics(false);
+            }
             player.sendMessage("§aStaff mode disabled.");
         } else {
             previousStaffModes.putIfAbsent(id, player.getGameMode());
