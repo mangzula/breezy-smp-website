@@ -419,7 +419,7 @@ public final class TeamService implements Listener, TabCompleter {
         if (!title.equals(MAIN_TITLE) && !title.equals(INVITES_TITLE)
                 && !title.equals(INVITE_PLAYERS_TITLE) && !title.equals(MEMBERS_TITLE)
                 && !title.equals(CONFIRM_TITLE) && !title.equals(BANK_TITLE) && !title.equals(IDENTITY_TITLE)
-                && !title.equals(LEADERBOARD_TITLE) && !title.equals(ALLIANCES_TITLE) && !title.equals("§8✦ Team Banner")) return;
+                && !title.equals(LEADERBOARD_TITLE) && !title.startsWith(LEADERBOARD_PREFIX) && !title.equals(ALLIANCES_TITLE) && !title.equals("§8✦ Team Banner")) return;
         event.setCancelled(true);
         if (event.getCurrentItem() == null || !event.getCurrentItem().hasItemMeta()) return;
         String name = event.getCurrentItem().getItemMeta().getDisplayName();
@@ -486,9 +486,17 @@ public final class TeamService implements Listener, TabCompleter {
         } else if(title.equals("§8✦ Team Banner")){
             if(slot==22)openIdentityMenu(p);
             else if(slot>=0&&slot<16&&leader(p,teamId(p.getUniqueId()))){data.set(root(teamId(p.getUniqueId()))+".banner",event.getCurrentItem().getType().name());save();openIdentityMenu(p);}
-        } else if(title.equals(LEADERBOARD_TITLE)||title.equals(ALLIANCES_TITLE)){
+        } else if(title.equals(LEADERBOARD_TITLE)){
+            if(slot==49)openMainMenu(p);
+            else if(slot==20)openLeaderboardCategory(p,0);
+            else if(slot==22)openLeaderboardCategory(p,1);
+            else if(slot==24)openLeaderboardCategory(p,2);
+            else if(slot==40)openLeaderboardCategory(p,3);
+        } else if(title.startsWith(LEADERBOARD_PREFIX)){
+            if(slot==49)openLeaderboard(p);
+        } else if(title.equals(ALLIANCES_TITLE)){
             if(slot==49||slot==22)openMainMenu(p);
-            else if(title.equals(ALLIANCES_TITLE) && event.getCurrentItem().getType()==Material.PAPER) {
+            else if(event.getCurrentItem().getType()==Material.PAPER) {
                 String requested=event.getCurrentItem().getItemMeta().getDisplayName().replace("§eRequest: ","");
                 command(p,new String[]{"alliance","accept",requested});openAlliancesMenu(p);
             } else if(title.equals(ALLIANCES_TITLE)&&slot==31){p.closeInventory();p.sendMessage("§e/team alliance request <team> | accept <team> | remove <team>");}
@@ -636,12 +644,37 @@ public final class TeamService implements Listener, TabCompleter {
         Inventory inv=Bukkit.createInventory(null,27,"§8✦ Team Banner");Material[] b={Material.WHITE_BANNER,Material.ORANGE_BANNER,Material.MAGENTA_BANNER,Material.LIGHT_BLUE_BANNER,Material.YELLOW_BANNER,Material.LIME_BANNER,Material.PINK_BANNER,Material.GRAY_BANNER,Material.LIGHT_GRAY_BANNER,Material.CYAN_BANNER,Material.PURPLE_BANNER,Material.BLUE_BANNER,Material.BROWN_BANNER,Material.GREEN_BANNER,Material.RED_BANNER,Material.BLACK_BANNER};
         for(int i=0;i<16;i++)inv.setItem(i,menuItem(b[i],"§f"+b[i].name().replace("_BANNER","").replace('_',' '),"§7Select banner."));inv.setItem(22,menuItem(Material.ARROW,"§eBack"));p.openInventory(inv);
     }
+    private static final String LEADERBOARD_PREFIX = "§8✦ Top Teams: ";
+    private static final String[] LEADERBOARD_KEYS = {"bank","members","kills","playtime-ms"};
+    private static final String[] LEADERBOARD_NAMES = {"Richest Teams","Most Members","Most Kills","Most Playtime"};
+    private static final Material[] LEADERBOARD_MATERIALS = {Material.GOLD_INGOT,Material.PLAYER_HEAD,Material.DIAMOND_SWORD,Material.CLOCK};
     private void openLeaderboard(Player p){
-        Inventory inv=Bukkit.createInventory(null,54,LEADERBOARD_TITLE);String[] k={"bank","members","kills","playtime-ms"},n={"Richest Teams","Most Members","Most Kills","Most Playtime"};Material[] m={Material.GOLD_INGOT,Material.PLAYER_HEAD,Material.DIAMOND_SWORD,Material.CLOCK};
-        ConfigurationSection sec=data.getConfigurationSection("teams");List<String> ids=sec==null?new ArrayList<>():new ArrayList<>(sec.getKeys(false));
-        for(int i=0;i<4;i++){final String key=k[i];ids.sort((a,b)->compareMetric(b,a,key));ItemStack item=menuItem(m[i],"§e§l"+n[i]);ItemMeta meta=item.getItemMeta();List<String> lore=new ArrayList<>();int rank=1;
-            for(String id:ids.stream().limit(5).toList())lore.add("§7#"+(rank++)+" §f"+data.getString(root(id)+".name")+" §8— §a"+metricValue(id,key));meta.setLore(lore);item.setItemMeta(meta);inv.setItem(10+i*9,item);}
+        Inventory inv=Bukkit.createInventory(null,54,LEADERBOARD_TITLE);
+        inv.setItem(4,menuItem(Material.NETHER_STAR,"§b§lTEAM LEADERBOARDS","§7Choose a category to view."));
+        int[] slots={20,22,24,40};
+        for(int i=0;i<4;i++) inv.setItem(slots[i],menuItem(LEADERBOARD_MATERIALS[i],"§e§l"+LEADERBOARD_NAMES[i],"§7Open a dedicated team ranking page.","§eClick to view."));
         inv.setItem(49,menuItem(Material.ARROW,"§eBack"));p.openInventory(inv);
+    }
+    private void openLeaderboardCategory(Player p,int category){
+        String key=LEADERBOARD_KEYS[category];
+        String title=LEADERBOARD_PREFIX+LEADERBOARD_NAMES[category];
+        Inventory inv=Bukkit.createInventory(null,54,title);
+        ConfigurationSection sec=data.getConfigurationSection("teams");
+        List<String> ids=sec==null?new ArrayList<>():new ArrayList<>(sec.getKeys(false));
+        ids.sort((a,b)->compareMetric(b,a,key));
+        int[] slots={10,11,12,13,14,15,16,19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42,43,46,47,48,50,51,52};
+        int rank=1;
+        for(String id:ids.stream().limit(slots.length).toList()){
+            String teamName=data.getString(root(id)+".name","Unknown");
+            Material icon=LEADERBOARD_MATERIALS[category];
+            inv.setItem(slots[rank-1],menuItem(icon,"§e§l#"+rank+" §f"+teamName,
+                    "§8━━━━━━━━━━━━━━━━","§7Ranking: §f"+LEADERBOARD_NAMES[category],
+                    "§7Value: §a"+metricValue(id,key),"§7Members: §f"+data.getStringList(root(id)+".members").size()+"/"+MAX_MEMBERS));
+            rank++;
+        }
+        if(rank==1) inv.setItem(22,menuItem(Material.BARRIER,"§cNo teams yet."));
+        inv.setItem(49,menuItem(Material.ARROW,"§eBack to Leaderboards"));
+        p.openInventory(inv);
     }
     private int compareMetric(String a,String b,String k){return switch(k){case "bank"->new BigDecimal(data.getString(root(a)+".bank","0")).compareTo(new BigDecimal(data.getString(root(b)+".bank","0")));case "members"->Integer.compare(data.getStringList(root(a)+".members").size(),data.getStringList(root(b)+".members").size());case "kills"->Integer.compare(data.getInt(root(a)+".kills",0),data.getInt(root(b)+".kills",0));default->Long.compare(data.getLong(root(a)+".playtime-ms",0L),data.getLong(root(b)+".playtime-ms",0L));};}
     private String metricValue(String id,String k){return switch(k){case "bank"->"$"+data.getString(root(id)+".bank","0.00");case "members"->data.getStringList(root(id)+".members").size()+" members";case "kills"->data.getInt(root(id)+".kills",0)+" kills";default->data.getLong(root(id)+".playtime-ms",0L)/3600000L+"h";};}

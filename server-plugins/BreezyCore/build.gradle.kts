@@ -1,8 +1,9 @@
-version = "0.1.63"
+version = "0.1.69"
 
 dependencies {
     compileOnly("com.google.code.gson:gson:2.11.0")
     compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT")
+    compileOnly("net.dmulloy2:ProtocolLib:5.4.0")
 }
 
 tasks.processResources {

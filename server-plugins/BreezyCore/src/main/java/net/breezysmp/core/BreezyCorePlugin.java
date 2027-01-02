@@ -12,10 +12,12 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.entity.Monster;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
@@ -53,6 +55,8 @@ import org.bukkit.event.block.Action;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.block.Block;
+import org.bukkit.block.CreatureSpawner;
+import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.util.Vector;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -100,13 +104,17 @@ import com.google.gson.JsonParser;
 public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private final SettingsDialogService settingsDialogs = new SettingsDialogService();
     private final TeleportConfirmationGuiService teleportConfirmationGuis = new TeleportConfirmationGuiService();
+    private ChamberService chamberService;
+    private FakePlayerNpcService fakePlayerNpcs;
     // Hide redundant namespaced command entries from the client command list.
     // The normal commands and their aliases remain available.
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         String cmd = command.getName().toLowerCase(Locale.ROOT);
         String prefix = args.length == 0 ? "" : args[args.length - 1].toLowerCase(Locale.ROOT);
         List<String> choices = new ArrayList<>();
-        Runnable players = () -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
+        Runnable players = () -> Bukkit.getOnlinePlayers().stream()
+                .filter(p -> !p.hasMetadata("breezystaff-supervanish"))
+                .forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
                 case "bounties" -> { choices.add("list"); players.run(); }
@@ -136,6 +144,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "crate" -> choices.addAll(List.of("list", "item", "odds", "open", "place", "remove", "give", "reload"));
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "supply")); }
+                case "bait" -> { if (sender.hasPermission("breezycore.bait.admin")) choices.addAll(List.of("logs", "clear", "spawn")); }
+                case "chamber" -> { if (sender.hasPermission("breezycore.chamber")) choices.addAll(List.of("start", "visit", "status", "release", "appeals")); else choices.add("appeal"); }
                 case "sell" -> { }
                 default -> { }
             }
@@ -177,6 +188,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
                     }
                 }
                 case "breezygive" -> choices.addAll(List.of("mangopickaxe", "mangoaxe", "mangoshovel", "mangohoe", "breezesword", "breezespear", "breezetotem"));
+                case "spawn" -> { if (sender.hasPermission("breezycore.bait.admin") && Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "supply").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "chamber" -> { if (sender.hasPermission("breezycore.chamber") && Set.of("start", "visit", "status", "release").contains(args[0].toLowerCase(Locale.ROOT))) players.run(); }
+                case "bait" -> {
+                    if (sender.hasPermission("breezycore.bait.admin")) {
+                        if (args[0].equalsIgnoreCase("spawn"))
+                            choices.addAll(List.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply"));
+                        else if (Set.of("clear", "logs").contains(args[0].toLowerCase(Locale.ROOT))) players.run();
+                    }
+                }
                 case "crate" -> {
                     if (args[0].equalsIgnoreCase("give")) players.run();
                     if (Set.of("item", "odds", "open", "place", "remove").contains(args[0].toLowerCase(Locale.ROOT)))
@@ -188,9 +208,18 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             if (cmd.equals("mangcoins") && sender.hasPermission("breezycore.admin") && args[0].equalsIgnoreCase("game"))
                 choices.addAll(List.of("1", "5", "10", "25", "50"));
             if (cmd.equals("crate") && args[0].equalsIgnoreCase("give")) choices.addAll(List.of("combat", "elite", "breeze"));
+            if (cmd.equals("bait") && args[0].equalsIgnoreCase("spawn") && args[1].equalsIgnoreCase("diamonds"))
+                choices.addAll(List.of("16", "24", "32", "48", "64"));
         }
         return choices.stream().filter(v -> v.toLowerCase(Locale.ROOT).startsWith(prefix))
                 .distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
+    }
+
+    @EventHandler
+    public void onArmorStandSpawn(EntitySpawnEvent event) {
+        if (event.getEntity() instanceof ArmorStand armorStand) {
+            armorStand.setArms(true);
+        }
     }
 
     @EventHandler
@@ -308,6 +337,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     private record TpaRequest(UUID requester, long expiresAt, boolean requesterTeleports) {}
     private NamespacedKey toolIdKey;
     private NamespacedKey toolExpiryKey;
+    private NamespacedKey baitTypeKey;
+    private File baitEventsFile;
+    private YamlConfiguration baitEvents;
     private final Map<UUID, Long> abilityCooldowns = new HashMap<>();
     private final Set<UUID> godmodePlayers = new HashSet<>();
 
@@ -328,6 +360,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         crates.enable();
         toolIdKey = new NamespacedKey(this, "breezy_tool");
         toolExpiryKey = new NamespacedKey(this, "breezy_tool_expires");
+        baitTypeKey = new NamespacedKey(this, "breezy_bait_type");
+        baitEventsFile = new File(getDataFolder(), "bait-events.yml");
+        baitEvents = YamlConfiguration.loadConfiguration(baitEventsFile);
         startingBalance = money(getConfig().getString("economy.starting-balance", "0.00"));
         loadBalances();
         if (!isEnabled()) return;
@@ -352,6 +387,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ConfigurationSection coinSection = mangcoinsConfig.getConfigurationSection("balances");
         if (coinSection != null) for (String key : coinSection.getKeys(false)) { try { mangcoins.put(UUID.fromString(key), Math.max(0, coinSection.getInt(key))); } catch (IllegalArgumentException ignored) {} }
         Bukkit.getScheduler().runTaskTimer(this, this::processActiveMinutes, 1200L, 1200L);
+        scheduleNewPlayerTips();
         scheduleAutomaticMangcoinsGame();
         Bukkit.getScheduler().runTaskTimer(this, this::refreshScoreboards, 20L, 40L);
         Bukkit.getPluginManager().registerEvents(teleportConfirmationGuis, this);
@@ -366,6 +402,15 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(progress, this);
         Bukkit.getScheduler().runTaskTimer(this, progress::minute, 1200L, 1200L);
         Bukkit.getPluginManager().registerEvents(this, this);
+        if (Bukkit.getPluginManager().isPluginEnabled("ProtocolLib")) {
+            fakePlayerNpcs = new FakePlayerNpcService(this);
+            Bukkit.getPluginManager().registerEvents(fakePlayerNpcs, this);
+        } else {
+            getLogger().warning("ProtocolLib is unavailable; /spawn player fake NPCs are disabled.");
+        }
+        chamberService = new ChamberService(this);
+        chamberService.enable();
+        Bukkit.getPluginManager().registerEvents(chamberService, this);
         Bukkit.getPluginManager().registerEvents(new PistonCompatibilityService(), this);
         Bukkit.getPluginManager().registerEvents(new RedstoneSoundMuteService(this), this);
         Bukkit.getScheduler().runTaskTimer(this, this::syncInvisibleTabList, 10L, 10L);
@@ -377,6 +422,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (fakePlayerNpcs != null) fakePlayerNpcs.removeAll();
         if (inventoryService != null) inventoryService.save();
         if (progress != null) progress.save();
         if (crates != null) crates.save();
@@ -722,6 +768,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        if (fakePlayerNpcs != null) fakePlayerNpcs.showTo(event.getPlayer());
         applyStoreRank(event.getPlayer());
         if (!balances.containsKey(uuid)) {
             balances.put(uuid, startingBalance);
@@ -738,7 +785,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         expireAuctions();
         expireOrders();
         lastMovement.put(uuid, System.currentTimeMillis());
-        // Never grant a kit to an existing account: older saves may not have this flag.
+        deliverPendingStarterItems(event.getPlayer());
+        // Only genuinely new accounts receive the starter kit. Existing players are
+        // marked as already claimed so a plugin update can never overwrite their gear.
         if (!event.getPlayer().hasPlayedBefore()
                 && !social.getBoolean("starter-kit-claimed." + uuid, false)) {
             giveFirstJoinKit(event.getPlayer());
@@ -1887,7 +1936,9 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             case "sethome" -> setHomeCommand(sender, args);
             case "home" -> homeCommand(sender, args);
             case "delhome" -> deleteHomeCommand(sender, args);
-            case "spawn" -> spawnCommand(sender);
+            case "spawn" -> spawnCommand(sender, args);
+            case "bait" -> baitCommand(sender, args);
+            case "chamber" -> chamberService.command(sender, args);
             case "rtp" -> rtpCommand(sender);
             case "tpa" -> tpaCommand(sender, args);
             case "tpahere" -> tpaHereCommand(sender, args);
@@ -2268,6 +2319,26 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return tool;
     }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onSpawnerSilkTouch(BlockBreakEvent event) {
+        Block block = event.getBlock();
+        if (block.getType() != Material.SPAWNER) return;
+
+        ItemStack tool = event.getPlayer().getInventory().getItemInMainHand();
+        if (tool == null || tool.getType().isAir()
+                || tool.getEnchantmentLevel(Enchantment.getByKey(NamespacedKey.minecraft("silk_touch"))) < 1) return;
+
+        if (!(block.getState() instanceof CreatureSpawner spawner)) return;
+        ItemStack drop = new ItemStack(Material.SPAWNER);
+        if (drop.getItemMeta() instanceof BlockStateMeta stateMeta) {
+            stateMeta.setBlockState(spawner);
+            drop.setItemMeta(stateMeta);
+        }
+
+        event.setDropItems(false);
+        block.getWorld().dropItemNaturally(block.getLocation(), drop);
+    }
+
     @EventHandler
     public void onMangoPickaxeMine(BlockBreakEvent event) {
         if (event.isCancelled()) return;
@@ -2622,26 +2693,73 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         ItemStack boots = new ItemStack(Material.IRON_BOOTS);
         for (ItemStack armor : List.of(helmet, chestplate, leggings, boots)) {
             armor.addEnchantment(Enchantment.PROTECTION, 2);
+            armor.addEnchantment(Enchantment.UNBREAKING, 3);
         }
+
+        // Never replace equipped gear. Empty armor slots are equipped; otherwise the
+        // new piece goes into storage or a persistent pending-delivery queue.
         if (player.getInventory().getHelmet() == null || player.getInventory().getHelmet().getType().isAir())
             player.getInventory().setHelmet(helmet);
-        else giveItemSafely(player, helmet);
+        else giveStarterItemSafely(player, helmet);
         if (player.getInventory().getChestplate() == null || player.getInventory().getChestplate().getType().isAir())
             player.getInventory().setChestplate(chestplate);
-        else giveItemSafely(player, chestplate);
+        else giveStarterItemSafely(player, chestplate);
         if (player.getInventory().getLeggings() == null || player.getInventory().getLeggings().getType().isAir())
             player.getInventory().setLeggings(leggings);
-        else giveItemSafely(player, leggings);
+        else giveStarterItemSafely(player, leggings);
         if (player.getInventory().getBoots() == null || player.getInventory().getBoots().getType().isAir())
             player.getInventory().setBoots(boots);
-        else giveItemSafely(player, boots);
+        else giveStarterItemSafely(player, boots);
 
-        ItemStack steak = new ItemStack(Material.COOKED_BEEF, 16);
-        giveItemSafely(player, steak);
+        giveStarterItemSafely(player, new ItemStack(Material.COOKED_BEEF, 16));
         ItemStack shield = new ItemStack(Material.SHIELD);
         shield.addEnchantment(Enchantment.UNBREAKING, 3);
-        giveItemSafely(player, shield);
+        giveStarterItemSafely(player, shield);
         player.sendMessage("§b§lBREEZY §8» §fWelcome! Your starter kit is ready.");
+    }
+
+    private void giveStarterItemSafely(Player player, ItemStack item) {
+        if (giveItemSafely(player, item)) return;
+        String path = "pending-starter-items." + player.getUniqueId();
+        List<ItemStack> pending = new ArrayList<>();
+        for (Object value : social.getList(path, List.of())) {
+            if (value instanceof ItemStack existing) pending.add(existing.clone());
+        }
+        pending.add(item.clone());
+        social.set(path, pending);
+        saveSocial();
+        player.sendMessage("§eSome starter items were saved for you because your inventory is full.");
+    }
+
+    private void deliverPendingStarterItems(Player player) {
+        String path = "pending-starter-items." + player.getUniqueId();
+        List<ItemStack> remaining = new ArrayList<>();
+        for (Object value : social.getList(path, List.of())) {
+            if (value instanceof ItemStack item && !giveItemSafely(player, item.clone())) {
+                remaining.add(item.clone());
+            }
+        }
+        social.set(path, remaining.isEmpty() ? null : remaining);
+        if (!remaining.isEmpty()) {
+            player.sendMessage("§eYou still have starter items waiting. Make inventory space and rejoin to receive them.");
+        }
+        saveSocial();
+    }
+
+    private void scheduleNewPlayerTips() {
+        long delay = ThreadLocalRandom.current().nextLong(5L * 60L * 20L, 20L * 60L * 20L + 1L);
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            List<String> tips = List.of(
+                    "§eNew here? Use §f/rtp §eto explore far beyond spawn.",
+                    "§eDon't want to remember coordinates? Use §f/sethome base §eto save your spot, §f/homes §eto manage homes, and §f/home base §eto return.",
+                    "§eNeed to get back to the main area? Use §f/spawn§e.",
+                    "§eFind a place to build away from spawn, then save it with §f/sethome <name>§e.",
+                    "§eYou can keep multiple saved locations. Open your home list with §f/homes§e."
+            );
+            String tip = tips.get(ThreadLocalRandom.current().nextInt(tips.size()));
+            Bukkit.broadcastMessage(BREEZY_ANNOUNCEMENT_PREFIX + tip);
+            scheduleNewPlayerTips();
+        }, delay);
     }
 
     private void createScoreboard(Player player) {
@@ -2701,7 +2819,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         if (social.getBoolean("settings." + uuid + ".scoreboard-mangcoins", true))
             lines.add("§7Mangcoins: §6" + mangcoins.getOrDefault(uuid, 0));
         if (social.getBoolean("settings." + uuid + ".scoreboard-players", true))
-            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().size());
+            lines.add("§7Players: §f" + Bukkit.getOnlinePlayers().stream().filter(online -> !online.hasMetadata("breezystaff-supervanish")).count());
         if (social.getBoolean("settings." + uuid + ".scoreboard-team", true))
             lines.add("§7Team: " + (teams == null ? "None" : teams.teamScoreboardLabel(uuid)));
         if (social.getBoolean("settings." + uuid + ".scoreboard-rank", true))
@@ -2709,7 +2827,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         lines.add("§0§r");
         lines.add("§b§lbreezysmp.net");
         int score = lines.size();
-        for (String line : lines) objective.getScore(line).setScore(score--);
+        for (String line : lines) { var entry = objective.getScore(line); entry.setScore(score--); entry.numberFormat(NumberFormat.blank()); }
         scoreboardLines.put(uuid, lines);
     }
 
@@ -3399,7 +3517,63 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             }));
     }
 
-    private boolean spawnCommand(CommandSender sender) {
+    private boolean spawnCommand(CommandSender sender, String[] args) {
+        if (args.length > 0) {
+            if (!sender.hasPermission("breezycore.bait.admin")) { sender.sendMessage("§cNo permission."); return true; }
+            String type = args[0].toLowerCase(Locale.ROOT);
+            Set<String> types = Set.of("player", "base", "spawner", "diamonds", "vault", "netherite", "chamber", "supply");
+            if (!types.contains(type)) { sender.sendMessage("§cTypes: player, base, spawner, diamonds, vault, netherite, chamber, supply"); return true; }
+            boolean oreAmount = type.equals("diamonds") || type.equals("netherite");
+            int amount = oreAmount ? 10 : 1;
+            Player target = sender instanceof Player p ? p : null;
+            if (oreAmount) {
+                if (args.length >= 2) {
+                    try { amount = Integer.parseInt(args[1]); }
+                    catch (NumberFormatException ignored) { sender.sendMessage("§cAmount must be a number from 1 to 10."); return true; }
+                }
+                if (amount < 1 || amount > 10 || args.length > 3) { sender.sendMessage("§cUsage: /spawn " + type + " [amount 1-10] [online-player]"); return true; }
+                if (args.length == 3) target = Bukkit.getPlayerExact(args[2]);
+            } else {
+                if (args.length > 2) { sender.sendMessage("§cUsage: /spawn <player|base|spawner|vault|chamber|supply> [online-player]"); return true; }
+                if (args.length == 2) target = Bukkit.getPlayerExact(args[1]);
+            }
+            if (target == null) { sender.sendMessage("§cSpecify an online player: /spawn <type> [amount] [online-player]"); return true; }
+            if (type.equals("diamonds") && target.getWorld().getEnvironment() != World.Environment.NORMAL) {
+                sender.sendMessage("§cDeepslate diamond ore bait must be spawned in the Overworld."); return true;
+            }
+            if (type.equals("netherite") && target.getWorld().getEnvironment() != World.Environment.NETHER) {
+                sender.sendMessage("§cAncient debris bait must be spawned in the Nether."); return true;
+            }
+            if (type.equals("player")) {
+                if (fakePlayerNpcs == null) {
+                    sender.sendMessage("§cFake player NPCs require ProtocolLib to be installed and enabled.");
+                    return true;
+                }
+                Location npcLocation = findBaitPlayerLocation(target);
+                if (npcLocation == null) {
+                    sender.sendMessage("§cCouldn't find safe natural ground for a fake player near " + target.getName() + ".");
+                    return true;
+                }
+                fakePlayerNpcs.spawn(npcLocation, target);
+                recordBaitEvent(target, type, "FAKE_PLAYER_NPC_SPAWNED");
+                sender.sendMessage("§aSpawned a fake player NPC near " + target.getName() + ".");
+                if (!sender.equals(target)) target.sendMessage("§eSomeone appeared nearby.");
+                return true;
+            }
+            int radius = type.equals("base") ? 5 : type.equals("chamber") ? 3 : (type.equals("spawner") || oreAmount || type.equals("supply") || type.equals("vault")) ? 0 : 2;
+            // Ore discoveries are centered on the target's exact current block,
+            // rather than being placed several blocks ahead like other bait.
+            Location discovery = oreAmount
+                    ? target.getLocation().getBlock().getLocation()
+                    : findBaitLocation(target, radius);
+            if (discovery == null) { sender.sendMessage("§cCouldn't find enough natural space to place the " + type + " near " + target.getName() + "."); return true; }
+            boolean built = buildBaitDiscovery(type, discovery, amount);
+            if (!built) { sender.sendMessage("§cThe " + type + " could not be generated."); return true; }
+            recordBaitEvent(target, type, "WORLD_DISCOVERY_BUILT");
+            sender.sendMessage("§aGenerated " + (oreAmount ? amount + " " + (type.equals("diamonds") ? "diamond ore" : "ancient debris") + " block(s)" : "a real " + type + " discovery") + " near " + target.getName() + ".");
+            if (!sender.equals(target)) target.sendMessage("§eA suspicious " + type + " discovery appeared nearby.");
+            return true;
+        }
         if (!(sender instanceof Player player)) { sender.sendMessage("In-game only."); return true; }
         if (inCombat(player)) { player.sendMessage("You cannot teleport while combat-tagged."); return true; }
         World spawnWorld = Bukkit.getWorld(getConfig().getString("spawn-world", "world"));
@@ -3416,12 +3590,405 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    private Location findBaitPlayerLocation(Player target) {
+        Location base = target.getLocation();
+        Vector direction = base.getDirection().setY(0).normalize();
+        if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+        World world = target.getWorld();
+        for (int verticalOffset : new int[]{0, 1, -1, 2, -2, 3, -3}) {
+            int y = base.getBlockY() + verticalOffset;
+            if (y <= world.getMinHeight() || y + 1 >= world.getMaxHeight()) continue;
+            for (int distance = 7; distance <= 12; distance++) {
+                Location candidate = base.clone().add(direction.clone().multiply(distance));
+                int x = candidate.getBlockX(), z = candidate.getBlockZ();
+                Block floor = world.getBlockAt(x, y - 1, z);
+                Block feet = world.getBlockAt(x, y, z);
+                Block head = world.getBlockAt(x, y + 1, z);
+                if (!isNaturalNpcTerrain(floor) || !isNaturalNpcTerrain(feet) || !isNaturalNpcTerrain(head)) continue;
+                if (!floor.getType().isSolid() || floor.isLiquid()) continue;
+                if (feet.getState() instanceof TileState || head.getState() instanceof TileState) continue;
+                feet.setType(Material.AIR, false);
+                head.setType(Material.AIR, false);
+                return new Location(world, x + 0.5, y, z + 0.5, base.getYaw(), 0);
+            }
+        }
+        return null;
+    }
+
+    private boolean isNaturalNpcTerrain(Block block) {
+        Material material = block.getType();
+        return material.isAir() || material == Material.STONE || material == Material.DEEPSLATE
+                || material == Material.TUFF || material == Material.ANDESITE || material == Material.DIORITE
+                || material == Material.GRANITE || material == Material.DIRT || material == Material.COARSE_DIRT
+                || material == Material.ROOTED_DIRT || material == Material.GRAVEL || material == Material.SAND
+                || material == Material.RED_SAND || material == Material.SANDSTONE || material == Material.RED_SANDSTONE
+                || material == Material.NETHERRACK || material == Material.BASALT || material == Material.BLACKSTONE
+                || material == Material.END_STONE;
+    }
+
+    private Location findBaitLocation(Player target, int radius) {
+        Location base = target.getLocation().clone();
+        Vector direction = base.getDirection().setY(0).normalize();
+        if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
+        int height = radius == 0 ? 0 : radius == 5 ? 5 : 4;
+        int targetY = base.getBlockY();
+
+        // Discoveries are intentionally carved into the terrain. Search nearby
+        // underground elevations, then clear the full build volume so the
+        // generated structure can replace stone, deepslate and other blocks.
+        for (int verticalOffset : new int[]{0, 1, -1, 2, -2, 3, -3}) {
+            int y = targetY + verticalOffset;
+            if (y < target.getWorld().getMinHeight() + 2 || y + height >= target.getWorld().getMaxHeight()) continue;
+            for (int distance = Math.max(7, radius + 2); distance <= Math.max(12, radius + 7); distance++) {
+                Location candidate = base.clone().add(direction.clone().multiply(distance));
+                int x = candidate.getBlockX();
+                int z = candidate.getBlockZ();
+
+                // Avoid carving into protected regions or any non-natural
+                // containers/blocks; only natural terrain is replaceable.
+                boolean replaceable = true;
+                for (int dx = -radius; dx <= radius && replaceable; dx++) {
+                    for (int dz = -radius; dz <= radius && replaceable; dz++) {
+                        for (int dy = 0; dy <= height; dy++) {
+                            Block block = target.getWorld().getBlockAt(x + dx, y + dy, z + dz);
+                            Material material = block.getType();
+                            if (block.getState() instanceof org.bukkit.block.TileState
+                                    || !(material == Material.STONE || material == Material.DEEPSLATE
+                                    || material == Material.TUFF || material == Material.ANDESITE
+                                    || material == Material.DIORITE || material == Material.GRANITE
+                                    || material == Material.CALCITE || material == Material.DRIPSTONE_BLOCK
+                                    || material == Material.DIRT || material == Material.COARSE_DIRT
+                                    || material == Material.ROOTED_DIRT || material == Material.GRAVEL
+                                    || material == Material.SAND || material == Material.RED_SAND
+                                    || material == Material.SANDSTONE || material == Material.RED_SANDSTONE
+                                    || material == Material.NETHERRACK || material == Material.BASALT
+                                    || material == Material.BLACKSTONE || material == Material.END_STONE
+                                    || material.isAir())) {
+                                replaceable = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!replaceable) continue;
+
+                for (int dx = -radius; dx <= radius; dx++) {
+                    for (int dz = -radius; dz <= radius; dz++) {
+                        for (int dy = 0; dy <= height; dy++) {
+                            target.getWorld().getBlockAt(x + dx, y + dy, z + dz).setType(Material.AIR, false);
+                        }
+                    }
+                }
+                return new Location(target.getWorld(), x, y, z);
+            }
+        }
+        return null;
+    }
+
+    private boolean buildBaitDiscovery(String type, Location at, int amount) {
+        World world = at.getWorld();
+        if (world == null) return false;
+        int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
+        if (type.equals("diamonds") || type.equals("netherite")) {
+            Material ore = type.equals("diamonds") ? Material.DEEPSLATE_DIAMOND_ORE : Material.ANCIENT_DEBRIS;
+            List<Block> candidates = new ArrayList<>();
+            for (int dy = -6; dy <= 6; dy++) {
+                for (int dx = -6; dx <= 6; dx++) {
+                    for (int dz = -6; dz <= 6; dz++) {
+                        Block candidate = world.getBlockAt(x + dx, y + dy, z + dz);
+                        Material existing = candidate.getType();
+                        if (candidate.getState() instanceof TileState || !existing.isSolid()) continue;
+                        boolean natural = type.equals("diamonds")
+                                ? Set.of(Material.STONE, Material.DEEPSLATE, Material.TUFF, Material.ANDESITE,
+                                    Material.DIORITE, Material.GRANITE, Material.CALCITE, Material.DRIPSTONE_BLOCK).contains(existing)
+                                : Set.of(Material.NETHERRACK, Material.BASALT, Material.BLACKSTONE).contains(existing);
+                        if (natural) candidates.add(candidate);
+                    }
+                }
+            }
+            if (candidates.size() < amount) return false;
+            candidates.sort(java.util.Comparator.comparingInt(block ->
+                    Math.abs(block.getX() - x) + Math.abs(block.getY() - y) + Math.abs(block.getZ() - z)));
+            for (int i = 0; i < amount; i++) candidates.get(i).setType(ore, false);
+            return true;
+        }
+        if (type.equals("player")) return false;
+        if (type.equals("spawner")) {
+            Block block = world.getBlockAt(x, y, z);
+            block.setType(Material.SPAWNER, true);
+            if (block.getState() instanceof CreatureSpawner spawner) {
+                spawner.setSpawnedType(org.bukkit.entity.EntityType.ZOMBIE);
+                spawner.setDelay(200); spawner.setMinSpawnDelay(200); spawner.setMaxSpawnDelay(400);
+                spawner.update(true, true);
+                return true;
+            }
+            return false;
+        }
+        if (type.equals("base")) {
+            // Compact abandoned wooden base: solid floor, enclosed walls, roof, windows and two loot chests.
+            for (int dx=-3; dx<=3; dx++) for (int dz=-3; dz<=3; dz++) {
+                world.getBlockAt(x+dx,y-1,z+dz).setType(Material.SPRUCE_PLANKS, false);
+                world.getBlockAt(x+dx,y+4,z+dz).setType(Material.SPRUCE_PLANKS, false);
+            }
+            for (int dy=0; dy<4; dy++) for (int dx=-3; dx<=3; dx++) for (int dz=-3; dz<=3; dz++) {
+                if (Math.abs(dx)!=3 && Math.abs(dz)!=3) continue;
+                if (dy==0 && dx==0 && dz==3) continue;
+                Material wall = (dy==2 && (Math.abs(dx)==3 || Math.abs(dz)==3)) ? Material.GLASS_PANE : Material.SPRUCE_PLANKS;
+                world.getBlockAt(x+dx,y+dy,z+dz).setType(wall, false);
+            }
+            world.getBlockAt(x,y,z+3).setType(Material.SPRUCE_DOOR, false);
+            placeBaitContainer(world, x-2,y,z-2, Material.CHEST, "Abandoned Base Cache",
+                    new ItemStack(Material.IRON_INGOT, 12), new ItemStack(Material.COOKED_BEEF, 8),
+                    new ItemStack(Material.ARROW, 24), new ItemStack(Material.GOLD_INGOT, 5),
+                    new ItemStack(Material.DIAMOND, 2));
+            placeBaitContainer(world, x+2,y,z-2, Material.CHEST, "Abandoned Base Supplies",
+                    new ItemStack(Material.OAK_PLANKS, 32), new ItemStack(Material.TORCH, 16),
+                    new ItemStack(Material.COBBLESTONE, 48), new ItemStack(Material.BREAD, 12));
+            return true;
+        }
+        if (type.equals("chamber")) {
+            for (int dx=-2; dx<=2; dx++) for (int dz=-2; dz<=2; dz++) {
+                world.getBlockAt(x+dx,y-1,z+dz).setType(Material.STONE_BRICKS, false);
+                world.getBlockAt(x+dx,y+3,z+dz).setType(Material.STONE_BRICKS, false);
+            }
+            for (int dy=0; dy<3; dy++) for (int dx=-2; dx<=2; dx++) for (int dz=-2; dz<=2; dz++) {
+                if (Math.abs(dx)!=2 && Math.abs(dz)!=2) continue;
+                if (dy==0 && dx==0 && dz==2) continue;
+                world.getBlockAt(x+dx,y+dy,z+dz).setType(Material.STONE_BRICKS, false);
+            }
+            world.getBlockAt(x,y,z+2).setType(Material.IRON_DOOR, false);
+            placeBaitContainer(world,x,y,z,Material.CHEST,"Sealed Chamber Cache",
+                    new ItemStack(Material.IRON_INGOT,16),new ItemStack(Material.GOLD_INGOT,8),
+                    new ItemStack(Material.EXPERIENCE_BOTTLE,12),new ItemStack(Material.OBSIDIAN,16));
+            return true;
+        }
+        Material container = type.equals("supply") || type.equals("netherite") ? Material.BARREL : Material.CHEST;
+        String title = switch(type) {
+            case "player" -> "Player Cache";
+            case "diamonds" -> "Diamond Stash";
+            case "vault" -> "Hidden Vault";
+            case "netherite" -> "Netherite Cache";
+            case "supply" -> "Abandoned Supply Drop";
+            default -> "Discovery Cache";
+        };
+        List<ItemStack> loot = new ArrayList<>();
+        switch(type) {
+            case "player" -> { loot.add(new ItemStack(Material.IRON_INGOT,16)); loot.add(new ItemStack(Material.GOLD_INGOT,8)); loot.add(new ItemStack(Material.COOKED_BEEF,16)); loot.add(new ItemStack(Material.ARROW,32)); }
+            case "diamonds", "netherite" -> { }
+            case "vault" -> { loot.add(new ItemStack(Material.GOLD_INGOT,24)); loot.add(new ItemStack(Material.EMERALD,12)); loot.add(new ItemStack(Material.DIAMOND,8)); loot.add(new ItemStack(Material.EXPERIENCE_BOTTLE,16)); }
+            case "supply" -> { loot.add(new ItemStack(Material.COOKED_BEEF,24)); loot.add(new ItemStack(Material.GOLDEN_CARROT,16)); loot.add(new ItemStack(Material.ARROW,32)); loot.add(new ItemStack(Material.OAK_PLANKS,32)); loot.add(new ItemStack(Material.TORCH,16)); }
+            default -> loot.add(new ItemStack(Material.BREAD,8));
+        }
+        if (type.equals("vault")) {
+            world.getBlockAt(x-1,y-1,z).setType(Material.GOLD_BLOCK,false);
+            world.getBlockAt(x+1,y-1,z).setType(Material.GOLD_BLOCK,false);
+            world.getBlockAt(x,y-1,z-1).setType(Material.GOLD_BLOCK,false);
+            world.getBlockAt(x,y-1,z+1).setType(Material.GOLD_BLOCK,false);
+        }
+        placeBaitContainer(world,x,y,z,container,title,loot.toArray(new ItemStack[0]));
+        return true;
+    }
+
+    private void placeBaitContainer(World world, int x, int y, int z, Material material, String title, ItemStack... loot) {
+        Block block = world.getBlockAt(x,y,z);
+        block.setType(material, false);
+        org.bukkit.block.BlockState state = block.getState();
+        if (state instanceof org.bukkit.block.Container container) {
+            // Keep the vanilla container name (Chest / Barrel); bait labels belong in staff logs only.
+            container.customName(null);
+            container.update(true, false);
+            org.bukkit.inventory.Inventory inventory = container.getInventory();
+            for (ItemStack item : loot) inventory.addItem(item);
+        }
+    }
+
+    private ItemStack createBaitItem(String type) {
+        return createBaitItem(type, 1);
+    }
+
+    private ItemStack createBaitItem(String type, int amount) {
+        Material material = switch (type) {
+            case "player" -> Material.PLAYER_HEAD;
+            case "base" -> Material.GRASS_BLOCK;
+            case "spawner" -> Material.SPAWNER;
+            case "diamonds" -> Material.DIAMOND;
+            case "vault" -> Material.CHEST;
+            case "netherite" -> Material.NETHERITE_INGOT;
+            case "chamber" -> Material.BEDROCK;
+            case "supply" -> Material.BARREL;
+            default -> Material.PAPER;
+        };
+        String title = switch (type) {
+            case "player" -> "§c§lPLAYER CACHE";
+            case "base" -> "§6§lABANDONED BASE";
+            case "spawner" -> "§5§lANCIENT SPAWNER";
+            case "diamonds" -> "§b§lDIAMOND STASH";
+            case "vault" -> "§6§lHIDDEN VAULT";
+            case "netherite" -> "§8§lNETHERITE CACHE";
+            case "chamber" -> "§c§lBEDROCK CHAMBER";
+            case "supply" -> "§a§lABANDONED SUPPLY DROP";
+            default -> "§f§lUNKNOWN DISCOVERY";
+        };
+        ItemStack item = new ItemStack(material, type.equals("diamonds") ? amount : 1);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacySection().deserialize(title));
+        List<String> lore = new ArrayList<>();
+        lore.add("§8Unverified discovery");
+        switch (type) {
+            case "diamonds" -> lore.add("§bReported amount: §f" + amount + " diamonds");
+            case "vault" -> lore.add("§7Possible hidden storage coordinates");
+            case "netherite" -> lore.add("§7Reported rare-material cache");
+            case "chamber" -> lore.add("§7Suspicious underground chamber lead");
+            case "supply" -> lore.add("§7Abandoned player supply drop");
+            case "player" -> lore.add("§7Possible player stash");
+            case "base" -> lore.add("§7Possible abandoned base");
+            case "spawner" -> lore.add("§7Possible ancient spawner");
+            default -> lore.add("§7Marked for temporary review");
+        }
+        meta.setLore(lore);
+        meta.getPersistentDataContainer().set(baitTypeKey, PersistentDataType.STRING, type);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private String baitType(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
+        return item.getItemMeta().getPersistentDataContainer().get(baitTypeKey, PersistentDataType.STRING);
+    }
+
+    private void recordBaitEvent(Player player, String type, String action) {
+        if (baitEvents == null) return;
+        ConfigurationSection entries = baitEvents.getConfigurationSection("entries");
+        int next = entries == null ? 0 : entries.getKeys(false).stream().mapToInt(key -> {
+            try { return Integer.parseInt(key); } catch (NumberFormatException ignored) { return -1; }
+        }).max().orElse(-1) + 1;
+        String root = "entries." + next;
+        Location at = player.getLocation();
+        baitEvents.set(root + ".time", Instant.now().toString());
+        baitEvents.set(root + ".player", player.getName());
+        baitEvents.set(root + ".uuid", player.getUniqueId().toString());
+        baitEvents.set(root + ".type", type);
+        baitEvents.set(root + ".action", action);
+        baitEvents.set(root + ".world", at.getWorld() == null ? "unknown" : at.getWorld().getName());
+        baitEvents.set(root + ".x", at.getBlockX());
+        baitEvents.set(root + ".y", at.getBlockY());
+        baitEvents.set(root + ".z", at.getBlockZ());
+        if (next >= 500) baitEvents.set("entries." + (next - 500), null);
+        try { baitEvents.save(baitEventsFile); }
+        catch (IOException exception) { getLogger().warning("Could not save bait event: " + exception.getMessage()); }
+    }
+
+    private boolean baitCommand(CommandSender sender, String[] args) {
+        if (!sender.hasPermission("breezycore.bait.admin")) { sender.sendMessage("§cNo permission."); return true; }
+        if (args.length == 0) {
+            sender.sendMessage("§eBait controls: §f/bait logs [player], /bait clear <player>, /bait spawn <type> [player]");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("spawn")) {
+            if (args.length < 2 || args.length > 4) {
+                sender.sendMessage("§cUsage: /bait spawn <type> [amount] [online-player]");
+                return true;
+            }
+            String[] spawnArgs = java.util.Arrays.copyOfRange(args, 1, args.length);
+            return spawnCommand(sender, spawnArgs);
+        }
+        if (args[0].equalsIgnoreCase("clear") && args.length == 2) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target == null) { sender.sendMessage("§cPlayer must be online."); return true; }
+            int removed = 0;
+            ItemStack[] contents = target.getInventory().getContents();
+            for (int i = 0; i < contents.length; i++) {
+                if (baitType(contents[i]) != null) { contents[i] = null; removed++; }
+            }
+            target.getInventory().setContents(contents);
+            sender.sendMessage("§aRemoved " + removed + " bait item(s) from " + target.getName() + ".");
+            return true;
+        }
+        if (args[0].equalsIgnoreCase("logs")) {
+            String filter = args.length > 1 ? args[1] : null;
+            sender.sendMessage("§6§lRecent bait interactions");
+            ConfigurationSection entries = baitEvents.getConfigurationSection("entries");
+            int shown = 0;
+            if (entries != null) {
+                List<String> keys = new ArrayList<>(entries.getKeys(false));
+                keys.sort((a, b) -> Integer.compare(Integer.parseInt(b), Integer.parseInt(a)));
+                for (String key : keys) {
+                    String root = "entries." + key;
+                    String name = baitEvents.getString(root + ".player", "unknown");
+                    if (filter != null && !name.equalsIgnoreCase(filter)) continue;
+                    sender.sendMessage("§7" + baitEvents.getString(root + ".time", "?") + " §f" + name
+                            + " §8" + baitEvents.getString(root + ".action", "?") + " §d"
+                            + baitEvents.getString(root + ".type", "?") + " §8@ "
+                            + baitEvents.getString(root + ".world", "?") + " "
+                            + baitEvents.getInt(root + ".x") + ", " + baitEvents.getInt(root + ".y") + ", " + baitEvents.getInt(root + ".z"));
+                    if (++shown >= 12) break;
+                }
+            }
+            if (shown == 0) sender.sendMessage("§7No matching bait events recorded.");
+            sender.sendMessage("§8Logs are evidence for staff review, not an automatic ban trigger.");
+            return true;
+        }
+        sender.sendMessage("§cUsage: /bait <logs [player]|clear <player>|spawn <type> [player]>");
+        return true;
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitPickup(org.bukkit.event.entity.EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player)) return;
+        String type = baitType(event.getItem().getItemStack());
+        if (type != null) recordBaitEvent(player, type, "PICKED_UP");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitUse(PlayerInteractEvent event) {
+        String type = baitType(event.getItem());
+        if (type == null) return;
+        event.setCancelled(true);
+        recordBaitEvent(event.getPlayer(), type, "USE_ATTEMPT");
+        event.getPlayer().sendMessage("§cThis discovery is unstable and cannot be used.");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitPlace(org.bukkit.event.block.BlockPlaceEvent event) {
+        String type = baitType(event.getItemInHand());
+        if (type == null) return;
+        event.setCancelled(true);
+        recordBaitEvent(event.getPlayer(), type, "PLACE_ATTEMPT");
+        event.getPlayer().sendMessage("§cThis discovery cannot be placed.");
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitInventoryMove(InventoryClickEvent event) {
+        String type = baitType(event.getCurrentItem());
+        if (type == null) type = baitType(event.getCursor());
+        if (type == null) return;
+        if (event.getAction() == org.bukkit.event.inventory.InventoryAction.MOVE_TO_OTHER_INVENTORY
+                || (event.getClickedInventory() != null
+                && event.getClickedInventory().getType() != org.bukkit.event.inventory.InventoryType.PLAYER)) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player)
+                recordBaitEvent(player, type, "CONTAINER_MOVE_ATTEMPT");
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onBaitInventoryDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        String type = baitType(event.getOldCursor());
+        if (type == null) return;
+        if (event.getInventory().getType() != org.bukkit.event.inventory.InventoryType.PLAYER) {
+            event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player)
+                recordBaitEvent(player, type, "CONTAINER_DRAG_ATTEMPT");
+        }
+    }
+
     private boolean tpaCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (requester.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("§cDisable /supervanish before using teleport requests."); return true; }
         if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
         if (args.length != 1) { requester.sendMessage("Usage: /tpa <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
-        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (target == null || target.equals(requester) || target.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("That player is unavailable."); return true; }
         if (!social.getBoolean("settings." + target.getUniqueId() + ".tpa-enabled", true)) {
             requester.sendMessage("That player is not accepting teleport requests."); return true;
         }
@@ -3441,10 +4008,11 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
 
     private boolean tpaHereCommand(CommandSender sender, String[] args) {
         if (!(sender instanceof Player requester)) { sender.sendMessage("In-game only."); return true; }
+        if (requester.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("§cDisable /supervanish before using teleport requests."); return true; }
         if (inCombat(requester)) { requester.sendMessage("You cannot use teleport commands while combat-tagged."); return true; }
         if (args.length != 1) { requester.sendMessage("Usage: /tpahere <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
-        if (target == null || target.equals(requester)) { requester.sendMessage("That player is unavailable."); return true; }
+        if (target == null || target.equals(requester) || target.hasMetadata("breezystaff-supervanish")) { requester.sendMessage("That player is unavailable."); return true; }
         if (!social.getBoolean("settings." + target.getUniqueId() + ".tpa-enabled", true)) {
             requester.sendMessage("That player is not accepting teleport requests."); return true;
         }
@@ -3472,7 +4040,7 @@ public final class BreezyCorePlugin extends JavaPlugin implements Listener {
             return;
         }
         Player requester = Bukkit.getPlayer(request.requester());
-        if (requester == null || inCombat(requester)) {
+        if (requester == null || requester.hasMetadata("breezystaff-supervanish") || inCombat(requester)) {
             target.sendMessage("The requester is unavailable or combat-tagged.");
             return;
         }

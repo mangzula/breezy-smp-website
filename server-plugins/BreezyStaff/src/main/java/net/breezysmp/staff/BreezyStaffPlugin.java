@@ -7,6 +7,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.event.EventHandler;
@@ -22,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -36,7 +41,16 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     private YamlConfiguration punishments;
     private final Set<UUID> frozen = new HashSet<>();
     private final Set<UUID> vanished = new HashSet<>();
+    private final Set<UUID> superVanished = new HashSet<>();
     private final java.util.Map<UUID, PermissionAttachment> coreAdminAttachments = new java.util.HashMap<>();
+    private final java.util.Map<UUID, Integer> invseeSyncTasks = new java.util.HashMap<>();
+    private final java.util.Map<UUID, GameMode> previousStaffModes = new java.util.HashMap<>();
+    private record HybridState(GameMode previousMode, boolean allowFlight, boolean flying, boolean invulnerable) {}
+    private final java.util.Map<UUID, HybridState> creativeSpecModes = new java.util.HashMap<>();
+    private final Set<UUID> staffXray = new HashSet<>();
+    private final java.util.Map<UUID, Set<XrayBlock>> xrayHiddenBlocks = new java.util.HashMap<>();
+    private final java.util.Map<UUID, Set<XrayBlock>> creativeSpecHiddenBlocks = new java.util.HashMap<>();
+    private record XrayBlock(UUID worldId, int x, int y, int z) {}
 
     @Override
     public void onEnable() {
@@ -71,11 +85,26 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         save(audit, auditFile);
         save(punishments, punishmentsFile);
         save(reports, reportsFile);
+        for (int taskId : invseeSyncTasks.values()) Bukkit.getScheduler().cancelTask(taskId);
+        invseeSyncTasks.clear();
         for (UUID uuid : vanished) {
             Player player = Bukkit.getPlayer(uuid);
+            if (player != null) for (Player viewer : Bukkit.getOnlinePlayers()) viewer.showPlayer(this, player);
+        }
+        for (UUID uuid : superVanished) {
+            Player player = Bukkit.getPlayer(uuid);
             if (player != null) {
-                for (Player viewer : Bukkit.getOnlinePlayers()) viewer.showPlayer(this, player);
+                player.removeMetadata("breezystaff-supervanish", this);
+                for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(player)) viewer.showPlayer(this, player);
             }
+        }
+        for (UUID uuid : Set.copyOf(staffXray)) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) disableXray(player);
+        }
+        for (UUID uuid : Set.copyOf(creativeSpecModes.keySet())) {
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) restoreCreativeSpec(player);
         }
     }
 
@@ -83,23 +112,51 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player joining = event.getPlayer();
+        if (superVanished.contains(joining.getUniqueId())) event.setJoinMessage(null);
         updateTabName(joining);
         Bukkit.getScheduler().runTask(this, () -> {
             if (joining.isOnline()) updateTabName(joining);
         });
         applyGrimAlerts(joining);
+        applyChamberPermission(joining);
         for (UUID uuid : vanished) {
             Player hidden = Bukkit.getPlayer(uuid);
-            if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) {
-                joining.hidePlayer(this, hidden);
-            }
+            if (hidden != null && !hasStaffPermission(joining.getUniqueId(), "staff.vanish")) joining.hidePlayer(this, hidden);
+        }
+        for (UUID uuid : superVanished) {
+            Player hidden = Bukkit.getPlayer(uuid);
+            if (hidden != null && !hidden.equals(joining)) joining.hidePlayer(this, hidden);
+        }
+        if (superVanished.contains(joining.getUniqueId())) {
+            joining.setMetadata("breezystaff-supervanish", new org.bukkit.metadata.FixedMetadataValue(this, true));
+            for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(joining)) viewer.hidePlayer(this, joining);
+        }
+    }
+
+    private void applyChamberPermission(Player player) {
+        PermissionAttachment previous = coreAdminAttachments.remove(player.getUniqueId());
+        if (previous != null) player.removeAttachment(previous);
+        String currentRole = role(player.getUniqueId());
+        boolean allowed = Set.of("ADMIN", "SR_MOD", "MOD", "MODERATOR", "JR_MOD").contains(currentRole);
+        if (allowed) {
+            PermissionAttachment attachment = player.addAttachment(this);
+            attachment.setPermission("breezycore.chamber", true);
+            coreAdminAttachments.put(player.getUniqueId(), attachment);
         }
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        PermissionAttachment attachment = coreAdminAttachments.remove(event.getPlayer().getUniqueId());
-        if (attachment != null) event.getPlayer().removeAttachment(attachment);
+        Player player = event.getPlayer();
+        if (superVanished.contains(player.getUniqueId())) event.setQuitMessage(null);
+        disableXray(player);
+        restoreCreativeSpecBlocks(player);
+        creativeSpecModes.remove(player.getUniqueId());
+        player.setNoPhysics(false);
+        previousStaffModes.remove(player.getUniqueId());
+        staffMode.remove(player.getUniqueId());
+        PermissionAttachment attachment = coreAdminAttachments.remove(player.getUniqueId());
+        if (attachment != null) player.removeAttachment(attachment);
     }
 
     @EventHandler
@@ -208,6 +265,11 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         java.util.function.Consumer<String> addPlayers = ignored -> Bukkit.getOnlinePlayers().forEach(p -> choices.add(p.getName()));
         if (args.length == 1) {
             switch (cmd) {
+                case "staff" -> {
+                    if (sender instanceof Player p && isSeniorStaff(p.getUniqueId()))
+                        choices.addAll(List.of("spec", "creative", "survival"));
+                    if (sender instanceof Player p && isAdminTier(p.getUniqueId())) choices.add("xray");
+                }
                 case "punish", "staffrole", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
                      "ban", "unban", "kick", "warn", "mute", "unmute", "freeze", "invsee", "is", "stafftp", "report" -> addPlayers.accept("");
                 case "stafflogs", "staffstats" -> addPlayers.accept("");
@@ -243,6 +305,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         return switch (command.getName().toLowerCase()) {
+            case "staff" -> staffRootCommand(sender, args);
+            case "creativespec" -> creativeSpecCommand(sender);
             case "staffmode", "staffpanel", "punish", "stafflist", "staffstats", "stafflogs", "alts", "staffnotes", "ecsee" -> toolsCommand(sender, command.getName().toLowerCase(), args);
             case "staffrole" -> roleCommand(sender, args);
             case "staffhistory" -> historyCommand(sender, args);
@@ -250,6 +314,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "staffchat" -> staffChat(sender, args);
             case "announce" -> announceCommand(sender, args);
             case "vanish" -> vanish(sender);
+            case "supervanish" -> superVanish(sender);
             case "ban" -> banCommand(sender, args);
             case "unban" -> unbanCommand(sender, args);
             case "kick" -> kickCommand(sender, args);
@@ -261,6 +326,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "invsee" -> inventoryCommand(sender, args);
             case "stafftp" -> teleportCommand(sender, args);
             case "staffspec" -> staffGameMode(sender, GameMode.SPECTATOR);
+            case "staffcreative" -> staffGameMode(sender, GameMode.CREATIVE);
             case "staffsurvival" -> staffGameMode(sender, GameMode.SURVIVAL);
             case "report" -> reportCommand(sender, args);
             case "reports" -> reportsCommand(sender);
@@ -342,11 +408,15 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         player.sendMessage("§c§lBREEZY STAFF §7» §fYour available commands");
         player.sendMessage("§7Only commands allowed by your staff role are listed.");
         sendStaffCommandGroup(player, "STAFF", new String[][]{
-                {"/staffmode", "Toggle staff mode", "staff.chat"},
+                {"/staff", "Toggle combined staff mode (Creative by default)", "staff.gamemode"},
+                {"/staff spec", "Switch staff mode to Spectator", "staff.gamemode"},
+                {"/staff creative", "Switch staff mode to Creative", "staff.gamemode"},
+                {"/staff xray", "Reveal nearby ores while in staff Spectator mode (Admin+)", "staff.xray"},
                 {"/staffpanel", "Open the staff tools menu", "staff.chat"},
                 {"/stafflist", "List online staff", "staff.chat"},
                 {"/staffchat <message>", "Send a private staff message", "staff.chat"},
                 {"/vanish", "Toggle staff vanish", "staff.vanish"},
+                {"/supervanish", "Hide completely from players and player lists", "staff.supervanish"},
                 {"/announce <message>", "Broadcast a server announcement", "staff.announce"}
         });
         sendStaffCommandGroup(player, "MODERATION", new String[][]{
@@ -365,6 +435,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                 {"/ecsee <player>", "Inspect a player's Ender Chest", "moderation.inventory"},
                 {"/stafftp <player>", "Teleport to a player", "moderation.teleport"},
                 {"/staffspec", "Enter staff spectator mode", "staff.gamemode"},
+                {"/staffcreative", "Enter staff creative mode", "staff.gamemode"},
                 {"/staffsurvival", "Return to survival mode", "staff.gamemode"}
         });
         sendStaffCommandGroup(player, "REPORTS & HISTORY", new String[][]{
@@ -415,16 +486,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         }
         switch(cmd) {
             case "staffmode" -> {
-                boolean enabled;
-                if (staffMode.remove(id)) {
-                    enabled = false;
-                    p.sendMessage("§cStaff mode disabled.");
-                } else {
-                    staffMode.add(id);
-                    enabled = true;
-                    p.sendMessage("§aStaff mode enabled.");
-                }
-                log(p.getName(), "STAFF_MODE", p.getName(), enabled ? "ON" : "OFF");
+                staffRootCommand(p, new String[0]);
                 sendStaffCommandDirectory(p);
             }
             case "staffpanel" -> panel(p,"",false);
@@ -435,7 +497,7 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             }
             case "stafflist" -> {
                 p.sendMessage("§6Online staff:");
-                for(Player q:Bukkit.getOnlinePlayers()) if(hasStaffPermission(q.getUniqueId(),"staff.chat"))
+                for(Player q:Bukkit.getOnlinePlayers()) if(!q.hasMetadata("breezystaff-supervanish") && hasStaffPermission(q.getUniqueId(),"staff.chat"))
                     p.sendMessage("§e"+q.getName()+" §7"+role(q.getUniqueId()));
             }
             case "staffstats", "stafflogs" -> {
@@ -545,21 +607,6 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             else if (player.hasPermission("breezy.rank.gust")) rank = "GUST";
             else if (player.hasPermission("breezy.rank.breeze")) rank = "BREEZE";
         }
-        // Higher values are placed higher in the tab list. Keep every value positive
-        // (Paper requires a positive player-list order).
-        int order = switch (rank) {
-            case "OWNER" -> 100;
-            case "CO_OWNER" -> 90;
-            case "ADMIN" -> 80;
-            case "SR_MOD" -> 70;
-            case "JR_MOD" -> 60;
-            case "MOD", "MODERATOR" -> 50;
-            case "HELPER" -> 40;
-            case "STORM" -> 30;
-            case "GUST" -> 20;
-            case "BREEZE" -> 10;
-            default -> 1;
-        };
         String prefix = switch (rank) {
             case "OWNER" -> "§4[OWNER] ";
             case "CO_OWNER" -> "§c[CO-OWNER] ";
@@ -573,8 +620,21 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "BREEZE" -> "§3[BREEZE] ";
             default -> "§7[MEMBER] ";
         };
-        player.setPlayerListName(prefix + "§f" + player.getName());
-        player.setPlayerListOrder(order);
+        // Keep the tab list and chat name untouched. The rank belongs above the
+        // player's head, so apply it as a scoreboard-team prefix on every viewer's board.
+        player.setPlayerListName(player.getName());
+        player.setDisplayName(player.getName());
+        String nameTagPrefix = prefix.replace("[", "").replace("] ", " §8┃ ") + "§f";
+        String teamName = "btag" + player.getUniqueId().toString().replace("-", "").substring(0, 12);
+        for (Player viewer : Bukkit.getOnlinePlayers()) {
+            org.bukkit.scoreboard.Scoreboard board = viewer.getScoreboard();
+            org.bukkit.scoreboard.Team nameTagTeam = board.getTeam(teamName);
+            if (nameTagTeam == null) nameTagTeam = board.registerNewTeam(teamName);
+            nameTagTeam.setPrefix(nameTagPrefix);
+            nameTagTeam.setOption(org.bukkit.scoreboard.Team.Option.NAME_TAG_VISIBILITY,
+                    org.bukkit.scoreboard.Team.OptionStatus.ALWAYS);
+            nameTagTeam.addEntry(player.getName());
+        }
     }
 
     private boolean roleCommand(CommandSender sender, String[] args) {
@@ -820,9 +880,30 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length != 1) { sender.sendMessage("Usage: /invsee <player>"); return true; }
         Player target = Bukkit.getPlayerExact(args[0]);
         if (target == null) { sender.sendMessage("That player is not online."); return true; }
+        Integer previousTask = invseeSyncTasks.remove(actor.getUniqueId());
+        if (previousTask != null) Bukkit.getScheduler().cancelTask(previousTask);
         actor.openInventory(target.getInventory());
-        log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened player inventory");
+        int taskId = Bukkit.getScheduler().scheduleSyncRepeatingTask(this, () -> {
+            if (!actor.isOnline() || !target.isOnline()
+                    || actor.getOpenInventory().getTopInventory() != target.getInventory()) {
+                Integer running = invseeSyncTasks.remove(actor.getUniqueId());
+                if (running != null) Bukkit.getScheduler().cancelTask(running);
+                return;
+            }
+            // Refresh both clients so staff see live changes and the target sees staff edits immediately.
+            actor.updateInventory();
+            target.updateInventory();
+        }, 1L, 2L);
+        invseeSyncTasks.put(actor.getUniqueId(), taskId);
+        log(actor.getName(), "INVENTORY_INSPECT", target.getName(), "Opened live editable player inventory");
         return true;
+    }
+
+    @EventHandler
+    public void onInvseeClose(org.bukkit.event.inventory.InventoryCloseEvent event) {
+        if (!(event.getPlayer() instanceof Player actor)) return;
+        Integer taskId = invseeSyncTasks.remove(actor.getUniqueId());
+        if (taskId != null) Bukkit.getScheduler().cancelTask(taskId);
     }
 
 
@@ -837,16 +918,259 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     }
 
     private boolean staffGameMode(CommandSender sender, GameMode mode) {
-        if (!(sender instanceof Player player) || !hasStaffPermission(player.getUniqueId(), "staff.gamemode")) {
+        if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
             sender.sendMessage("§cYou do not have permission to use staff gamemode tools.");
             return true;
         }
-        player.setGameMode(mode);
-        player.sendMessage(mode == GameMode.SPECTATOR
-                ? "§aStaff spectator mode enabled. Use /staffsurvival to return to survival."
-                : "§aReturned to survival mode.");
+        UUID id = player.getUniqueId();
+        if (mode == GameMode.SURVIVAL) {
+            disableXray(player);
+            if (creativeSpecModes.containsKey(id)) {
+                restoreCreativeSpec(player);
+            } else {
+                staffMode.remove(id);
+                GameMode previous = previousStaffModes.remove(id);
+                player.setGameMode(previous == null ? GameMode.SURVIVAL : previous);
+                // Never leave staff invulnerability enabled after exiting staff mode.
+                player.setInvulnerable(false);
+                player.setNoPhysics(false);
+            }
+            player.sendMessage("§aStaff mode disabled.");
+        } else {
+            previousStaffModes.putIfAbsent(id, player.getGameMode());
+            staffMode.add(id);
+            if (mode != GameMode.SPECTATOR) disableXray(player);
+            player.setGameMode(mode);
+            player.sendMessage(mode == GameMode.SPECTATOR
+                    ? "§aStaff mode: Spectator. Use /staff creative to switch to Creative."
+                    : "§aStaff mode: Creative. Use /staff spec to switch to Spectator.");
+        }
         log(player.getName(), "STAFF_GAMEMODE", player.getName(), mode.name());
         return true;
+    }
+
+    private boolean creativeSpecCommand(CommandSender sender) {
+        if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
+            sender.sendMessage("§cYou do not have permission to use Creative/Spectator hybrid mode.");
+            return true;
+        }
+        UUID id = player.getUniqueId();
+        if (creativeSpecModes.containsKey(id)) {
+            restoreCreativeSpec(player);
+            player.sendMessage("§cCreative/Spectator hybrid mode disabled.");
+            log(player.getName(), "CREATIVESPEC", player.getName(), "OFF");
+            return true;
+        }
+
+        creativeSpecModes.put(id, new HybridState(
+                player.getGameMode(), player.getAllowFlight(), player.isFlying(), player.isInvulnerable()));
+        previousStaffModes.putIfAbsent(id, player.getGameMode());
+        staffMode.add(id);
+        disableXray(player);
+        player.setGameMode(GameMode.CREATIVE);
+        player.setInvulnerable(true);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+        player.setNoPhysics(true);
+        refreshCreativeSpecBlocks(player);
+        player.sendMessage("§aCreative/Spectator hybrid enabled: free spectator movement, Creative inventory, and block building.");
+        log(player.getName(), "CREATIVESPEC", player.getName(), "ON");
+        return true;
+    }
+
+    private void restoreCreativeSpec(Player player) {
+        UUID id = player.getUniqueId();
+        HybridState state = creativeSpecModes.remove(id);
+        restoreCreativeSpecBlocks(player);
+        player.setNoPhysics(false);
+        if (state != null) {
+            player.setGameMode(state.previousMode());
+            player.setInvulnerable(state.invulnerable());
+            player.setAllowFlight(state.allowFlight());
+            if (state.allowFlight()) player.setFlying(state.flying());
+            else player.setFlying(false);
+        }
+        staffMode.remove(id);
+        previousStaffModes.remove(id);
+    }
+
+    @EventHandler
+    public void onCreativeSpecMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (!creativeSpecModes.containsKey(player.getUniqueId()) || event.getTo() == null) return;
+        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
+                || event.getFrom().getBlockY() != event.getTo().getBlockY()
+                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()
+                || !event.getFrom().getWorld().equals(event.getTo().getWorld())) {
+            refreshCreativeSpecBlocks(player);
+        }
+    }
+
+    private void refreshCreativeSpecBlocks(Player player) {
+        UUID id = player.getUniqueId();
+        Set<XrayBlock> previous = creativeSpecHiddenBlocks.getOrDefault(id, Set.of());
+        Set<XrayBlock> current = new HashSet<>();
+        World world = player.getWorld();
+        Location center = player.getLocation();
+        int cx = center.getBlockX(), cy = center.getBlockY(), cz = center.getBlockZ();
+        // Hide nearby collision blocks only on this player's client. The server remains authoritative,
+        // while the small moving air bubble lets the Creative client move through solid terrain.
+        for (int x = cx - 2; x <= cx + 2; x++) {
+            for (int y = Math.max(world.getMinHeight(), cy - 2); y <= Math.min(world.getMaxHeight() - 1, cy + 2); y++) {
+                for (int z = cz - 2; z <= cz + 2; z++) {
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                    Block block = world.getBlockAt(x, y, z);
+                    if (!block.getType().isSolid()) continue;
+                    XrayBlock key = new XrayBlock(world.getUID(), x, y, z);
+                    current.add(key);
+                    if (!previous.contains(key)) player.sendBlockChange(block.getLocation(), Bukkit.createBlockData(Material.AIR));
+                }
+            }
+        }
+        for (XrayBlock old : previous) {
+            if (current.contains(old)) continue;
+            World oldWorld = Bukkit.getWorld(old.worldId());
+            if (oldWorld != null && oldWorld.isChunkLoaded(old.x() >> 4, old.z() >> 4)) {
+                Block block = oldWorld.getBlockAt(old.x(), old.y(), old.z());
+                player.sendBlockChange(block.getLocation(), block.getBlockData());
+            }
+        }
+        creativeSpecHiddenBlocks.put(id, current);
+    }
+
+    private void restoreCreativeSpecBlocks(Player player) {
+        Set<XrayBlock> previous = creativeSpecHiddenBlocks.remove(player.getUniqueId());
+        if (previous == null) return;
+        for (XrayBlock old : previous) {
+            World oldWorld = Bukkit.getWorld(old.worldId());
+            if (oldWorld != null && oldWorld.isChunkLoaded(old.x() >> 4, old.z() >> 4)) {
+                Block block = oldWorld.getBlockAt(old.x(), old.y(), old.z());
+                player.sendBlockChange(block.getLocation(), block.getBlockData());
+            }
+        }
+    }
+
+    private boolean staffRootCommand(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player) || !isSeniorStaff(player.getUniqueId())) {
+            sender.sendMessage("§cYou do not have permission to use staff mode.");
+            return true;
+        }
+        UUID id = player.getUniqueId();
+        if (args.length == 0) {
+            if (staffMode.contains(id)) return staffGameMode(sender, GameMode.SURVIVAL);
+            previousStaffModes.putIfAbsent(id, player.getGameMode());
+            staffMode.add(id);
+            player.setGameMode(GameMode.CREATIVE);
+            player.sendMessage("§aStaff mode enabled in Creative. Use /staff spec to switch to Spectator.");
+            log(player.getName(), "STAFF_MODE", player.getName(), "ON");
+            return true;
+        }
+        switch (args[0].toLowerCase(java.util.Locale.ROOT)) {
+            case "spec", "spectator" -> { return staffGameMode(sender, GameMode.SPECTATOR); }
+            case "creative", "crea" -> { return staffGameMode(sender, GameMode.CREATIVE); }
+            case "survival", "off", "disable" -> { return staffGameMode(sender, GameMode.SURVIVAL); }
+            case "xray" -> { return toggleXray(player); }
+            default -> {
+                player.sendMessage("§eUsage: /staff [spec|creative|survival|xray]");
+                return true;
+            }
+        }
+    }
+
+    private boolean isAdminTier(UUID id) {
+        String current = role(id);
+        return current.equals("OWNER") || current.equals("CO_OWNER") || current.equals("ADMIN")
+                || (Bukkit.getPlayer(id) != null && Bukkit.getPlayer(id).isOp());
+    }
+
+    private boolean toggleXray(Player player) {
+        UUID id = player.getUniqueId();
+        if (!isAdminTier(id)) {
+            player.sendMessage("§cOnly Admins and above can use staff X-ray.");
+            return true;
+        }
+        if (!staffMode.contains(id) || player.getGameMode() != GameMode.SPECTATOR) {
+            player.sendMessage("§cEnable staff mode and switch to Spectator first: /staff then /staff spec.");
+            return true;
+        }
+        if (staffXray.remove(id)) {
+            restoreXrayBlocks(player);
+            player.sendMessage("§cStaff X-ray disabled.");
+            log(player.getName(), "STAFF_XRAY", player.getName(), "OFF");
+        } else {
+            staffXray.add(id);
+            refreshXray(player);
+            player.sendMessage("§aStaff X-ray enabled. Nearby ores are visible through stone.");
+            log(player.getName(), "STAFF_XRAY", player.getName(), "ON");
+        }
+        return true;
+    }
+
+    private boolean isOreBlock(Material material) {
+        return material.name().endsWith("_ORE") || material == Material.ANCIENT_DEBRIS;
+    }
+
+    private void refreshXray(Player player) {
+        if (!player.isOnline() || !staffXray.contains(player.getUniqueId())) return;
+        UUID id = player.getUniqueId();
+        Set<XrayBlock> previous = xrayHiddenBlocks.getOrDefault(id, Set.of());
+        Set<XrayBlock> current = new HashSet<>();
+        World world = player.getWorld();
+        Location center = player.getLocation();
+        int cx = center.getBlockX(), cy = center.getBlockY(), cz = center.getBlockZ();
+        for (int x = cx - 8; x <= cx + 8; x++) {
+            for (int y = Math.max(world.getMinHeight(), cy - 8); y <= Math.min(world.getMaxHeight() - 1, cy + 8); y++) {
+                for (int z = cz - 8; z <= cz + 8; z++) {
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) continue;
+                    Block block = world.getBlockAt(x, y, z);
+                    XrayBlock key = new XrayBlock(world.getUID(), x, y, z);
+                    if (isOreBlock(block.getType())) {
+                        if (previous.contains(key)) player.sendBlockChange(block.getLocation(), block.getBlockData());
+                        continue;
+                    }
+                    if (block.getType().isOccluding()) {
+                        current.add(key);
+                        if (!previous.contains(key)) player.sendBlockChange(block.getLocation(), Bukkit.createBlockData(Material.AIR));
+                    }
+                }
+            }
+        }
+        for (XrayBlock old : previous) {
+            if (current.contains(old)) continue;
+            World oldWorld = Bukkit.getWorld(old.worldId());
+            if (oldWorld != null && oldWorld.isChunkLoaded(old.x() >> 4, old.z() >> 4)) {
+                Block block = oldWorld.getBlockAt(old.x(), old.y(), old.z());
+                player.sendBlockChange(block.getLocation(), block.getBlockData());
+            }
+        }
+        xrayHiddenBlocks.put(id, current);
+    }
+
+    private void restoreXrayBlocks(Player player) {
+        UUID id = player.getUniqueId();
+        Set<XrayBlock> previous = xrayHiddenBlocks.remove(id);
+        if (previous != null) {
+            for (XrayBlock old : previous) {
+                World oldWorld = Bukkit.getWorld(old.worldId());
+                if (oldWorld != null && oldWorld.isChunkLoaded(old.x() >> 4, old.z() >> 4)) {
+                    Block block = oldWorld.getBlockAt(old.x(), old.y(), old.z());
+                    player.sendBlockChange(block.getLocation(), block.getBlockData());
+                }
+            }
+        }
+        staffXray.remove(id);
+    }
+
+    private void disableXray(Player player) {
+        restoreXrayBlocks(player);
+    }
+
+    @EventHandler
+    public void onXrayMove(PlayerMoveEvent event) {
+        if (!staffXray.contains(event.getPlayer().getUniqueId()) || event.getTo() == null) return;
+        if (event.getFrom().getBlockX() != event.getTo().getBlockX()
+                || event.getFrom().getBlockY() != event.getTo().getBlockY()
+                || event.getFrom().getBlockZ() != event.getTo().getBlockZ()) refreshXray(event.getPlayer());
     }
 
     private boolean teleportCommand(CommandSender sender, String[] args) {
@@ -934,9 +1258,17 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
     @EventHandler
     public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
         Player player = event.getPlayer();
-        if (hasStaffPermission(player.getUniqueId(), "server.commands.inspect")) return;
         String commandLine = event.getMessage().trim().toLowerCase();
         String first = commandLine.split("\\s+", 2)[0];
+        if (first.equals("/list") || first.equals("/bukkit:list") || first.equals("/minecraft:list") || first.equals("/essentials:list")) {
+            event.setCancelled(true);
+            java.util.List<String> visible = Bukkit.getOnlinePlayers().stream()
+                    .filter(p -> !superVanished.contains(p.getUniqueId()))
+                    .map(Player::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList();
+            player.sendMessage("§eThere are §f" + visible.size() + " §eplayers online: §f" + String.join("§7, §f", visible));
+            return;
+        }
+        if (hasStaffPermission(player.getUniqueId(), "server.commands.inspect")) return;
         Set<String> hidden = Set.of("/plugins", "/pl", "/bukkit:plugins", "/bukkit:pl", "/version", "/ver",
                 "/about", "/bukkit:version", "/bukkit:ver", "/minecraft:plugins", "/icanhasbukkit", "/paper");
         if (hidden.contains(first)) {
@@ -967,8 +1299,9 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
             case "freeze" -> "moderation.freeze";
             case "invsee", "is" -> "moderation.inventory";
             case "stafftp" -> "moderation.teleport";
-            case "staffspec", "staffsurvival" -> "staff.gamemode";
+            case "staffspec", "staffcreative", "staffsurvival", "staff", "creativespec" -> isSeniorStaff(id) ? "staff.gamemode" : "";
             case "vanish" -> "staff.vanish";
+            case "supervanish" -> "staff.supervanish";
             default -> null;
         };
         return permission == null || (!permission.isEmpty() && hasStaffPermission(id, permission));
@@ -989,6 +1322,32 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
                     || normalized.equals("version") || normalized.equals("ver") || normalized.equals("about")
                     || normalized.equals("bukkit:version") || normalized.equals("minecraft:plugins") || normalized.equals("icanhasbukkit") || normalized.equals("paper");
         });
+    }
+
+    private boolean isSeniorStaff(UUID id) {
+        String current = role(id);
+        return current.equals("OWNER") || current.equals("CO_OWNER") || current.equals("ADMIN") || current.equals("SR_MOD");
+    }
+
+    private boolean superVanish(CommandSender sender) {
+        if (!(sender instanceof Player actor)) { sender.sendMessage("This command can only be used in-game."); return true; }
+        if (!hasStaffPermission(actor.getUniqueId(), "staff.supervanish")) { actor.sendMessage("§cYou do not have permission to use SuperVanish."); return true; }
+        UUID id = actor.getUniqueId();
+        if (superVanished.remove(id)) {
+            actor.removeMetadata("breezystaff-supervanish", this);
+            for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(actor)) viewer.showPlayer(this, actor);
+            Bukkit.broadcastMessage("§e" + actor.getName() + " joined the game");
+            actor.sendMessage("§aSuperVanish disabled. You are visible again.");
+            log(actor.getName(), "SUPERVANISH_OFF", actor.getName(), "");
+        } else {
+            superVanished.add(id);
+            actor.setMetadata("breezystaff-supervanish", new org.bukkit.metadata.FixedMetadataValue(this, true));
+            for (Player viewer : Bukkit.getOnlinePlayers()) if (!viewer.equals(actor)) viewer.hidePlayer(this, actor);
+            Bukkit.broadcastMessage("§e" + actor.getName() + " left the game");
+            actor.sendMessage("§aSuperVanish enabled. Hidden from players, tab list, and /list.");
+            log(actor.getName(), "SUPERVANISH_ON", actor.getName(), "");
+        }
+        return true;
     }
 
     private boolean vanish(CommandSender sender) {

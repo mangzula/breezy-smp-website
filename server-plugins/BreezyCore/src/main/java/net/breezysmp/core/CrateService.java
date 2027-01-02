@@ -33,6 +33,7 @@ public final class CrateService implements Listener, CommandExecutor {
         Objects.requireNonNull(plugin.getCommand("crate")).setExecutor(this);
         Objects.requireNonNull(plugin.getCommand("crates")).setExecutor(this);
         Objects.requireNonNull(plugin.getCommand("crateshop")).setExecutor(this);
+        Bukkit.getScheduler().runTaskLater(plugin, this::rebuildVisualModels, 20L);
     }
     public boolean save() {
         if (data == null) return false;
@@ -69,7 +70,7 @@ public final class CrateService implements Listener, CommandExecutor {
     }
     private NamespacedKey crateKey() { return new NamespacedKey(plugin, "crate_type"); }
     private Material icon(String id) {
-        return switch(id) { case "combat" -> Material.RED_SHULKER_BOX; case "elite" -> Material.PURPLE_SHULKER_BOX; default -> Material.CYAN_SHULKER_BOX; };
+        return switch(id) { case "combat" -> Material.RED_CONCRETE; case "elite" -> Material.PURPLE_CONCRETE; default -> Material.CYAN_CONCRETE; };
     }
     private ItemStack crateItem(String id, int amount) {
         ItemStack stack = new ItemStack(icon(id), amount);
@@ -103,6 +104,61 @@ public final class CrateService implements Listener, CommandExecutor {
     private int keys(UUID u, String id) { return Math.max(0, data.getInt("keys."+u+"."+id)); }
     private void keys(UUID u, String id, int n) { data.set("keys."+u+"."+id, Math.max(0,n)); }
     private String loc(Block b) { return b.getWorld().getUID()+":"+b.getX()+":"+b.getY()+":"+b.getZ(); }
+
+    // Custom item-model displays. The resource pack supplies the actual 3D geometry.
+    private int modelData(String id) {
+        return switch (id) { case "combat" -> 910001; case "elite" -> 910002; default -> 910003; };
+    }
+    private Location storedLocation(String value) {
+        if (value == null) return null;
+        String[] parts = value.split(":");
+        if (parts.length != 4) return null;
+        try {
+            World world = Bukkit.getWorld(UUID.fromString(parts[0]));
+            if (world == null) return null;
+            return new Location(world, Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+        } catch (IllegalArgumentException exception) { return null; }
+    }
+    private void removeVisualModel(Location location) {
+        if (location == null || location.getWorld() == null) return;
+        Location center = location.clone().add(0.5, 0.7, 0.5);
+        for (org.bukkit.entity.Entity entity : center.getWorld().getNearbyEntities(center, 2.5, 2.5, 2.5)) {
+            if (entity.getScoreboardTags().contains("breezy_crate_visual")) entity.remove();
+        }
+    }
+    private void spawnVisualModel(Location location, String id) {
+        if (location == null || location.getWorld() == null || !valid(id)) return;
+        removeVisualModel(location);
+        location.getBlock().setType(Material.POLISHED_BLACKSTONE, false);
+        ItemStack model = new ItemStack(Material.PAPER);
+        var meta = model.getItemMeta();
+        meta.setCustomModelData(modelData(id));
+        meta.setDisplayName("§r" + name(id));
+        model.setItemMeta(meta);
+        location.getWorld().spawn(location.clone().add(0.5, 0.35, 0.5), org.bukkit.entity.ItemDisplay.class, display -> {
+            display.setItemStack(model);
+            display.setItemDisplayTransform(org.bukkit.entity.ItemDisplay.ItemDisplayTransform.FIXED);
+            display.setPersistent(true);
+            display.setInvulnerable(true);
+            display.setGravity(false);
+            display.setViewRange(1.5f);
+            display.addScoreboardTag("breezy_crate_visual");
+            display.addScoreboardTag("breezy_crate_visual_" + id);
+            display.setTransformation(new org.bukkit.util.Transformation(
+                new org.joml.Vector3f(-0.5f, -0.5f, -0.5f),
+                new org.joml.AxisAngle4f(0f, 0f, 1f, 0f),
+                new org.joml.Vector3f(1.5f, 1.5f, 1.5f),
+                new org.joml.AxisAngle4f(0f, 0f, 1f, 0f)
+            ));
+        });
+    }
+    private void rebuildVisualModels() {
+        for (String id : IDS) {
+            Location location = storedLocation(data.getString("locations." + id));
+            if (location == null || location.getWorld() == null || location.getBlock().getType().isAir()) continue;
+            spawnVisualModel(location, id);
+        }
+    }
     private String at(Block b) {
         String key = loc(b);
         for (String id : IDS) if (key.equals(data.getString("locations."+id))) return id;
@@ -252,7 +308,15 @@ public final class CrateService implements Listener, CommandExecutor {
         if (!e.getPlayer().hasPermission("breezycore.admin") || data.contains("locations."+id)) {
             e.setCancelled(true); e.getPlayer().sendMessage("§cNo permission or crate already placed."); return;
         }
-        data.set("locations."+id,loc(e.getBlockPlaced())); save();
+        String previous = data.getString("locations." + id);
+        data.set("locations." + id, loc(e.getBlockPlaced()));
+        if (!save()) {
+            data.set("locations." + id, previous);
+            e.setCancelled(true);
+            e.getPlayer().sendMessage("§cCould not save this crate location.");
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> spawnVisualModel(e.getBlockPlaced().getLocation(), id));
         e.getPlayer().sendMessage("§aCrate placed.");
     }
     @EventHandler(priority=EventPriority.HIGHEST)
@@ -261,12 +325,15 @@ public final class CrateService implements Listener, CommandExecutor {
         if (id == null) return;
         Player player = e.getPlayer();
         if (player.isOp() || player.hasPermission("breezycore.admin")) {
+            String previous = data.getString("locations." + id);
             data.set("locations." + id, null);
             if (!save()) {
+                data.set("locations." + id, previous);
                 e.setCancelled(true);
                 player.sendMessage("§cCould not unregister this crate; it was left protected.");
                 return;
             }
+            removeVisualModel(e.getBlock().getLocation());
             player.sendMessage("§aCrate removed.");
             return;
         }
@@ -325,12 +392,37 @@ public final class CrateService implements Listener, CommandExecutor {
             UUID u=target.getUniqueId(); keys(u,a[2],keys(u,a[2])+amount); save(); sender.sendMessage("§aKeys granted."); return true;
         }
         if ((sub.equals("place") || sub.equals("remove")) && a.length==2 && valid(a[1]) && sender instanceof Player p) {
-            if (sub.equals("remove")) { data.set("locations."+a[1],null); save(); sender.sendMessage("§aCrate unregistered."); return true; }
+            if (sub.equals("remove")) {
+                String key = "locations." + a[1];
+                String previous = data.getString(key);
+                Location oldLocation = storedLocation(previous);
+                data.set(key, null);
+                if (!save()) {
+                    data.set(key, previous);
+                    sender.sendMessage("§cCould not unregister this crate.");
+                    return true;
+                }
+                removeVisualModel(oldLocation);
+                sender.sendMessage("§aCrate unregistered.");
+                return true;
+            }
             Block b=p.getTargetBlockExact(6);
             if (b==null || b.getType().isAir()) { sender.sendMessage("§cLook at a block within 6 blocks."); return true; }
             String existing=at(b);
             if (existing!=null && !existing.equals(a[1])) { sender.sendMessage("§cBlock already registered."); return true; }
-            data.set("locations."+a[1],loc(b)); save(); sender.sendMessage("§aCrate registered."); return true;
+            String key = "locations." + a[1];
+            String previous = data.getString(key);
+            Location oldLocation = storedLocation(previous);
+            data.set(key, loc(b));
+            if (!save()) {
+                data.set(key, previous);
+                sender.sendMessage("§cCould not save this crate location.");
+                return true;
+            }
+            removeVisualModel(oldLocation);
+            spawnVisualModel(b.getLocation(), a[1]);
+            sender.sendMessage("§aCrate registered.");
+            return true;
         }
         sender.sendMessage("§e/crate list | item <id> | odds <id> | place <id> | remove <id> | give <player> <id> <amount> | reload");
         return true;

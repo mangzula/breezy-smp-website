@@ -1,5 +1,5 @@
 name: BreezyStaff
-version: '0.3.6'
+version: '0.3.8'
 main: net.breezysmp.staff.BreezyStaffPlugin
 api-version: '1.21'
 author: Breezy SMP
@@ -49,6 +49,10 @@ commands:
   vanish:
     description: Toggle staff vanish.
     usage: /vanish
+  supervanish:
+    description: Toggle complete admin invisibility.
+    usage: /supervanish
+    aliases: [sv]
   ban:
     description: Temporarily or permanently ban a player.
     usage: /ban <player> <duration|perm> <reason>
@@ -77,10 +81,18 @@ commands:
   stafftp:
     description: Teleport to an online player.
     usage: /stafftp <player>
+  staff:
+    description: Toggle combined staff mode or switch its tools.
+    usage: /staff [spec|creative|survival|xray]
+  creativespec:
+    description: Toggle staff mode between Creative and Spectator.
+    usage: /creativespec
   staffspec:
-    description: Enter staff spectator mode.
+    description: Enter staff spectator mode (Sr Mod+).
+  staffcreative:
+    description: Enter staff creative mode (Sr Mod+).
   staffsurvival:
-    description: Return to survival mode.
+    description: Return to survival mode (Sr Mod+).
   report:
     description: Submit a report to Breezy SMP staff.
     usage: /report <player> <reason>

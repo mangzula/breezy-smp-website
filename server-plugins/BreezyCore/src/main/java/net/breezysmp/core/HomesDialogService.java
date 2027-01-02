@@ -12,44 +12,59 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
-/** Java Edition homes flow built with native Minecraft dialogs. */
+/** Compact Java Edition homes grid built with native Minecraft dialog buttons. */
 public final class HomesDialogService {
     public record HomeEntry(String name, String world, double x, double y, double z, boolean subscription) {}
 
     public void open(Player player, List<HomeEntry> homes, int limit, int permanentLimit, int subscriptionSlots) {
         List<ActionButton> buttons = new ArrayList<>();
-        for (HomeEntry home : homes) {
-            buttons.add(button("🏡  " + home.name(), "/home manage " + home.name()));
+        Set<String> usedNames = new HashSet<>();
+        for (HomeEntry home : homes) usedNames.add(home.name().toLowerCase(Locale.ROOT));
+
+        int homeIndex = 1;
+        for (int slot = 0; slot < Math.max(3, limit); slot++) {
+            if (slot < homes.size()) {
+                HomeEntry home = homes.get(slot);
+                buttons.add(homeButton(home.name(), "/home manage " + home.name()));
+                continue;
+            }
+
+            String newName;
+            do {
+                newName = "home" + homeIndex++;
+            } while (usedNames.contains(newName));
+            usedNames.add(newName);
+            buttons.add(homeButton("New Home", "/sethome " + newName));
         }
 
-        buttons.add(button(homes.size() < limit ? "＋ CREATE HOME" : "HOME SLOTS FULL",
-                homes.size() < limit ? "/sethome" : "/homeshop"));
-        buttons.add(button("HOME UPGRADES", "/homeshop"));
+        String description = homes.size() + " / " + limit + " homes used";
+        if (permanentLimit != limit || subscriptionSlots > 0) {
+            description += "  •  " + permanentLimit + " permanent";
+            if (subscriptionSlots > 0) description += "  •  " + subscriptionSlots + " Breezy+";
+        }
 
-        String description = homes.size() + " / " + limit + " HOME SLOTS USED\n"
-                + permanentLimit + " permanent  •  " + subscriptionSlots + " Breezy+ bonus\n\n"
-                + (homes.isEmpty()
-                    ? "You have no saved homes yet. Create your first home below."
-                    : "Select any home to open its details. From there you can teleport, rename, or delete it.");
+        final String descriptionText = description;
         player.showDialog(Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text("☁  BREEZY SMP  •  YOUR HOMES",
-                                NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
+                .base(DialogBase.builder(Component.text("YOUR HOMES", NamedTextColor.WHITE)
+                                .decoration(TextDecoration.BOLD, true))
                         .canCloseWithEscape(true)
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
-                                Component.text(description, NamedTextColor.GRAY))))
+                                Component.text(descriptionText, NamedTextColor.GRAY))))
                         .build())
-                // One full-width action per home makes every saved name easy to spot and select.
-                .type(DialogType.multiAction(buttons, null, 2))));
+                // Three small rectangular home buttons per row.
+                .type(DialogType.multiAction(buttons, null, 3))));
     }
 
     public void openDetails(Player player, HomeEntry home) {
         String description = "WORLD  •  " + dimension(home.world()) + "\n"
                 + "COORDINATES  •  " + (int)Math.floor(home.x()) + ", "
                 + (int)Math.floor(home.y()) + ", " + (int)Math.floor(home.z()) + "\n"
-                + "SLOT  •  " + (home.subscription() ? "Breezy+ bonus" : "Permanent")
-                ;
+                + "SLOT  •  " + (home.subscription() ? "Breezy+ bonus" : "Permanent");
         List<ActionButton> buttons = List.of(
                 button("TELEPORT", "/home " + home.name()),
                 button("RENAME", "/home renameprompt " + home.name()),
@@ -57,8 +72,8 @@ public final class HomesDialogService {
                 button("BACK", "/home")
         );
         player.showDialog(Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text("🏡  " + home.name(),
-                                NamedTextColor.AQUA).decoration(TextDecoration.BOLD, true))
+                .base(DialogBase.builder(Component.text(home.name(), NamedTextColor.WHITE)
+                                .decoration(TextDecoration.BOLD, true))
                         .canCloseWithEscape(true)
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
                                 Component.text(description, NamedTextColor.GRAY))))
@@ -72,14 +87,21 @@ public final class HomesDialogService {
                 button("CANCEL", "/home manage " + homeName)
         );
         player.showDialog(Dialog.create(builder -> builder.empty()
-                .base(DialogBase.builder(Component.text("DELETE HOME?",
-                                NamedTextColor.RED).decoration(TextDecoration.BOLD, true))
+                .base(DialogBase.builder(Component.text("DELETE HOME?", NamedTextColor.RED)
+                                .decoration(TextDecoration.BOLD, true))
                         .canCloseWithEscape(true)
                         .body(List.of(io.papermc.paper.registry.data.dialog.body.DialogBody.plainMessage(
                                 Component.text("This permanently removes '" + homeName
                                         + "'. This cannot be undone.", NamedTextColor.GRAY))))
                         .build())
                 .type(DialogType.multiAction(buttons, null, 2))));
+    }
+
+    private ActionButton homeButton(String label, String command) {
+        return ActionButton.builder(Component.text(label))
+                .width(100)
+                .action(DialogAction.staticAction(ClickEvent.runCommand(command)))
+                .build();
     }
 
     private ActionButton button(String label, String command) {
@@ -89,7 +111,7 @@ public final class HomesDialogService {
     }
 
     private String dimension(String world) {
-        String value = world.toLowerCase();
+        String value = world.toLowerCase(Locale.ROOT);
         if (value.contains("nether")) return "NETHER";
         if (value.contains("the_end") || value.endsWith("_end")) return "THE END";
         return "OVERWORLD";

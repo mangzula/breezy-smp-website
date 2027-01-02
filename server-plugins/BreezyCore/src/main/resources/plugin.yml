@@ -1,8 +1,8 @@
 name: BreezyCore
-version: '0.1.63'
+version: '0.1.69'
 main: net.breezysmp.core.BreezyCorePlugin
 api-version: '1.21'
-softdepend: [Essentials]
+softdepend: [Essentials, ProtocolLib]
 author: Breezy SMP
 description: Core gameplay and native economy systems for Breezy SMP.
 commands:
@@ -122,9 +122,15 @@ commands:
     usage: /delhome <name>
     permission: breezycore.homes
   spawn:
-    description: Teleport to spawn.
-    usage: /spawn
-    permission: breezycore.spawn
+    description: Teleport to spawn or issue a temporary bait discovery.
+    usage: /spawn [player|base|spawner|diamonds|vault|netherite|supply] [amount] [online-player]
+  bait:
+    description: Manage temporary bait discoveries and review interaction logs.
+    usage: /bait [logs [player]|clear <player>|spawn <type> [amount] [player]]
+    permission: breezycore.bait.admin
+  chamber:
+    description: Manage the isolated X-ray review chamber and appeals.
+    usage: /chamber <start|visit|status|release|appeal|appeals>
   tpa:
     description: Request to teleport to a player.
     usage: /tpa <player>
@@ -230,5 +236,9 @@ permissions:
     default: true
   breezycore.spawn:
     default: true
+  breezycore.bait.admin:
+    default: op
+  breezycore.chamber:
+    default: op
   breezycore.tpa:
     default: true
