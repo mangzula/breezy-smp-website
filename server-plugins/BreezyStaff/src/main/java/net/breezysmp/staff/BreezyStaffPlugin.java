@@ -253,7 +253,8 @@ public final class BreezyStaffPlugin extends JavaPlugin implements org.bukkit.ev
         if (args.length == 1) {
             switch (cmd) {
                 case "staff" -> {
-                    if (isSeniorStaff(((Player) sender).getUniqueId())) choices.addAll(List.of("spec", "creative", "survival"));
+                    if (sender instanceof Player p && isSeniorStaff(p.getUniqueId()))
+                        choices.addAll(List.of("spec", "creative", "survival"));
                     if (sender instanceof Player p && isAdminTier(p.getUniqueId())) choices.add("xray");
                 }
                 case "punish", "staffrole", "staffhistory", "warns", "staffnotes", "alts", "ecsee", "echestsee", "ecs",
